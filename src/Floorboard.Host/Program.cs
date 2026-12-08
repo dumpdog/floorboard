@@ -16,7 +16,7 @@ namespace Floorboard.Host
     /// <summary>Floorboard Host: the state bus, floor plans and album art in one process (container friendly). See docs/HOST.md.</summary>
     static class Program
     {
-        static readonly string Version = typeof(Program).Assembly.GetName().Version.ToString(3);
+        static readonly string Version = typeof(Program).Assembly.GetName().Version.ToString(3) + (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FLOORBOARD_BUILD")) ? "" : "+" + Environment.GetEnvironmentVariable("FLOORBOARD_BUILD"));
         static readonly DateTime Start = DateTime.UtcNow;
 
         static string Opt(string[] a, string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }

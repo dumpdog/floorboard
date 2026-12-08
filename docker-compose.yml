@@ -3,8 +3,8 @@
 # or start once to let the host write a default config.json.
 services:
   floorboard:
-    build: .
-    # image: ghcr.io/OWNER/floorboard:latest   # use this instead of "build" when you publish the image
+    image: ghcr.io/dumpdog/floorboard:latest   # published by GitHub Actions; `docker compose pull && docker compose up -d` updates
+    # build: .                                 # or build from this checkout instead
     container_name: floorboard
     restart: unless-stopped
     ports:

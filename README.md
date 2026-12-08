@@ -31,8 +31,9 @@ Tablet / browser --HTTP + WebSocket--> Floorboard host (Docker) --WebSocket API-
    ```
 3. Start it:
    ```sh
-   docker compose up -d --build
+   docker compose up -d
    ```
+   Update later with `docker compose pull && docker compose up -d`. Your `data/` folder is kept.
 4. Open `http://<docker-host>:8095/`.
 
 Rooms come from Home Assistant **areas**, and devices are matched by entity name. The first start

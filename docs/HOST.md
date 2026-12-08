@@ -82,7 +82,13 @@ docker run -d --name floorboard --restart unless-stopped -p 8095:8095 -e TZ=Euro
 
 ## Unraid
 
-`deploy/deploy-unraid.ps1` builds the image on the Unraid server over SSH and (re)starts the container:
+**Recommended: the published image.** Every push to `main` builds and publishes `ghcr.io/dumpdog/floorboard:latest` (amd64 and arm64; releases also get
+`vX.Y.Z` tags) after the tests pass. Install the template `deploy/unraid/my-Floorboard.xml` (copy it to
+`/boot/config/plugins/dockerMan/templates-user/`, then Docker > Add Container > Template "Floorboard"). Unraid's **Check for updates** then shows when a
+new image is out, and **Apply update** pulls it and recreates the container. Everything in `/data` (config, secrets, floor plans, players) is kept.
+`/status` shows the build (`Floorboard Host 0.1.0+main.42`), so you can see which one is running.
+
+**For unreleased changes:** `deploy/deploy-unraid.ps1` builds the image on the Unraid server over SSH and (re)starts the container:
 
 ```
 powershell -File deploy\deploy-unraid.ps1 -Ssh root@unraid.local -Url http://unraid.local:8095 [-Tz Europe/London] [-AppData /mnt/user/appdata/floorboard] [-SkipTests]
