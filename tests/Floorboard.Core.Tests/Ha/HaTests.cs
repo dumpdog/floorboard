@@ -43,7 +43,7 @@ namespace Floorboard.Core.Tests.Ha
     static class HaFx
     {
         public static JObject S(string id, string state, object attrs = null, string updated = "2026-12-07T01:00:00+00:00")
-        { return new JObject { ["entity_id"] = id, ["state"] = state, ["attributes"] = attrs == null ? new JObject() : JObject.FromObject(attrs), ["last_updated"] = updated }; }
+        { return new JObject { ["entity_id"] = id, ["state"] = state, ["attributes"] = attrs == null ? new JObject() : JObject.FromObject(attrs), ["last_updated"] = updated, ["last_changed"] = updated }; }
 
         public static JArray States() { return new JArray(
             S("light.kitchen_ceiling", "on", new { friendly_name = "Kitchen Ceiling", brightness = 128 }),

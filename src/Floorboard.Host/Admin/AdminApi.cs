@@ -134,6 +134,7 @@ namespace Floorboard.Host.Admin
             // ---- what the source maps
             if (route == "entities" && m == "GET") return await Entities().ConfigureAwait(false);
             if (route == "ha/entities" && m == "GET") return await HaEntities(r).ConfigureAwait(false);
+            if (route == "security/sensors" && m == "GET") return SecuritySensors();
 
             // ---- floor plans
             if (route == "floorplans" && m == "GET") return ListFloorplans();
@@ -365,6 +366,19 @@ namespace Floorboard.Host.Admin
                 ["sensors"] = new JArray(model.Sensors.Select(x => { var j = row(x.Id, x.Name, x.RoomId); j["class"] = x.Class; return j; })),
             };
             return Ok(o);
+        }
+
+        // ------------------------------------------------------------------ security sensors (live, for the opening editor)
+        /// <summary>Door, window and other security sensors with their live state, so the floor plan editor can link and identify them.</summary>
+        private AdminResponse SecuritySensors()
+        {
+            var model = _c.Model(); var rooms = model.Rooms.ToDictionary(x => x.Id, x => x.Name);
+            var arr = new JArray(model.Sensors.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(s =>
+            {
+                string room; if (!rooms.TryGetValue(s.RoomId, out room)) room = "";
+                return new JObject { ["id"] = s.Id, ["name"] = s.Name, ["entityId"] = s.EntityId, ["class"] = s.Class, ["room"] = room, ["online"] = s.Online, ["on"] = s.On, ["changed"] = s.Changed };
+            }));
+            return Ok(new JObject { ["sensors"] = arr });
         }
 
         // ------------------------------------------------------------------ players

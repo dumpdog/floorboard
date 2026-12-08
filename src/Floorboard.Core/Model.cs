@@ -113,10 +113,14 @@ namespace Floorboard.Core
     public sealed class SecuritySensor : Entity
     {
         public string Name = ""; public int RoomId; public bool Online = true; public string Class = ""; public bool On;
+        /// <summary>Source entity id (Home Assistant binary_sensor.*), "" when the source has none (STATE-BUS v1.10).</summary>
+        public string EntityId = "";
+        /// <summary>When the state last changed, epoch milliseconds, 0 = unknown (STATE-BUS v1.10).</summary>
+        public long Changed;
         public override string Kind { get { return "sensor"; } }
         public override IDictionary<string, object> Props()
         {
-            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "class", Class }, { "on", On } };
+            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "class", Class }, { "on", On }, { "entityId", EntityId }, { "changed", Changed } };
         }
     }
 

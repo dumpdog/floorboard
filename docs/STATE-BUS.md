@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The contract between the host, the panel and the media players. Version 1.9 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The contract between the host, the panel and the media players. Version 1.10 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -44,9 +44,9 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   `away`, `home`, `night`, `vacation`, `custom_bypass`, from the HA `supported_features` bits (ARM_HOME 1, ARM_AWAY 2, ARM_NIGHT 4, ARM_CUSTOM_BYPASS 16, ARM_VACATION 32; TRIGGER 8 is ignored).
   `codeFormat` is HA's `code_format` (`null` = no code needed), `codeArmRequired` is HA's `code_arm_required` (default true), `changedBy` is HA's `changed_by` or `null`.
   The code typed by the user is never part of any message from the host.
-- sensor (v1.8) `{id, name, roomId, online, class, on}`
+- sensor (v1.8) `{id, name, roomId, online, class, on, entityId, changed}` (`entityId`, `changed` v1.10)
   From `binary_sensor.*` whose device class (state attribute `device_class`, else the entity registry `device_class` / `original_device_class`) is one of `door`, `window`, `garage_door`,
-  `opening`, `motion`, `occupancy`, `presence`, `smoke`, `gas`, `carbon_monoxide`, `moisture`, `tamper`, `vibration`, `safety`, `sound`. `on` is true when HA says `on` (open, motion, alarm).
+  `opening`, `motion`, `occupancy`, `presence`, `smoke`, `gas`, `carbon_monoxide`, `moisture`, `tamper`, `vibration`, `safety`, `sound`. `on` is true when HA says `on` (open, motion, alarm). `entityId` (v1.10) is the Home Assistant entity id (`binary_sensor.front_door`, `""` from a source without ids); floor plan openings may link to it (`sensorEntity`). `changed` (v1.10) is when the state last changed, epoch milliseconds from HA `last_changed` (0 = unknown). Both are additive: older panels ignore them, and a panel on an older host links by name.
 - weather (v1.9) `{id, name, condition, temperature, unit, humidity, windSpeed, windUnit, pressure, pressureUnit, daily:[...], hourly:[...]}`
   From Home Assistant `weather.*` (e.g. Met.no); no `roomId`, no area needed; `ha.exclude` applies. `condition` is the HA state (`sunny`, `clear-night`, `partlycloudy`, `cloudy`, `rainy`, `pouring`, `snowy`,
   `snowy-rainy`, `fog`, `hail`, `lightning`, `lightning-rainy`, `windy`, `windy-variant`, `exceptional`, or `unavailable`/`unknown`). `unit` is the temperature unit exactly as HA reports it (`"°C"`, `"°F"`;
@@ -89,7 +89,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | | v1.7, kind `ha` players (Home Assistant media_player, e.g. Sonos): `itemKey` is either an item of that player's own browse (opaque, `<kind>:~<token>`) or any Plexamp library item key (`album:ID`, `artist:ID`, `playlist:ID`, `track:ID`, `track:ID@album:ID`), which the host plays on that player as `media_player.play_media` with `media_content_type "music"` and `media_content_id "plex://<plexServerId>/<ratingKey>"` (a `track:ID@...` plays that one track). The panel browses the Plex library on the HA player itself (its browse root has a "Plex library" folder in the Plexamp path scheme) and plays on it. `queue:` keys are refused. |
 | `player.volume` | `player, volume 0..1` (the player's own volume; only for players that report one, v1.1) |
 | `floorplan.get` | `reqId?` (answer: the `floorplan` message with the current `rev`) |
-| `floorplan.save` | `json` (the whole floorplan.json as a string), `reqId`. Validated (<= 256 KB, `version` 1, floors/rooms/devices shape, known `kind`s, numeric x/y, `svg` must be `floorplans/<name>.svg`, optional floor `level` a whole number from -9 to 99 and `short` 1 to 3 characters), written atomically (temp file, then replace; the previous file stays as `floorplan.json.bak`), then the `floorplan` message goes to every panel. A rejected save answers an `error` with the `reqId` to the sender only and changes nothing. |
+| `floorplan.save` | `json` (the whole floorplan.json as a string), `reqId`. Validated (<= 256 KB, `version` 1, floors/rooms/devices/openings shape, known `kind`s, numeric x/y, `svg` must be `floorplans/<name>.svg`, optional floor `level` a whole number from -9 to 99 and `short` 1 to 3 characters), written atomically (temp file, then replace; the previous file stays as `floorplan.json.bak`), then the `floorplan` message goes to every panel. A rejected save answers an `error` with the `reqId` to the sender only and changes nothing. |
 | `floorplan.svg.save` | `name` (`[A-Za-z0-9_-]{1,48}.svg`, not `floorplan.svg`), `svg` (<= 512 KB). Sanitised with an allow-list (no script, foreignObject, image, a, animate, style elements; no `on*` attributes; hrefs and `url()` only to `#fragment`; no DOCTYPE/entities; foreign namespaces dropped), written atomically, then the `floorplan` message. |
 
 Every command may carry `reqId`; the host answers failures with an `error` message carrying it. Success shows up as deltas.
@@ -116,5 +116,6 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.7: Home Assistant media players. Player `kind` may be `"ha"` (additive; panels ignore the kind). State comes from HA state_changed (no polling), art through the usual art route (HA url, token and Plex thumbnail tokens never reach the panel). `player.browse` on an HA player: paths are opaque (`""` = what HA offers for that entity, `c:<token>` = an HA node, `plex-library` and the Plexamp paths = the linked Plex library); browse items carry `itemKey` of the form `<kind>:~<token>` (kind album/artist/playlist/track/item). `player.play` and `player.search` extended for kind `ha` (see the command table). players.json gains `kind:"ha"` entries and an object form with `haAutoPlayers` (docs/MEDIA-HA.md).
 - v1.8: Security tab. Snapshot fields `cameras`, `alarms`, `sensors`; delta kinds `camera`, `alarm`, `sensor`; commands `alarm.arm` and `alarm.disarm`; host routes `/api/camera/<id>/snapshot` and `/mjpeg`; host config `security.allowArm` / `security.allowDisarm`. Details: docs/SECURITY-CONTRACT.md.
 - v1.9: weather. Snapshot field `weather` (always present, may be empty), delta kind `weather`; no new commands. Panel layouts for phones and foldables are panel-only changes.
+- v1.10: security sensors carry `entityId` and `changed` (additive props, also sent as deltas). `floorplan.json` gains optional `openings[]` (doors and windows, see docs/FLOORPLAN.md); `floorplan.save` validates it. No new commands.
 - Later (no wire change): `hello.client` is a free string.
 - Later (document format only, no wire change): `floorplan.json` floors may carry optional `level` (integer -9 to 99, 0 = ground) and `short` (1 to 3 characters); `floorplan.save` validates them. The panel links `#/home?floor=<id>` to a floor. See docs/FLOORPLAN.md.

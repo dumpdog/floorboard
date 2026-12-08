@@ -223,6 +223,13 @@ namespace Floorboard.Core.Ha
 
         // ------------------------------------------------------------------ mapping
 
+        /// <summary>last_changed of a state as epoch milliseconds (0 when missing or unreadable).</summary>
+        private static long ChangedMs(JObject st)
+        {
+            DateTimeOffset d;
+            return DateTimeOffset.TryParse(Str(st["last_changed"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d.ToUnixTimeMilliseconds() : 0;
+        }
+
         private static string Str(JToken t) { return t == null || t.Type == JTokenType.Null ? "" : t.Type == JTokenType.String ? (string)t : t.ToString(); }
         private static double? Dbl(JToken t) { if (t == null) return null; if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) return (double)t; double d; return t.Type == JTokenType.String && double.TryParse((string)t, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : (double?)null; }
         private static string Domain(string eid) { int i = eid.IndexOf('.'); return i < 0 ? "" : eid.Substring(0, i); }
@@ -304,7 +311,7 @@ namespace Floorboard.Core.Ha
                     return new Camera { Id = id, Name = CameraName(name), RoomId = RoomOf(eid), Online = !unavailable, State = state == "recording" || state == "streaming" ? state : unavailable ? "unavailable" : "idle", Stream = ((int)(Dbl(Attr(st, "supported_features")) ?? 0) & CameraStream) != 0 };
                 case "alarm": return BuildAlarm(id, eid, st, name, state);
                 case "weather": return BuildWeather(id, eid, st, name, state);
-                case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on" };
+                case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on", EntityId = eid, Changed = ChangedMs(st) };
             }
             return null;
         }

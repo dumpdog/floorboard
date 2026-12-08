@@ -27,9 +27,12 @@ namespace Floorboard.Core.Floorplan
         public const string JsonName = "floorplan.json";
         public const int MaxJsonBytes = 256 * 1024;
         public const int MaxSvgBytes = 512 * 1024;
-        public const int MaxFloors = 20, MaxRooms = 500, MaxDevices = 1000;
+        public const int MaxFloors = 20, MaxRooms = 500, MaxDevices = 1000, MaxOpenings = 500;
         /// <summary>Range of floors[].level (0 = ground, negative = basement).</summary>
         public const int MinLevel = -9, MaxLevel = 99;
+        /// <summary>Types of openings[] (doors and windows placed on a floor).</summary>
+        public static readonly string[] OpeningTypes = { "door-exterior", "door-interior", "door-garage", "window" };
+        private static readonly Regex EntityId = new Regex(@"^[a-z_]+\.[A-Za-z0-9_]+$", RegexOptions.Compiled);
         private static readonly string[] Kinds = { "light", "shade", "media", "thermostat", "lock", "scene" };
         /// <summary>A file name that may be served or written: no path separators, no leading dot, .json or .svg only.</summary>
         private static readonly Regex Name = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}\.(json|svg)$", RegexOptions.Compiled);
@@ -228,6 +231,34 @@ namespace Floorboard.Core.Floorplan
                     if (S(d["name"]) == "") return "devices[" + i + "] needs name";
                     if (!Num(d["x"]) || !Num(d["y"])) return "devices[" + i + "] needs numeric x and y";
                     var fid = S(d["floorId"]); if (fid != "" && !ids.Contains(fid)) return "devices[" + i + "].floorId '" + fid + "' is not a floor";
+                }
+            }
+            var ops = o["openings"];
+            if (ops != null && ops.Type != JTokenType.Null)
+            {
+                var oa = ops as JArray; if (oa == null) return "openings must be an array";
+                if (oa.Count > MaxOpenings) return "too many openings (limit " + MaxOpenings + ")";
+                var oids = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < oa.Count; i++)
+                {
+                    var p = oa[i] as JObject; string at = "openings[" + i + "]"; if (p == null) return at + " must be an object";
+                    string id = S(p["id"]); if (id == "") return at + " needs an id";
+                    if (id.Length > 64 || id.Any(char.IsControl)) return at + ".id must be 1 to 64 characters";
+                    if (!oids.Add(id)) return at + ".id '" + id + "' is used twice";
+                    if (!OpeningTypes.Contains(S(p["type"]))) return at + ".type must be one of " + string.Join(", ", OpeningTypes);
+                    if (!Num(p["x"]) || !Num(p["y"])) return at + " needs numeric x and y";
+                    if (p["angle"] != null && p["angle"].Type != JTokenType.Null && !Num(p["angle"])) return at + ".angle must be a number (degrees)";
+                    if (!Num(p["length"]) || (double)p["length"] <= 0) return at + ".length must be a number greater than 0";
+                    if ((double)p["length"] > 10000) return at + ".length is too large";
+                    var fid = S(p["floorId"]); if (fid != "" && !ids.Contains(fid)) return at + ".floorId '" + fid + "' is not a floor";
+                    foreach (var key in new[] { "sensor", "sensorEntity", "label" })
+                    {
+                        var v = p[key]; if (v == null || v.Type == JTokenType.Null) continue;
+                        if (v.Type != JTokenType.String) return at + "." + key + " must be a string";
+                        string sv = (string)v; if (sv.Length > (key == "sensorEntity" ? 255 : 120) || sv.Any(char.IsControl)) return at + "." + key + " is too long or has control characters";
+                    }
+                    string ent = S(p["sensorEntity"]); if (ent != "" && !EntityId.IsMatch(ent)) return at + ".sensorEntity must be an entity id like binary_sensor.front_door";
+                    var fl = p["flip"]; if (fl != null && fl.Type != JTokenType.Null && fl.Type != JTokenType.Boolean) return at + ".flip must be true or false";
                 }
             }
             return null;

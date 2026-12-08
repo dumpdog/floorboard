@@ -457,6 +457,19 @@ namespace Floorboard.Host.Tests
         const string Svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect id=\"r1\" width=\"50\" height=\"50\"/></svg>";
 
         [Fact]
+        public void OpeningsSurviveASaveAndBadOnesAreRefused()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                string doc = "{\"version\":1,\"floors\":[{\"id\":\"g\",\"name\":\"G\",\"svg\":\"floorplans/sample-house.svg\",\"viewBox\":\"0 0 100 100\"}],\"openings\":[{\"id\":\"a\",\"type\":\"window\",\"floorId\":\"g\",\"x\":5,\"y\":6,\"angle\":90,\"length\":40,\"sensor\":\"Window B\"}]}";
+                Assert.Equal(200, t.Call("PUT", "floorplans/floorplan.json", raw: Encoding.UTF8.GetBytes(doc)).Status);
+                Assert.Equal(doc, t.Call("GET", "floorplans/floorplan.json").Text);
+                var bad = t.Call("PUT", "floorplans/floorplan.json", raw: Encoding.UTF8.GetBytes(doc.Replace("\"length\":40", "\"length\":0")));
+                Assert.Equal(422, bad.Status); Assert.Contains("length", (string)bad.Json["error"]); Assert.Equal(doc, t.Call("GET", "floorplans/floorplan.json").Text);
+            }
+        }
+
+        [Fact]
         public void ListsFilesAndPutGoesThroughTheStoreValidation()
         {
             using (var t = new Rig().SignIn())
@@ -509,6 +522,26 @@ namespace Floorboard.Host.Tests
                 t.Call("PUT", "config", new { source = "ha" }); Assert.True((bool)t.Call("GET", "status").Json["restartNeeded"]);
                 var r = t.Call("POST", "restart"); Assert.Equal(200, r.Status); Assert.Equal("exit", (string)r.Json["mode"]);
                 t.Api.RestartTask.GetAwaiter().GetResult(); Assert.Equal(1, t.Restarts);
+            }
+        }
+
+        [Fact]
+        public void SecuritySensorsListLiveStateAndNeedASession()
+        {
+            using (var t = new Rig())
+            {
+                Assert.Equal(401, t.Call("GET", "security/sensors").Status);
+                t.SignIn();
+                var m = new HomeModel(); m.Upsert(new Room { Id = 5, Name = "Den" });
+                m.Upsert(new SecuritySensor { Id = 8, Name = "Window B", RoomId = 5, Class = "window", On = true, EntityId = "binary_sensor.window_b", Changed = 1700000000000 });
+                m.Upsert(new SecuritySensor { Id = 9, Name = "Door A", RoomId = 77, Class = "door", Online = false });
+                t.Ctx.Model = () => m;
+                var r = t.Call("GET", "security/sensors"); Assert.Equal(200, r.Status);
+                var s = (JArray)r.Json["sensors"]; Assert.Equal(2, s.Count);
+                Assert.Equal("Door A", (string)s[0]["name"]); Assert.False((bool)s[0]["online"]); Assert.Equal("", (string)s[0]["room"]);
+                Assert.Equal("Window B", (string)s[1]["name"]); Assert.True((bool)s[1]["on"]); Assert.Equal("Den", (string)s[1]["room"]);
+                Assert.Equal("binary_sensor.window_b", (string)s[1]["entityId"]); Assert.Equal("window", (string)s[1]["class"]); Assert.Equal(1700000000000, (long)s[1]["changed"]);
+                Assert.NotEqual(200, t.Call("POST", "security/sensors").Status);
             }
         }
 

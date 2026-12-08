@@ -90,6 +90,9 @@ namespace Floorboard.Core.Tests.Security
                 Assert.Equal("motion", m.Sensors.First(s => s.Name == "Hall Motion").Class);        // registry original_device_class
                 Assert.Equal("occupancy", m.Sensors.First(s => s.Name == "Plain").Class);            // registry device_class
                 Assert.False(m.Sensors.First(s => s.Name == "Window Two").Online);
+                var bd = m.Sensors.First(s => s.Name == "Back Door");
+                Assert.Equal("binary_sensor.back_door", bd.EntityId); Assert.Equal(new DateTimeOffset(2026, 12, 7, 1, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), bd.Changed);   // v1.10
+                Assert.Equal("binary_sensor.back_door", bd.Props()["entityId"]);
             }
         }
 
@@ -122,7 +125,8 @@ namespace Floorboard.Core.Tests.Security
                     Assert.Contains(deltas, d => d.Kind == "alarm" && d.Prop == "state" && (string)d.Value == "armed_away");
                     Assert.Contains(deltas, d => d.Kind == "sensor" && d.Prop == "on" && (bool)d.Value == false);
                     Assert.Contains(deltas, d => d.Kind == "camera" && d.Prop == "state" && (string)d.Value == "idle");
-                    Assert.Equal(3, deltas.Count);
+                    Assert.Contains(deltas, d => d.Kind == "sensor" && d.Prop == "changed" && (long)d.Value > 0);   // v1.10
+                    Assert.Equal(4, deltas.Count);
                 }
                 var wire = JObject.Parse(Wire.DeltaJson(5, deltas.Take(1)));
                 Assert.Equal("alarm", (string)wire["changes"][0]["k"]);
