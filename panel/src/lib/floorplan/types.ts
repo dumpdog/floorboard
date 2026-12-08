@@ -38,7 +38,27 @@ export interface DeviceMap {
   floorId: string;
 }
 
-export interface FloorPlanDoc { version: 1; floors: Floor[]; rooms: RoomMap[]; devices: DeviceMap[] }
+export type OpeningType = 'door-exterior' | 'door-interior' | 'door-garage' | 'window';
+export const OPENING_TYPES: OpeningType[] = ['door-exterior', 'door-interior', 'door-garage', 'window'];
+
+/** A door or window drawn on a floor, optionally linked to a security sensor (docs/FLOORPLAN.md, openings). Position is the centre of the opening in SVG units. */
+export interface Opening {
+  id: string; type: OpeningType; floorId: string;
+  x: number; y: number;
+  /** Degrees along the wall: 0 = the wall runs left to right. */
+  angle: number;
+  /** Width of the opening along the wall, in SVG units. */
+  length: number;
+  /** Name of the linked security sensor (case-insensitive, like devices). */
+  sensor?: string;
+  /** Entity id of the linked sensor (binary_sensor.front_door); wins over the name when the bus reports entity ids. */
+  sensorEntity?: string;
+  label?: string;
+  /** Doors: swing to the other side of the wall. */
+  flip?: boolean;
+}
+
+export interface FloorPlanDoc { version: 1; floors: Floor[]; rooms: RoomMap[]; devices: DeviceMap[]; openings?: Opening[] }
 
 export interface MatchedRoom { index: number; map: RoomMap; roomId: number | null }
 export interface MatchedDevice {

@@ -24,6 +24,10 @@ no new device integrations. The bus details are in [STATE-BUS.md](STATE-BUS.md) 
 Disabled and hidden entities are skipped, and `ha.exclude` globs apply (`camera.*_low`, `binary_sensor.*_tamper`).
 The arm modes (away, home, night, vacation, custom bypass) come from what the alarm entity supports.
 
+## Floor plan of doors and windows
+
+Between the cameras and the sensor list the Security tab shows the floor plan with every door and window drawn where it is (add them in the admin page, Floor plan tab, "Doors and windows"; format in [FLOORPLAN.md](FLOORPLAN.md)). Each opening is linked to a door/window sensor and coloured from its state: green closed, amber open, red open while an alarm is armed, grey dashed when the sensor is unavailable, plain when no sensor is linked. Tap one for its name, state and room. Rooms where a motion or occupancy sensor is detecting something are tinted. Sensors without a Home Assistant area show the plan room of their opening instead of "Unassigned". The section is hidden when there is no floor plan. With several floors the level indicator and the vertical swipe switch floor, as on Home.
+
 ## Config
 
 ```json

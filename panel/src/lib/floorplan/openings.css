@@ -1,0 +1,39 @@
+/* Doors and windows on the plan (lib/floorplan/openings.ts). Shared by the panel (OpeningsLayer.svelte) and the admin editor.
+   The colour comes from the state class: st-closed, st-open, st-armed-open, st-offline, st-unlinked and st-plain (Home plan, nothing to report). */
+.opn { --oc: rgba(255, 255, 255, .5); --of: rgba(14, 17, 19, .9); pointer-events: none; }
+.opn .hit { fill: transparent; stroke: none; }
+.opn.tap, .opn.tap .hit { pointer-events: all; cursor: pointer; }
+.opn .gap { fill: var(--of); stroke: var(--oc); stroke-width: 1.5; }
+.opn .leaf { stroke: var(--oc); stroke-width: 3; stroke-linecap: round; fill: none; }
+.opn .arc { fill: none; stroke: var(--oc); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .8; }
+.opn .jamb { stroke: var(--oc); stroke-width: 2; stroke-linecap: round; }
+.opn .frame { fill: var(--of); stroke: var(--oc); stroke-width: 2; }
+.opn .pane { stroke: var(--oc); stroke-width: 1.5; }
+.opn .panel { fill: var(--of); stroke: var(--oc); stroke-width: 2; }
+.opn .seg { stroke: var(--oc); stroke-width: 1.5; }
+.opn.type-door-exterior .leaf { stroke-width: 4.5; }
+.opn.type-door-interior .leaf { stroke-width: 2.5; }
+.opn .glowbar { fill: var(--oc); opacity: .16; stroke: none; }
+
+.opn.st-unlinked { --oc: rgba(255, 255, 255, .5); }
+.opn.st-closed { --oc: var(--ok); }
+.opn.st-open { --oc: var(--warn); --of: var(--warn-soft); }
+.opn.st-armed-open { --oc: var(--danger); --of: var(--danger-soft); }
+.opn.st-offline { --oc: rgba(255, 255, 255, .34); }
+.opn.st-offline .gap, .opn.st-offline .frame, .opn.st-offline .panel, .opn.st-offline .leaf { stroke-dasharray: 4 3; }
+.opn.st-open .leaf, .opn.st-armed-open .leaf { stroke-width: 5; }
+
+/* the Home plan: quiet, and only an open door or window shows a colour */
+.opn.mode-home { opacity: .6; }
+.opn.mode-home.st-plain { --oc: rgba(255, 255, 255, .42); }
+.opn.mode-home.st-open, .opn.mode-home.st-armed-open { opacity: 1; }
+.opn.mode-home .arc { opacity: .5; }
+
+/* an open door under an armed alarm blinks, unless the panel is in low-power mode or the system asks for less motion */
+@keyframes opn-pulse { 50% { opacity: .45; } }
+.opn.st-armed-open .gap, .opn.st-armed-open .frame, .opn.st-armed-open .panel { animation: opn-pulse 1.4s ease-in-out infinite; }
+html.lowpower .opn .gap, html.lowpower .opn .frame, html.lowpower .opn .panel { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .opn .gap, .opn .frame, .opn .panel { animation: none !important; } }
+
+/* selection in the editors */
+.opn.picked .hit { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; fill: rgba(3, 169, 244, .08); }

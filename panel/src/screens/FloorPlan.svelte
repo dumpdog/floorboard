@@ -149,7 +149,7 @@
               {#if floorplan.svgs[floor.svg] === undefined}
                 <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}</div>
               {:else}
-                <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []}
+                <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []} openings={doc.openings ?? []} openingMode="home"
                   {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
                   onswipe={multi ? step : undefined} {canGo} />
               {/if}

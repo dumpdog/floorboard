@@ -2,6 +2,12 @@
   // Security page: alarm panels, camera grid with refreshing snapshots, zone sensors. Cameras and the alarm come from the host (docs/SECURITY-CONTRACT.md).
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import FloorPlanView from '../lib/floorplan/FloorPlanView.svelte';
+  import FloorIndicator from '../lib/floorplan/FloorIndicator.svelte';
+  import { floorplan } from '../lib/floorplan/floorplan.svelte';
+  import { indicatorItems, type Dir } from '../lib/floorplan/floors';
+  import { matchAll } from '../lib/floorplan/match';
+  import { agoText, anyArmed, matchSensor, motionRoomIds, openingState, placedRooms, roomPolygons, stateWord, TYPE_LABEL, type RoomPoly } from '../lib/floorplan/openings';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { alarmLook, modeLabel, needsCode, orderedModes, sensorIcon, sensorLoud, sensorState, snapshotInterval, snapshotSrc, sortSensors } from '../lib/security';
@@ -9,12 +15,56 @@
   const d = $derived(store.data);
   const roomName = (id: number) => d.rooms.find((r) => r.id === id)?.name ?? '';
   const sensors = $derived(sortSensors(d.sensors, roomName));
+  // ---- floor plan: doors and windows with their sensors, motion in rooms ----
+  const doc = $derived(floorplan.doc);
+  const floor = $derived(doc?.floors.find((f) => f.id === floorplan.floorId) ?? doc?.floors[0]);
+  const m = $derived(doc ? matchAll(doc, d) : null);
+  const multi = $derived((doc?.floors.length ?? 0) > 1);
+  const showPlan = $derived(!!doc && !!floor && (d.sensors.length > 0 || (doc.openings?.length ?? 0) > 0));
+  const items = $derived(doc && floor ? indicatorItems(doc.floors, floor.id, new Set()) : []);
+  const motion = $derived(motionRoomIds(d.sensors, (id) => roomName(id) === 'Unassigned'));
+  const armed = $derived(anyArmed(d.alarms));
+  const polys = $derived.by(() => {
+    const out: Record<string, RoomPoly[]> = {};
+    if (!doc || !m) return out;
+    for (const f of doc.floors) { const svg = floorplan.svgs[f.svg]; if (svg !== undefined) out[f.id] = roomPolygons(svg, m.rooms, f.id, doc.floors[0].id); }
+    return out;
+  });
+  /** sensors without a Home Assistant area: the plan room of the door or window they are placed on */
+  const placed = $derived(doc ? placedRooms(doc.openings ?? [], d.sensors, polys, doc.floors[0].id) : new Map<number, string>());
+  const roomOf = (s: { id: number; roomId: number }): string => { const n = roomName(s.roomId); return n && n !== 'Unassigned' ? n : (placed.get(s.id) ?? n); };
+  let fpBox: HTMLElement | undefined = $state();
+  let pop = $state<{ index: number; x: number; y: number } | null>(null);
+  let nowMs = $state(Date.now());
+  const popOpening = $derived(pop && doc ? doc.openings?.[pop.index] : undefined);
+  const popSensor = $derived(popOpening ? matchSensor(popOpening, d.sensors) : undefined);
+  const popState = $derived(popOpening ? openingState(popOpening, popSensor, armed) : 'unlinked');
+  const popRoom = $derived.by(() => {
+    const o = popOpening; if (!o || !doc) return '';
+    if (popSensor) { const n = roomName(popSensor.roomId); if (n && n !== 'Unassigned') return n; }
+    const near = (polys[o.floorId] ?? []); const p = placedRooms([o], popSensor ? [popSensor] : [], { [o.floorId]: near }, doc.floors[0].id);
+    return (popSensor && p.get(popSensor.id)) || '';
+  });
+  const popStateText = $derived.by(() => {
+    if (!popOpening) return '';
+    const ago = popSensor && popSensor.changed && popState !== 'offline' ? agoText(popSensor.changed, nowMs) : '';
+    return stateWord(popState, popOpening) + (ago ? (ago === 'just now' ? ' just now' : ' for ' + ago.replace(/ ago$/, '')) : '');
+  });
+  function openingTap(index: number, at: { x: number; y: number }) {
+    const r = fpBox?.getBoundingClientRect(); if (!r) return;
+    nowMs = Date.now();
+    pop = { index, x: Math.min(Math.max(at.x - r.left, 130), Math.max(130, r.width - 130)), y: at.y - r.top };
+  }
+  function goFloor(id: string) { if (floorplan.setFloor(id)) pop = null; }
+  function step(dir: Dir) { const n = floorplan.neighbour(dir); if (n) goFloor(n.id); }
+  const canGo = $derived({ up: !!floorplan.neighbour('up'), down: !!floorplan.neighbour('down') });
   const nothing = $derived(d.alarms.length === 0 && d.cameras.length === 0 && d.sensors.length === 0);
 
   // Snapshot refresh: only while this screen is mounted and the page is visible; slower in low-power mode.
   let pageVisible = $state(typeof document === 'undefined' || document.visibilityState !== 'hidden');
   let stamp = $state(Date.now());
   onMount(() => {
+    void floorplan.load();
     const vis = () => { pageVisible = document.visibilityState !== 'hidden'; if (pageVisible) stamp = Date.now(); };
     document.addEventListener('visibilitychange', vis);
     return () => document.removeEventListener('visibilitychange', vis);
@@ -109,6 +159,34 @@
     {/if}
   </section>
 
+  {#if showPlan && doc && floor}
+    <section aria-label="Floor plan" data-testid="security-plan">
+      <h2 class="sh">Floor plan</h2>
+      <div class="legend hint small" aria-hidden="true">
+        <span><i class="lg closed"></i>Closed</span><span><i class="lg open"></i>Open</span><span><i class="lg armed"></i>Open while armed</span><span><i class="lg off"></i>Offline</span><span><i class="lg none"></i>No sensor</span>
+      </div>
+      <div class="fpbox" bind:this={fpBox}>
+        {#if floorplan.svgs[floor.svg] === undefined}
+          <div class="ph2 hint">{floorplan.error || 'Loading ' + floor.name + '...'}</div>
+        {:else}
+          {#key floor.id}
+            <FloorPlanView {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={[]} openings={doc.openings ?? []} openingMode="security"
+              motionRooms={motion} onopening={openingTap} onempty={() => { pop = null; }} onswipe={multi ? step : undefined} {canGo} />
+          {/key}
+        {/if}
+        {#if multi}<div class="indwrap"><FloorIndicator {items} onpick={goFloor} /></div>{/if}
+        {#if pop && popOpening}
+          <div class="pop glass-flat" role="dialog" aria-label="Opening" data-testid="opening-popover" style="left: {pop.x}px; top: {pop.y}px">
+            <button class="x" aria-label="Close" onclick={() => { pop = null; }}>x</button>
+            <b>{popOpening.label || popSensor?.name || popOpening.sensor || TYPE_LABEL[popOpening.type]}</b>
+            <span class="pst st-{popState}">{popStateText}</span>
+            <span class="hint small">{TYPE_LABEL[popOpening.type]}{popRoom ? ' · ' + popRoom : ''}</span>
+          </div>
+        {/if}
+      </div>
+    </section>
+  {/if}
+
   <section aria-label="Sensors">
     <h2 class="sh">Sensors</h2>
     {#if sensors.length === 0}
@@ -118,7 +196,7 @@
         {#each sensors as s (s.id)}
           <div class="sen glass-flat" class:active={s.online && s.on} class:loud={s.online && s.on && sensorLoud(s)} class:off={!s.online} data-testid="sensor-row">
             <Icon name={sensorIcon(s.class)} />
-            <span class="sname"><b>{s.name}</b><span class="hint small">{roomName(s.roomId)}</span></span>
+            <span class="sname"><b>{s.name}</b><span class="hint small">{roomOf(s)}</span></span>
             <span class="sword">{sensorState(s)}</span>
           </div>
         {/each}
@@ -129,7 +207,7 @@
 
 <style>
   .alarms { display: flex; gap: var(--s4); flex-wrap: wrap; }
-  .alarm { flex: 1 1 380px; max-width: 560px; --tone: var(--muted); }
+  .alarm { flex: 1 1 min(380px, 100%); min-width: 0; max-width: 560px; --tone: var(--muted); }
   .alarm.ok { --tone: var(--ok); } .alarm.accent { --tone: var(--glow); } .alarm.warn { --tone: var(--warn); } .alarm.bad { --tone: var(--danger); }
   .alarm.bad { box-shadow: inset 0 0 0 2px var(--danger); background: var(--danger-soft); }
   .ahead { display: flex; align-items: center; gap: var(--s3); }
@@ -142,7 +220,10 @@
   .err { min-height: 20px; color: var(--danger); font-size: var(--fs-small); }
   .sh { font-size: var(--fs-head); font-weight: 500; margin: 0 0 var(--s3); }
   .pad { padding: 0 4px; }
-  .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s3); }
+  /* every block stays inside the content width: grid items may shrink (min-width 0) and a track never asks for more room than the grid has (min(..., 100%)) */
+  section { min-width: 0; max-width: 100%; }
+  .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--s3); }
+  .cam { min-width: 0; }
   .cam { border: 0; padding: 0; border-radius: 20px; overflow: hidden; background: var(--glass-1); box-shadow: inset 0 0 0 1px var(--glass-edge); color: var(--ink); cursor: pointer; text-align: left; display: flex; flex-direction: column; transition: transform .2s var(--spring); }
   .cam:active { transform: scale(.97); }
   .cam:disabled { opacity: .6; cursor: default; }
@@ -151,15 +232,28 @@
   .ph { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
   .cap { display: flex; flex-direction: column; padding: 8px 14px 10px; min-height: 56px; }
   .cap b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sens { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s2); }
-  .sen { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: 0 var(--s4); border-radius: 18px; }
+  .sens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--s2); }
+  .sen { min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: 0 var(--s4); border-radius: 18px; }
   .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .sname b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sword { font-weight: 500; color: var(--muted); }
+  .sword { font-weight: 500; color: var(--muted); flex: none; white-space: nowrap; }
   .sen.active .sword, .sen.active :global(.icon) { color: var(--warn); }
   .sen.loud { background: var(--danger-soft); }
   .sen.loud .sword, .sen.loud :global(.icon) { color: var(--danger); }
   .sen.off { opacity: .5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -4px 4px 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .lg { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.5); display: inline-block; }
+  .lg.closed { background: var(--ok); } .lg.open { background: var(--warn); } .lg.armed { background: var(--danger); } .lg.off { background: rgba(255,255,255,.3); }
+  .fpbox { position: relative; display: flex; flex-direction: column; height: clamp(340px, 54vh, 700px); border-radius: 20px; overflow: hidden; background: var(--glass-1); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+  .ph2 { margin: auto; }
+  .indwrap { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 2; }
+  .pop { position: absolute; z-index: 3; width: 240px; transform: translate(-50%, 12px); display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--popup, #2f3438); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 10px 30px rgba(0,0,0,.4); }
+  .pop b { font-weight: 500; padding-right: 22px; }
+  .pop .x { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 15px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+  .pst { font-weight: 500; color: var(--ok); }
+  .pst.st-open { color: var(--warn); } .pst.st-armed-open { color: var(--danger); } .pst.st-offline, .pst.st-unlinked { color: var(--muted); }
+  @media (max-width: 640px) { .fpbox { height: 45vh; min-height: 280px; } }
   .help { max-width: 640px; }
   .help p, .help ul { margin: 0; color: var(--muted); }
   .help ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }

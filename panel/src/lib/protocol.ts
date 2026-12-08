@@ -33,7 +33,8 @@ export interface Alarm {
   id: number; name: string; roomId: number; online: boolean; state: AlarmState | string;
   codeFormat: 'number' | 'text' | null; codeArmRequired: boolean; modes: string[]; changedBy: string | null;
 }
-export interface SecuritySensor { id: number; name: string; roomId: number; online: boolean; class: string; on: boolean }
+/** entityId and changed (epoch ms of the last state change, 0 = unknown) are STATE-BUS v1.10 and absent on older hosts. */
+export interface SecuritySensor { id: number; name: string; roomId: number; online: boolean; class: string; on: boolean; entityId?: string; changed?: number }
 
 /** STATE-BUS v1.9: Home Assistant weather.*; needs no room. Forecasts are whole arrays. */
 export interface ForecastDay { time: string; condition: string; high: number | null; low: number | null; precipitation: number | null; precipitationProbability: number | null }

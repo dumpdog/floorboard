@@ -109,6 +109,7 @@ Don't hand-edit SVG. Write a small generator script (Python is fine) that holds 
 - **Furniture**: keep it in the data but behind a flag. Owners often want it hidden at first.
 - **Light markers** that aren't (yet) linked devices: pot, pendant, ceiling and lamp symbols. Pots in a grid sit square to the room.
 - **`DEVICES`**: `kind`, name and x/y. These become `floorplan.json` `devices[]`. Names must equal the HA names.
+- **`OPENINGS`**: every door and window as `{id, type, floorId, x, y, angle, length}` with the centre on the wall line (`angle` 0 = horizontal wall, 90 = vertical), `type` one of `door-exterior`, `door-interior`, `door-garage`, `window`. Take `x`, `y` and `length` from the gap you drew in `WALLS` (centre of the gap, its width), and keep the sizes in proportion to the plan (door about 60 units on a 1000 wide plan, garage door 150, windows 60 to 140). Link each to its sensor with `sensor` (the HA name) and, when you have it, `sensorEntity` (the entity id): list the door/window `binary_sensor.*` with their names and area from `get_states` and match them with the owner. Do not draw the same door twice (once in `#doors` and once as an opening): either keep the drawn door swing in `#doors` and omit the opening, or leave it out of the SVG. The owner can then fine-tune them in the admin page (Floor plan tab, Doors and windows) and sees them on the Security tab.
 
 Work in the source drawing's pixel coordinates, and transform them once (offset and margin) into the SVG `viewBox`. That way new markups
 from the owner map straight in. Emit numbered drafts (`draft1/`, `draft2/`...) so you can go back.
@@ -167,7 +168,8 @@ Use `GET /status` to see source health, model counts, bus clients and players.
 - Browse uses HA `media_player/browse_media`. Playing the Plex library on a speaker uses `plex://<serverId>/<ratingKey>`.
 - Turntable streamers such as SpinSync show up as HA media players and work the same way.
 
-### Security tab (in progress)
+### Security tab
+The tab shows alarm, cameras, a **floor plan** (doors and windows with live sensor state, only when a floor plan exists and the home has door/window sensors or openings), then the sensor list. Format and drawing rules: docs/FLOORPLAN.md (openings).
 Cameras and the alarm come from Home Assistant:
 - **Cameras**: `camera.*`, for example from UniFi Protect. Snapshots and MJPEG go through the host (`/api/camera/<id>/...`), which adds the HA token.
   The panel never sees HA URLs or tokens.

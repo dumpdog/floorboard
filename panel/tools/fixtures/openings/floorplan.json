@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "floors": [
+    { "id": "upstairs", "name": "Upstairs", "level": 1, "svg": "floorplans/upstairs.svg", "viewBox": "0 0 1000 640" },
+    { "id": "ground", "name": "Ground floor", "level": 0, "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" }
+  ],
+  "rooms": [
+    { "floorId": "ground", "svgId": "room-living-room", "roomName": "Living Room" },
+    { "floorId": "ground", "svgId": "room-kitchen", "roomName": "Kitchen" },
+    { "floorId": "ground", "svgId": "room-office", "roomName": "Office" },
+    { "floorId": "ground", "svgId": "room-bedroom", "roomName": "Bedroom" },
+    { "floorId": "ground", "svgId": "room-bathroom", "roomName": "Bathroom" },
+    { "floorId": "upstairs", "svgId": "room-loft", "roomName": "Loft" },
+    { "floorId": "upstairs", "svgId": "room-guest-room", "roomName": "Guest Room" },
+    { "floorId": "upstairs", "svgId": "room-study", "roomName": "Study" }
+  ],
+  "devices": [
+    { "kind": "light", "name": "Living Room Lights", "x": 250, "y": 190, "floorId": "ground" }
+  ],
+  "openings": [
+    { "id": "o1", "type": "door-exterior", "floorId": "ground", "x": 250, "y": 40, "angle": 0, "length": 60, "sensor": "Front Door" },
+    { "id": "o2", "type": "door-exterior", "floorId": "ground", "x": 960, "y": 270, "angle": 90, "length": 60, "sensor": "Side Door" },
+    { "id": "o3", "type": "door-garage", "floorId": "ground", "x": 790, "y": 600, "angle": 0, "length": 150, "flip": true, "sensor": "Garage Door" },
+    { "id": "o4", "type": "window", "floorId": "ground", "x": 140, "y": 40, "angle": 0, "length": 90, "sensor": "Living Room Window" },
+    { "id": "o5", "type": "window", "floorId": "ground", "x": 40, "y": 470, "angle": 90, "length": 110, "sensor": "Bedroom Window" },
+    { "id": "o6", "type": "window", "floorId": "ground", "x": 350, "y": 600, "angle": 0, "length": 80 },
+    { "id": "o7", "type": "door-interior", "floorId": "ground", "x": 460, "y": 180, "angle": 90, "length": 56 },
+    { "id": "o8", "type": "window", "floorId": "ground", "x": 960, "y": 470, "angle": 90, "length": 100, "sensor": "Bathroom Window" },
+    { "id": "o9", "type": "window", "floorId": "ground", "x": 590, "y": 40, "angle": 0, "length": 70, "sensor": "Kitchen Window" },
+    { "id": "u1", "type": "window", "floorId": "upstairs", "x": 300, "y": 40, "angle": 0, "length": 140, "sensor": "Loft Window" },
+    { "id": "u2", "type": "door-exterior", "floorId": "upstairs", "x": 960, "y": 190, "angle": 90, "length": 60, "label": "Balcony door", "sensor": "Balcony Door" }
+  ]
+}

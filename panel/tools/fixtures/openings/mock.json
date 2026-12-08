@@ -1,0 +1,166 @@
+{
+    "rooms":  [
+                  "Unassigned",
+                  "Living Room",
+                  "Kitchen",
+                  "Office",
+                  "Bedroom",
+                  "Bathroom",
+                  "Loft",
+                  "Guest Room",
+                  "Study"
+              ],
+    "sensors":  [
+                    {
+                        "name":  "Front Door",
+                        "room":  "Unassigned",
+                        "class":  "door",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Side Door",
+                        "room":  "Office",
+                        "class":  "door",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Garage Door",
+                        "room":  "Unassigned",
+                        "class":  "garage_door",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Living Room Window",
+                        "room":  "Living Room",
+                        "class":  "window",
+                        "on":  true
+                    },
+                    {
+                        "name":  "Bedroom Window",
+                        "room":  "Unassigned",
+                        "class":  "window",
+                        "on":  false,
+                        "online":  false
+                    },
+                    {
+                        "name":  "Bathroom Window",
+                        "room":  "Bathroom",
+                        "class":  "window",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Kitchen Window",
+                        "room":  "Kitchen",
+                        "class":  "window",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Loft Window",
+                        "room":  "Loft",
+                        "class":  "window",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Balcony Door",
+                        "room":  "Guest Room",
+                        "class":  "door",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Spare Window",
+                        "room":  "Unassigned",
+                        "class":  "window",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Cellar Door",
+                        "room":  "Unassigned",
+                        "class":  "door",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Kitchen Motion",
+                        "room":  "Kitchen",
+                        "class":  "motion",
+                        "on":  true
+                    },
+                    {
+                        "name":  "Hall Motion",
+                        "room":  "Living Room",
+                        "class":  "motion",
+                        "on":  false
+                    },
+                    {
+                        "name":  "Smoke Detector",
+                        "room":  "Bedroom",
+                        "class":  "smoke",
+                        "on":  false
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Kitchen",
+                        "name":  "Kitchen Window and Patio Door Combined Sensor",
+                        "class":  "window"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Unassigned",
+                        "name":  "Powder Room Window Upper Left",
+                        "class":  "window"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Unassigned",
+                        "name":  "Basement Windows East Wall Group",
+                        "class":  "window"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Guest Room",
+                        "name":  "Guest Room Window",
+                        "class":  "window"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Study",
+                        "name":  "Study Window",
+                        "class":  "window"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Loft",
+                        "name":  "Hallway Motion Sensor Upstairs Landing",
+                        "class":  "motion"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Unassigned",
+                        "name":  "Carbon Monoxide Detector Boiler Room",
+                        "class":  "carbon_monoxide"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Bedroom",
+                        "name":  "Carbon Monoxide Detector Bedroom Hall",
+                        "class":  "carbon_monoxide"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Office",
+                        "name":  "Office Occupancy",
+                        "class":  "occupancy"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Unassigned",
+                        "name":  "Laundry Leak Sensor",
+                        "class":  "moisture"
+                    },
+                    {
+                        "on":  false,
+                        "room":  "Unassigned",
+                        "name":  "Workshop Door Side Entrance Contact",
+                        "class":  "door"
+                    }
+                ]
+}

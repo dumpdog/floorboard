@@ -1,4 +1,4 @@
-import { DEVICE_KINDS, type DeviceKind, type DeviceMap, type Floor, type FloorPlanDoc, type RoomMap } from './types';
+import { DEVICE_KINDS, OPENING_TYPES, type DeviceKind, type DeviceMap, type Floor, type FloorPlanDoc, type Opening, type OpeningType, type RoomMap } from './types';
 
 export const STORAGE_KEY = 'hp_floorplan';
 
@@ -41,7 +41,22 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
     if (typeof x.id === 'number') out.id = x.id;
     return out;
   });
-  return { version: 1, floors, rooms, devices };
+  const openings: Opening[] = (Array.isArray(o.openings) ? o.openings : []).map((p, i) => {
+    const x = (p ?? {}) as Record<string, unknown>;
+    if (!str(x.id)) throw new Error('openings[' + i + '] needs id');
+    if (!OPENING_TYPES.includes(x.type as OpeningType)) throw new Error('openings[' + i + '].type must be one of ' + OPENING_TYPES.join(', '));
+    const len = num(x.length);
+    if (len <= 0) throw new Error('openings[' + i + '].length must be greater than 0');
+    const out: Opening = { id: str(x.id), type: x.type as OpeningType, floorId: str(x.floorId) || floors[0].id, x: num(x.x), y: num(x.y), angle: num(x.angle), length: len };
+    if (str(x.sensor)) out.sensor = str(x.sensor);
+    if (str(x.sensorEntity)) out.sensorEntity = str(x.sensorEntity);
+    if (str(x.label)) out.label = str(x.label);
+    if (x.flip === true) out.flip = true;
+    return out;
+  });
+  const doc: FloorPlanDoc = { version: 1, floors, rooms, devices };
+  if (openings.length > 0) doc.openings = openings;   // omitted when empty so older plans round-trip unchanged
+  return doc;
 }
 
 export function serializeDoc(doc: FloorPlanDoc): string { return JSON.stringify(doc, null, 2) + '\n'; }

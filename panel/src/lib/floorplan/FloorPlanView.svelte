@@ -7,7 +7,9 @@
   import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
   import { classifySwipe, swipeCandidate, swipeFollow, SWIPE, type Dir } from './floors';
   import { motionOk } from '../motion';
-  import type { Floor, MatchedDevice, MatchedRoom } from './types';
+  import type { Floor, MatchedDevice, MatchedRoom, Opening } from './types';
+  import OpeningsLayer from './OpeningsLayer.svelte';
+  import { openingBounds, unitOf, type OpeningMode } from './openings';
 
   interface Props {
     floor: Floor; svgText: string; data: ModelData;
@@ -23,9 +25,16 @@
     onswipe?: (dir: Dir) => void;
     /** is there a floor in that direction (else the plan only rubber-bands) */
     canGo?: { up: boolean; down: boolean };
+    /** doors and windows (all floors; the view draws the ones of its floor), docs/FLOORPLAN.md */
+    openings?: Opening[];
+    openingMode?: OpeningMode;
+    /** a tap on a door or window (Security view only): the index in openings[] and the screen position of the tap */
+    onopening?: (index: number, at: { x: number; y: number }) => void;
+    /** rooms (ids) where a motion sensor is detecting something: tinted */
+    motionRooms?: ReadonlySet<number>;
   }
   let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
-    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false } }: Props = $props();
+    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, motionRooms }: Props = $props();
 
   let vp: HTMLDivElement;
   let planEl: HTMLDivElement;
@@ -35,6 +44,8 @@
   let badges = $state<{ key: string; x: number; y: number; playing: boolean }[]>([]);
   /** Outlines of the rooms whose lights are on, redrawn in the overlay as the glow (fill + soft wide stroke + crisp stroke). */
   let glows = $state<{ key: string; level: number; geom: ShapeGeom }[]>([]);
+  /** Outlines of the rooms where a motion sensor detects something. */
+  let motionGlows = $state<{ key: string; geom: ShapeGeom }[]>([]);
   let dragging = $state<{ index: number; x: number; y: number } | null>(null);
   /** vertical offset of the plan while a floor swipe follows the finger (px), and whether the finger is still down */
   let swipeDy = $state(0);
@@ -48,6 +59,8 @@
   const counter = $derived(1 / Math.sqrt(view.s));   // icons grow slower than the plan so they stay tappable and tidy
   const floorRooms = $derived(rooms.filter((r) => (r.map.floorId ?? floor.id) === floor.id));
   const floorDevices = $derived(devices.filter((d) => d.map.floorId === floor.id));
+  const floorOpenings = $derived(openings.map((o, index) => ({ index, o })).filter((x) => x.o.floorId === floor.id));
+  const unit = $derived(unitOf(parseViewBox(floor.viewBox).w));
 
   export function reset(): void { view = { ...HOME }; }
   /** Small rubber-band bounce toward dir (nothing in that direction). Skipped when motion is off. */
@@ -73,6 +86,7 @@
     const full = parseViewBox(floor.viewBox), pad = 40;
     // devices outside the building (e.g. in the yard) still count
     for (const d of floorDevices) { x0 = Math.min(x0, d.map.x - 30); y0 = Math.min(y0, d.map.y - 30); x1 = Math.max(x1, d.map.x + 30); y1 = Math.max(y1, d.map.y + 30); }
+    for (const { o } of floorOpenings) { const b = openingBounds({ ...o, type: 'window' }); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
     x0 = Math.max(full.x, x0 - pad); y0 = Math.max(full.y, y0 - pad); x1 = Math.min(full.x + full.w, x1 + pad); y1 = Math.min(full.y + full.h, y1 + pad);
     fit = [x0, y0, x1 - x0, y1 - y0].map((n) => Math.round(n)).join(' ');
   });
@@ -88,11 +102,13 @@
     void svgText;
     const nb: typeof badges = [];
     const ng: typeof glows = [];
+    const nm: typeof motionGlows = [];
     for (const r of floorRooms) {
       const el = shapeOf(r) as SVGGraphicsElement | null;
       const lights = r.roomId === null ? [] : roomLights(data, r.roomId);
       const lv = roomLevel(lights);
       if (el && lv >= 0) { const g = shapeGeom(el); if (g) ng.push({ key: String(r.index), level: lv, geom: g }); }
+      if (el && r.roomId !== null && motionRooms?.has(r.roomId)) { const g = shapeGeom(el); if (g) nm.push({ key: String(r.index), geom: g }); }
       if (!el) continue;
       const media = r.roomId === null ? [] : roomMedia(data, r.roomId);
       const on = media.filter((m) => m.power === 'on');
@@ -101,7 +117,7 @@
         nb.push({ key: String(r.index), x: b.x + b.width - 26, y: b.y + 26, playing: on.some((m) => mediaIndicator(m, data.players) === 'playing') });
       }
     }
-    badges = nb; glows = ng;
+    badges = nb; glows = ng; motionGlows = nm;
   });
   $effect(() => {
     void svgText; void selectedShape; void editing;
@@ -122,6 +138,10 @@
   const devOf = (t: EventTarget | null): number | null => {
     const el = (t as Element | null)?.closest?.('[data-dev]');
     return el ? Number(el.getAttribute('data-dev')) : null;
+  };
+  const openOf = (t: EventTarget | null): number | null => {
+    const el = (t as Element | null)?.closest?.('[data-opening]');
+    return el ? Number(el.getAttribute('data-opening')) : null;
   };
   function clearLong() { if (longTimer) { clearTimeout(longTimer); longTimer = null; } }
 
@@ -197,6 +217,8 @@
     if (now - lastTap.t < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { lastTap.t = 0; reset(); onempty?.(); return; }
     lastTap = { x: t.x, y: t.y, t: now };
     if (t.dev !== null) { ondevice?.(t.dev); return; }
+    const oi = onopening ? openOf(t.target) : null;
+    if (oi !== null) { onopening?.(oi, { x: e.clientX, y: e.clientY }); return; }
     // room: nearest element with an id inside the plan
     let el: Element | null = t.target;
     while (el && el !== planEl && el !== vp) {
@@ -255,6 +277,10 @@
         <svelte:element this={g.geom.tag} class="glow-soft" style="--lv: {g.level}" {...g.geom.attrs} />
         <svelte:element this={g.geom.tag} class="glow-edge" style="--lv: {g.level}" {...g.geom.attrs} />
       {/each}
+      {#each motionGlows as g (g.key)}
+        <svelte:element this={g.geom.tag} class="glow-motion" {...g.geom.attrs} />
+      {/each}
+      <OpeningsLayer items={floorOpenings} {data} mode={openingMode} interactive={!!onopening} {unit} />
       {#each badges as b (b.key)}
         <g class="badge" transform="translate({b.x} {b.y}) scale({counter})">
           <circle r="14" class="badge-bg" />
@@ -339,6 +365,7 @@
   /* room glow: filled outline + a wide soft stroke + a crisp edge; no filters */
   .glow-soft, .glow-edge { pointer-events: none; stroke-linejoin: round; }
   .glow-soft { fill: var(--lightglow); fill-opacity: calc(.06 + .08 * var(--lv)); stroke: var(--lightglow); stroke-width: 22; stroke-opacity: calc(.04 + .06 * var(--lv)); }
+  .glow-motion { pointer-events: none; fill: var(--glow); fill-opacity: .14; stroke: var(--glow); stroke-width: 3; stroke-opacity: .6; stroke-linejoin: round; }
   .glow-edge { fill: none; stroke: var(--lightglow); stroke-width: 3; stroke-opacity: .55; }
   .dev { pointer-events: all; cursor: pointer; }
   .dev.missing { opacity: .4; }
