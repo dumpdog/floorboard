@@ -70,6 +70,8 @@ cd panel && npm install && npm run dev
 
 ## Mobile app
 
+**Floorboard Alpha** for Android: download `floorboard-alpha-<version>.apk` from [Releases](https://github.com/dumpdog/floorboard/releases) and open it on the phone (allow installs from your browser or file manager). `floorboard-alpha-debug-<version>.apk` is the debug build, "Floorboard Alpha Debug": debuggable, with WebView remote debugging through `chrome://inspect`.
+
 An Android app (iOS prepared) lives in [pp/](app): a small Capacitor shell that finds your host on the LAN, remembers it and loads the host's own panel, so the UI always matches the server version. See [app/README.md](app/README.md) and [app/IOS.md](app/IOS.md).
 
 ## Documentation
