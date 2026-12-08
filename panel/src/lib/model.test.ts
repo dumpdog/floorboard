@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, mediaStatus, modeLabel, roomThermostats, setpointText, stepSetpoint } from './model';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, roomThermostats, setpointText, stepSetpoint } from './model';
 import type { Player, Snapshot, Thermostat } from './protocol';
 
 const snap = (): Snapshot => ({
@@ -79,4 +79,25 @@ describe('climate (STATE-BUS v1.3)', () => {
     expect(stepSetpoint(69, 1, 1, 'F')).toBe(70); expect(stepSetpoint(69.5, -1, 1, 'F')).toBe(69); expect(stepSetpoint(21, 1, 0.5, 'C')).toBe(21.5);
     expect(stepSetpoint(100, 1, 1, 'F')).toBe(100); expect(stepSetpoint(40, -1, 1, 'F')).toBe(40); expect(stepSetpoint(null, 1, 1, 'F')).toBe(71);
   });
+});
+
+describe('weather and room cards', () => {
+  const wx = { id: 70, name: 'Home', condition: 'rainy', temperature: 7.1, unit: '°C', humidity: 94, windSpeed: 5.4, windUnit: 'km/h', pressure: 1003, pressureUnit: 'hPa', daily: [], hourly: [] };
+  it('loads weather and applies whole-array forecast deltas', () => {
+    const m = emptyModel(); applySnapshot(m, { ...snap(), weather: [wx] });
+    expect(m.weather.length).toBe(1);
+    const day = { time: '2026-12-08T00:00:00+00:00', condition: 'cloudy', high: 8, low: 2, precipitation: 0, precipitationProbability: 10 };
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'weather', id: 70, prop: 'daily', value: [day] }, { k: 'weather', id: 70, prop: 'temperature', value: 8.2 }] })).toBe('ok');
+    expect(m.weather[0].daily).toEqual([day]); expect(m.weather[0].temperature).toBe(8.2);
+  });
+  it('an older host has no weather', () => { const m = emptyModel(); applySnapshot(m, snap()); expect(m.weather).toEqual([]); });
+  it('shows what a room plays: the player when the source is linked, else the source name', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    expect(roomNowPlaying(m, 1)).toEqual({ room: 'Kitchen', title: 'Radio', subtitle: 'Kitchen', artUrl: null });
+    m.media[0].sources = [{ id: 2, name: 'Plexamp', playerId: 'plexamp-1' }];
+    m.players = [{ id: 'plexamp-1', name: 'Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Song', artist: 'Band', album: '', artUrl: '/api/art/plexamp-1/abc', durationMs: 1, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: null }];
+    expect(roomNowPlaying(m, 1)).toEqual({ room: 'Kitchen', title: 'Song', subtitle: 'Band', artUrl: '/api/art/plexamp-1/abc' });
+    m.media[0].power = 'off'; expect(roomNowPlaying(m, 1)).toBeNull();
+  });
+  it('lists the lights that are on', () => { const m = emptyModel(); applySnapshot(m, snap()); expect(lightsOnIds(m, 1)).toEqual([6]); });
 });

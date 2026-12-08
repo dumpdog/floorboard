@@ -50,6 +50,7 @@
     drop: 'M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z',
     alert: 'M12 4l9 16H3L12 4zM12 10v4M12 17.5h.01',
     backspace: 'M9 5h11v14H9l-6-7 6-7zM12 9.5l5 5M17 9.5l-5 5',
+    sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
     scene: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7L12 3z',
   };
   let { name, size = '' }: { name: string; size?: string } = $props();

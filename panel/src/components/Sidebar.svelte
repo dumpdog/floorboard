@@ -3,6 +3,8 @@
   import { store } from '../lib/store.svelte';
   import { fmtTemp } from '../lib/model';
   import { securityLevel } from '../lib/security';
+  import { navItems } from '../lib/nav';
+  import WeatherChip from './WeatherChip.svelte';
 
   const d = $derived(store.data);
   const route = $derived(store.route);
@@ -10,13 +12,7 @@
   const now = $derived(new Date(store.tick));
   const time = $derived(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
   const date = $derived(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
-  const items = $derived([
-    { page: 'home', label: 'Home', icon: 'plan' },
-    { page: 'devices', label: 'Devices', icon: 'grid' },
-    { page: 'media', label: 'Media', icon: 'media' },
-    ...(d.thermostats.length > 0 ? [{ page: 'climate', label: 'Climate', icon: 'thermo' }] : []),
-    { page: 'security', label: 'Security', icon: 'shield' },
-  ] as { page: 'home' | 'devices' | 'media' | 'climate' | 'security'; label: string; icon: string }[]);
+  const items = $derived(navItems(d));
   const secLevel = $derived(securityLevel(d.alarms));
   const np = $derived(d.players.find((p) => p.online && p.state === 'playing' && p.title) ?? d.players.find((p) => p.online && p.state === 'paused' && p.title));
   const temps = $derived(d.thermostats.filter((t) => t.currentTemp !== null).slice(0, 4));
@@ -37,6 +33,7 @@
     </button>
   {/if}
   <div class="side-info">
+    <WeatherChip />
     {#each temps as t (t.id)}
       <div class="line"><span class="k">{t.name}</span><span class="v">{fmtTemp(t.currentTemp, t.units)}</span></div>
     {/each}

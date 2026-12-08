@@ -1,7 +1,7 @@
 import { BusClient } from './bus-client';
 import { BrowseController, type BrowseState } from './browse';
 import type { ZoneOp } from './zones';
-import { emptyModel, type ModelData } from './model';
+import { emptyModel, lightsOnIds, type ModelData } from './model';
 import type { CommandInput } from './protocol';
 import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
@@ -114,6 +114,8 @@ class Store {
     const on = !l.on; l.on = on; if (!on) l.level = 0; else if (l.level === 0) l.level = 1;
     this.send({ cmd: on ? 'light.on' : 'light.off', id });
   }
+  /** Switch off every light that is on in a room (the quick "all off" of the Rooms view). */
+  roomLightsOff(roomId: number): void { for (const id of lightsOnIds(this.data, roomId)) { this.send({ cmd: 'light.off', id }); const l = this.data.lights.find((x) => x.id === id); if (l) { l.on = false; l.level = 0; } } }
   /** Setpoint press: optimistic local value, rate limited, final value always sent. The driver may clamp or move the other setpoint (deadband): the next delta shows the truth. */
   setThermostatSetpoint(id: number, which: 'single' | 'heat' | 'cool', value: number, final = true): void {
     const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;

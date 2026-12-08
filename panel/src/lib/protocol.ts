@@ -35,10 +35,18 @@ export interface Alarm {
 }
 export interface SecuritySensor { id: number; name: string; roomId: number; online: boolean; class: string; on: boolean }
 
-export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor';
+/** STATE-BUS v1.9: Home Assistant weather.*; needs no room. Forecasts are whole arrays. */
+export interface ForecastDay { time: string; condition: string; high: number | null; low: number | null; precipitation: number | null; precipitationProbability: number | null }
+export interface ForecastHour { time: string; condition: string; temperature: number | null; precipitationProbability: number | null }
+export interface Weather {
+  id: number; name: string; condition: string; temperature: number | null; unit: string; humidity: number | null;
+  windSpeed: number | null; windUnit: string; pressure: number | null; pressureUnit: string; daily: ForecastDay[]; hourly: ForecastHour[];
+}
+
+export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
 export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; floorplanRev?: number }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }

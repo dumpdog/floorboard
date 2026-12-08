@@ -1,24 +1,25 @@
-import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, Thermostat } from './protocol';
+import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, Thermostat, Weather } from './protocol';
 
 export interface ModelData {
   loaded: boolean;
   seq: number;
   rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
-  cameras: Camera[]; alarms: Alarm[]; sensors: SecuritySensor[];
+  cameras: Camera[]; alarms: Alarm[]; sensors: SecuritySensor[]; weather: Weather[];
 }
 
 export function emptyModel(): ModelData {
-  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [] };
+  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [] };
 }
 
 export function applySnapshot(m: ModelData, s: Snapshot): void {
   m.rooms = s.rooms ?? []; m.lights = s.lights ?? []; m.scenes = s.scenes ?? []; m.media = s.media ?? []; m.thermostats = s.thermostats ?? []; m.players = s.players ?? [];
   m.cameras = s.cameras ?? []; m.alarms = s.alarms ?? []; m.sensors = s.sensors ?? [];   // absent on hosts older than v1.8
+  m.weather = s.weather ?? [];   // absent before v1.9
   m.seq = s.seq; m.loaded = true;
 }
 
-const tables: Record<Kind, 'rooms' | 'lights' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors'> = {
-  room: 'rooms', light: 'lights', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors',
+const tables: Record<Kind, 'rooms' | 'lights' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors' | 'weather'> = {
+  room: 'rooms', light: 'lights', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors', weather: 'weather',
 };
 
 export type DeltaResult = 'ok' | 'stale' | 'gap' | 'unknown' | 'notloaded';
@@ -110,3 +111,18 @@ export function formatTime(ms: number): string {
   const m = Math.floor(s / 60);
   return m + ':' + String(s % 60).padStart(2, '0');
 }
+
+/** What a media room is playing, for a room card: the linked player's title and artist when the room plays a player source, else the source name. null when the room is off or has no media. */
+export function roomNowPlaying(m: ModelData, roomId: number): { room: string; title: string; subtitle: string; artUrl: string | null } | null {
+  for (const r of roomMedia(m, roomId)) {
+    if (r.power !== 'on') continue;
+    const src = r.sources.find((s) => s.id === r.sourceId);
+    const pl = src?.playerId ? m.players.find((p) => p.id === src.playerId) : undefined;
+    if (pl && pl.online && pl.title && pl.state !== 'stopped') return { room: r.name, title: pl.title, subtitle: pl.artist || src?.name || '', artUrl: pl.artUrl };
+    if (src) return { room: r.name, title: src.name, subtitle: r.name, artUrl: null };
+  }
+  return null;
+}
+
+/** Ids of the lights that are on in a room (what "all off" switches off). */
+export function lightsOnIds(m: ModelData, roomId: number): number[] { return roomLights(m, roomId).filter((l) => l.online && l.on).map((l) => l.id); }
