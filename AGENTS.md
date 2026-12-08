@@ -70,6 +70,25 @@ Capacitor shell, no copy of the panel: the bundled setup screen (`app/src`) find
 - `app/src/tokens.css` copies the `:root` tokens from `panel/src/app.css`; a test fails if they drift, so update both.
 - Build and run: [app/README.md](app/README.md). iOS: [app/IOS.md](app/IOS.md). Never commit a keystore.
 
+## Updating an existing install
+
+If the owner asks you to "check for updates" or "update Floorboard", follow these steps:
+
+1. **See what is running.** Open `GET http://<host>:8095/status`. Its first line is `Floorboard Host <version>+<branch>.<build>`, for example `0.1.0+main.6`. A version with no `+...` part means a local build.
+2. **See what is new.** Read the latest commits on `main` at github.com/dumpdog/floorboard (or run `git fetch && git log HEAD..origin/main --oneline` in a clone). Check the `docs/STATE-BUS.md` change log for anything that needs the owner to act. Tell the owner what changed before you update.
+3. **Back up** the data folder (`config.json`, `players.json`, `floorplans/`, `secrets/`), for example by copying it to `<folder>.bak-YYYYMMDD`. Updates never change it, but a backup costs nothing.
+4. **Update.** How depends on the install. Run `docker ps --format '{{.Names}} {{.Image}}'` to tell which one this is:
+   - **Published image** (`ghcr.io/dumpdog/floorboard:latest`):
+     - Docker Compose: `docker compose pull && docker compose up -d`.
+     - Unraid: Docker tab > **Check for updates** > **Apply update**.
+     - Plain `docker run`: `docker pull` the image, then recreate the container with the same `-p`, `-e` and `-v` flags (`docker inspect` shows them).
+   - **Built from a git clone** (image `floorboard:latest` or similar, or `build: .` in compose): `git pull`, then `docker compose build && docker compose up -d`. On Unraid, run `deploy/deploy-unraid.ps1` again. Better still, switch to the published image so later updates are one step.
+   - **Running from source** (`dotnet run`): `git pull`, then `cd panel && npm ci && npm run build`, then restart the host.
+5. **Check the update.** `/healthz` should return OK, and `/status` should show the new version with the source `UP`. Open the panel and check that the floor plan and the lights work.
+6. **Android app** (Floorboard Alpha): server updates reach it by themselves, because it loads the panel from the server. Only a new app release needs a new APK, which the owner downloads from GitHub Releases and installs over the old one.
+
+Never edit `data/secrets/` during an update, and do not print secret files.
+
 ## Job 1: building a floor plan
 
 The goal is an SVG of the home plus a `floorplan.json` that places devices. What works best is an iterative loop with the owner. Don't
