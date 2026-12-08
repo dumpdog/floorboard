@@ -15,6 +15,8 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
     if (!str(x.id) || !str(x.svg)) throw new Error('floors[' + i + '] needs id and svg');
     const fl: Floor = { id: str(x.id), name: str(x.name) || str(x.id), svg: str(x.svg), viewBox: str(x.viewBox) || '0 0 1000 640' };
     if (str(x.image)) fl.image = str(x.image);
+    if (typeof x.level === 'number' && Number.isInteger(x.level)) fl.level = x.level;
+    if (str(x.short)) fl.short = str(x.short).slice(0, 3);
     return fl;
   });
   const rooms: RoomMap[] = (Array.isArray(o.rooms) ? o.rooms : []).map((r, i) => {

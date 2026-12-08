@@ -10,7 +10,7 @@ and a copy in `panel/public/floorplans/` is the panel's fallback when the host i
 ```json
 {
   "version": 1,
-  "floors":  [ { "id": "ground", "name": "Ground floor", "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" } ],
+  "floors":  [ { "id": "ground", "name": "Ground floor", "level": 0, "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" } ],
   "rooms":   [ { "floorId": "ground", "svgId": "room-living-room", "roomName": "Living Room" } ],
   "devices": [ { "kind": "light", "name": "Kitchen Pendant", "x": 590, "y": 190, "floorId": "ground" } ]
 }
@@ -20,6 +20,8 @@ and a copy in `panel/public/floorplans/` is the panel's fallback when the host i
 |---|---|
 | `floors[].svg` | `floorplans/<name>.svg`; the panel takes the file name and asks the host for it, falling back to its shipped copy |
 | `floors[].viewBox` | must equal the SVG's viewBox; device `x`,`y` are in these units |
+| `floors[].level` | optional whole number from -9 to 99: 0 = ground, negative = basement, 1 = first floor up. Floors are ordered by level (lowest at the bottom of the indicator); a floor without a level takes its position in `floors[]` as its level, so a plan with no levels keeps the array order |
+| `floors[].short` | optional 1 to 3 character label for the level indicator. Default: `G` for level 0, `B` for -1 (`B2` for -2), the number for upper levels, else the first letter of the name |
 | `floors[].image` | optional background picture for the floor (a 3D render, e.g. from Sweet Home 3D). A file name under `floorplans/` in the panel project (`panel/public/floorplans/<name>.jpg`, so rebuild the panel) or an absolute `https://` / `data:` URL. It is stretched over the floor's `viewBox`, so export it with the same aspect ratio |
 | `rooms[].svgId` | `id` of a shape in the SVG (rect, polygon, path or group) |
 | `rooms[].polygon` | alternative to `svgId`: `"x,y x,y ..."` in SVG units (needs `floorId`), drawn by the panel |
@@ -61,9 +63,17 @@ inside a `<g transform=...>` glows in the wrong place: keep room shapes un-trans
   popup. Tap a scene chip to recall the scene.
 - Commands are the same store calls as the Room page (`light.set`/`light.on`/`light.off`/`scene.recall`, sliders limited to one per 150 ms).
 
+## Several floors
+
+With more than one floor the panel shows a **level indicator**: a vertical pill on the right edge of the plan (all form factors, vertically centred, clear of the header, the round buttons and the bottom bar) with one round button per floor, the highest level at the top and the current one highlighted. Tap a floor to jump to it. A small yellow dot marks a floor with a light on. After a change the floor name shows beside the pill for 1.2 s. A long press (0.7 s) on the pill toggles edit mode (it replaced the floor tabs, which did the same).
+
+Change floor with a vertical swipe on the plan: **swipe up goes one floor up, swipe down one floor down** (the plan moves with the finger, the old floor slides out and the new one in over about 250 ms). The gesture only counts when the plan is at its fitted zoom (up to 1.05x), one finger is down, it started off a device button, it is mostly vertical (|dy| > 1.5 x |dx|) and it is longer than 60 px or a quick flick (24 px or more at 0.5 px/ms). While zoomed in a vertical drag pans as before. On a desktop use Shift + mouse wheel, Page Up / Page Down or the arrow keys. At the top and bottom floor the plan only bounces; it does not wrap. Each floor starts fitted (pan and zoom are not shared between floors). Low-power mode and `prefers-reduced-motion` turn the slide and the bounce off; the floor still changes.
+
+The last floor is remembered per device and floor plan (`localStorage` `hp_floor`), and `#/home?floor=<id>` opens the plan on that floor. On phones the Rooms list groups the room cards under floor headings (highest level first; rooms that are not on the plan go under "Other") when there is more than one floor. A three-floor test fixture is in `panel/tools/fixtures/three-floors` and `node panel/tools/mock-floors-host.mjs` serves it to the panel without a real home.
+
 ## Edit mode
 
-"Edit" in the toolbar, or long-press a floor tab. Drag icons to move them, tap one and Delete, tap a room shape and pick its room, add unplaced lights, media rooms and
+"Edit" in the toolbar, or long-press the level indicator (with several floors). Edit mode works on the floor you are looking at: switch floors with the indicator or a swipe, and everything you add lands on that floor. Drag icons to move them, tap one and Delete, tap a room shape and pick its room, add unplaced lights, media rooms and
 scenes (they land in the middle of the current view). Edits are kept in `localStorage` (`hp_floorplan`, the "Unsaved draft" pill) until you save or "Discard edits".
 Saving sends the whole document over the state bus (`floorplan.save`, STATE-BUS v1.2); the host validates it, writes `floorplan.json` in the floor plan folder
 atomically (previous version kept as `floorplan.json.bak`) and every panel reloads the plan. On success the draft is cleared. A rejected save shows

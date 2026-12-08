@@ -2,7 +2,11 @@
   // Home as a list of rooms (phones): weather on top, then one card per room with the lights that are on, the temperature and what is playing.
   import Icon from '../components/Icon.svelte';
   import WeatherCard from '../components/WeatherCard.svelte';
+  import { onMount } from 'svelte';
   import { store } from '../lib/store.svelte';
+  import { floorplan } from '../lib/floorplan/floorplan.svelte';
+  import { matchAll } from '../lib/floorplan/match';
+  import { groupRoomsByFloor } from '../lib/floorplan/floors';
   import { ui } from '../lib/ui.svelte';
   import { fmtTemp, lightsOn, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
 
@@ -11,6 +15,9 @@
     const l = lightsOn(d, r.id), t = roomThermostats(d, r.id).filter((x) => x.currentTemp !== null);
     return { r, ...l, thermo: t[0], np: roomNowPlaying(d, r.id), media: roomMedia(d, r.id).length, n: l.total + roomThermostats(d, r.id).length + roomMedia(d, r.id).length + roomScenes(d, r.id).length };
   }).filter((x) => x.n > 0));
+  // with more than one floor the cards sit under floor headings (highest level first, rooms that are not on the plan under Other)
+  const groups = $derived(groupRoomsByFloor(rooms, floorplan.doc, floorplan.doc ? matchAll(floorplan.doc, d).rooms : []));
+  onMount(() => { void floorplan.load(); });
 </script>
 
 <div class="rh">
@@ -20,8 +27,10 @@
   {:else if rooms.length === 0}
     <div class="card empty">Nothing in the home system yet.</div>
   {:else}
+    {#each groups as g (g.id)}
+    {#if g.name}<h2 class="fh" data-testid="floor-heading">{g.name}</h2>{/if}
     <div class="rooms" data-testid="rooms">
-      {#each rooms as x (x.r.id)}
+      {#each g.items as x (x.r.id)}
         <div class="rc" class:lit={x.on > 0} data-testid="room-card">
           <button class="open" aria-label="{x.r.name}, {x.total === 0 ? 'no lights' : x.on + ' of ' + x.total + ' lights on'}. Open room" onclick={() => ui.open({ t: 'room', roomId: x.r.id })}>
             <span class="nm">{x.r.name}</span>
@@ -38,11 +47,13 @@
         </div>
       {/each}
     </div>
+    {/each}
   {/if}
 </div>
 
 <style>
   .rh { display: flex; flex-direction: column; gap: var(--s4); }
+  .fh { margin: var(--s2) 4px calc(var(--s3) * -1 + 4px); font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
   .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--s3); }
   .rc { position: relative; border-radius: 24px; background: var(--glass-sheen), var(--glass-1); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); }
   .rc.lit { background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 0 22px -6px var(--lightglow); }

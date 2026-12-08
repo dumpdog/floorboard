@@ -101,6 +101,7 @@ Rules that keep the panel happy:
 - **Drawn layers**: fixtures, doors, icons, light spots and walls get `pointer-events: none` in the panel. Keep them in their groups.
 - **Plain SVG**: no filters, masks, gradients, embedded bitmaps or webfonts. Keep it under about 200 KB.
 - **viewBox**: `floors[].viewBox` must equal the SVG `viewBox`.
+- **Several floors**: one SVG and one `floors[]` entry per storey, each with a `level` (0 = ground, -1 = basement, 1 = first floor up) and rooms/devices carrying that `floorId`. The panel then shows a level indicator and swipes between floors (docs/FLOORPLAN.md, Several floors). Test it with `node panel/tools/mock-floors-host.mjs` (fixture in `panel/tools/fixtures/three-floors`).
 
 ### Step 3: render, then markup rounds
 Render each draft to a PNG with the panel's CSS (Playwright: load the SVG in a page with the panel styles, then take a screenshot). Give the

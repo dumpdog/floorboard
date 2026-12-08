@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "floors": [
+    { "id": "upstairs", "name": "Upstairs", "level": 1, "svg": "floorplans/upstairs.svg", "viewBox": "0 0 1000 640" },
+    { "id": "ground", "name": "Ground floor", "level": 0, "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" },
+    { "id": "basement", "name": "Basement", "level": -1, "svg": "floorplans/basement.svg", "viewBox": "0 0 1000 640" }
+  ],
+  "rooms": [
+    { "floorId": "ground", "svgId": "room-living-room", "roomName": "Living Room" },
+    { "floorId": "ground", "svgId": "room-kitchen", "roomName": "Kitchen" },
+    { "floorId": "ground", "svgId": "room-office", "roomName": "Office" },
+    { "floorId": "ground", "svgId": "room-bedroom", "roomName": "Bedroom" },
+    { "floorId": "ground", "svgId": "room-bathroom", "roomName": "Bathroom" },
+    { "floorId": "upstairs", "svgId": "room-loft", "roomName": "Loft" },
+    { "floorId": "upstairs", "svgId": "room-guest-room", "roomName": "Guest Room" },
+    { "floorId": "upstairs", "svgId": "room-study", "roomName": "Study" },
+    { "floorId": "basement", "svgId": "room-rec-room", "roomName": "Rec Room" },
+    { "floorId": "basement", "svgId": "room-laundry", "roomName": "Laundry" }
+  ],
+  "devices": [
+    { "kind": "light", "name": "Living Room Lights", "x": 250, "y": 190, "floorId": "ground" },
+    { "kind": "light", "name": "Kitchen Pendant", "x": 590, "y": 190, "floorId": "ground" },
+    { "kind": "light", "name": "Office Lamp", "x": 840, "y": 190, "floorId": "ground" },
+    { "kind": "light", "name": "Bedroom Lamp", "x": 300, "y": 470, "floorId": "ground" },
+    { "kind": "light", "name": "Bathroom Light", "x": 770, "y": 470, "floorId": "ground" },
+    { "kind": "light", "name": "Loft Lamp", "x": 300, "y": 320, "floorId": "upstairs" },
+    { "kind": "light", "name": "Guest Room Light", "x": 760, "y": 190, "floorId": "upstairs" },
+    { "kind": "light", "name": "Study Lamp", "x": 760, "y": 470, "floorId": "upstairs" },
+    { "kind": "light", "name": "Rec Room Lights", "x": 350, "y": 320, "floorId": "basement" },
+    { "kind": "light", "name": "Laundry Light", "x": 810, "y": 320, "floorId": "basement" }
+  ]
+}

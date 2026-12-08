@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640">
+<title>Basement (test fixture)</title>
+<g id="rooms">
+  <rect id="room-rec-room" class="room" x="40" y="40" width="620" height="560" fill="#191c23" stroke="none"/>
+  <rect id="room-laundry" class="room" x="660" y="40" width="300" height="560" fill="#191c23" stroke="none"/>
+</g>
+<g id="walls" fill="none" stroke="#4a5160" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none">
+  <polyline stroke-width="10" points="40,40 960,40 960,600 40,600 40,40"/>
+  <polyline stroke-width="6" points="660,40 660,250"/>
+  <polyline stroke-width="6" points="660,310 660,600"/>
+</g>
+<g id="labels" class="labels" fill="#939cab" font-family="Segoe UI, Roboto, sans-serif" font-size="20">
+  <text x="58" y="74">Rec Room</text>
+  <text x="678" y="74">Laundry</text>
+</g>
+</svg>

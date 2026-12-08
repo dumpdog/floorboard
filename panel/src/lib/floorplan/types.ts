@@ -7,6 +7,10 @@ export interface Floor {
   id: string; name: string; svg: string; viewBox: string;
   /** Optional background picture (a render of the floor, same aspect ratio as viewBox): a file under floorplans/ in the panel project, or an absolute URL. Rooms and devices are still drawn from the SVG over it. */
   image?: string;
+  /** Optional storey number: 0 = ground, negative = basement, 1 = first floor up. Floors are ordered by it (array order when absent). */
+  level?: number;
+  /** Optional 1 to 3 character label for the level indicator. Default: G (level 0), B (-1), the number, else the first letter of the name. */
+  short?: string;
 }
 
 /** A room shape: either an element of the floor SVG (svgId) or a polygon in SVG units ("x,y x,y ..."), matched to a home system room. */

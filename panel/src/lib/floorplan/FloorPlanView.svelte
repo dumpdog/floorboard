@@ -5,6 +5,8 @@
   import { chipWidth, lightGlow, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
   import { fmtTemp } from '../model';
   import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
+  import { classifySwipe, swipeCandidate, swipeFollow, SWIPE, type Dir } from './floors';
+  import { motionOk } from '../motion';
   import type { Floor, MatchedDevice, MatchedRoom } from './types';
 
   interface Props {
@@ -17,9 +19,13 @@
     onlong?: (index: number) => void;
     onmove?: (index: number, x: number, y: number) => void;
     onempty?: () => void;
+    /** a vertical swipe, Shift + wheel: ask for the floor above ('up') or below ('down') */
+    onswipe?: (dir: Dir) => void;
+    /** is there a floor in that direction (else the plan only rubber-bands) */
+    canGo?: { up: boolean; down: boolean };
   }
   let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
-    onroom, ondevice, onlong, onmove, onempty }: Props = $props();
+    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false } }: Props = $props();
 
   let vp: HTMLDivElement;
   let planEl: HTMLDivElement;
@@ -30,6 +36,10 @@
   /** Outlines of the rooms whose lights are on, redrawn in the overlay as the glow (fill + soft wide stroke + crisp stroke). */
   let glows = $state<{ key: string; level: number; geom: ShapeGeom }[]>([]);
   let dragging = $state<{ index: number; x: number; y: number } | null>(null);
+  /** vertical offset of the plan while a floor swipe follows the finger (px), and whether the finger is still down */
+  let swipeDy = $state(0);
+  let swiping = $state(false);
+  let multi = false;   // a second finger joined this gesture: never a floor swipe
 
   /** Box that fits the building (walls / footprint) when the drawing has one, so a big yard does not shrink the plan. Device coordinates stay in the floor's own units. */
   let fit = $state<string | null>(null);
@@ -40,6 +50,12 @@
   const floorDevices = $derived(devices.filter((d) => d.map.floorId === floor.id));
 
   export function reset(): void { view = { ...HOME }; }
+  /** Small rubber-band bounce toward dir (nothing in that direction). Skipped when motion is off. */
+  export function bounce(dir: Dir): void {
+    if (!motionOk()) return;
+    swiping = false; swipeDy = dir === 'up' ? -22 : 22;
+    setTimeout(() => { swipeDy = 0; }, 130);
+  }
   export function centerSvg(): Pt {
     return contentToSvg(toContent(view, vw / 2, vh / 2), vw, vh, vbStr);
   }
@@ -100,6 +116,7 @@
   let longTimer: ReturnType<typeof setTimeout> | null = null;
   let lastTap = { x: -999, y: -999, t: 0 };
   let last: Pt = { x: 0, y: 0 };
+  let lastWheelFloor = 0;
 
   const local = (e: PointerEvent): Pt => { const r = vp.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const devOf = (t: EventTarget | null): number | null => {
@@ -112,7 +129,9 @@
     if (!interactive) return;
     vp.setPointerCapture(e.pointerId);
     const p = local(e); pts.set(e.pointerId, p); last = p;
+    if (pts.size === 1) { multi = false; swiping = false; }
     if (pts.size === 2) {
+      multi = true; swiping = false; swipeDy = 0;
       const [a, b] = [...pts.values()];
       pinchStart = { view: { ...view }, mid: mid(a, b), dist: dist(a, b) };
       clearLong(); dragging = null; if (tap) tap.moved = true;
@@ -147,6 +166,15 @@
     if (!tap.moved && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; clearLong(); }
     if (!tap.moved) return;
     if (dragging) { const q = svgPoint(e); dragging = { index: dragging.index, x: q.x, y: q.y }; return; }
+    if (onswipe && !multi && tap.dev === null && view.s <= SWIPE.fitScale) {
+      const s = { start: { x: tap.x, y: tap.y }, end: p, scale: view.s, touches: 1, onDevice: false };
+      if (swiping || swipeCandidate(s)) {
+        swiping = true;
+        const dy = p.y - tap.y;
+        swipeDy = swipeFollow(dy, dy < 0 ? canGo.up : canGo.down);
+        return;
+      }
+    }
     view = panBy(view, p.x - last.x, p.y - last.y, vw, vh);
     last = p;
   }
@@ -157,7 +185,13 @@
     if (pts.size < 2) pinchStart = null;
     if (pts.size > 0 || !tap) return;
     const t = tap; tap = null;
+    const wasSwiping = swiping; swiping = false;
     if (dragging) { const d = dragging; dragging = null; if (t.moved) onmove?.(d.index, d.x, d.y); else ondevice?.(d.index); return; }
+    if (t.moved && !multi && onswipe && e.type !== 'pointercancel') {
+      const dir = classifySwipe({ start: { x: t.x, y: t.y }, end: local(e), ms: Date.now() - t.t, scale: view.s, touches: 1, onDevice: t.dev !== null });
+      if (dir && canGo[dir]) { onswipe(dir); return; }   // keep the offset: this floor slides on from where the finger left it
+    }
+    if (wasSwiping) swipeDy = 0;
     if (t.moved || t.long || e.type === 'pointercancel') return;
     const now = Date.now();
     if (now - lastTap.t < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { lastTap.t = 0; reset(); onempty?.(); return; }
@@ -182,6 +216,14 @@
     if (!interactive || !vp) return;
     const h = (e: WheelEvent) => {
       e.preventDefault();
+      if (e.shiftKey && onswipe) {   // Shift + wheel: change floor (browsers may report it as a horizontal wheel)
+        const now = Date.now(), d = e.deltaY || e.deltaX;
+        if (d === 0 || now - lastWheelFloor < 420) return;
+        lastWheelFloor = now;
+        const dir: Dir = d > 0 ? 'down' : 'up';
+        if (canGo[dir]) onswipe(dir); else bounce(dir);
+        return;
+      }
       const r = vp.getBoundingClientRect();
       view = zoomAt(view, e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015), vw, vh);
     };
@@ -194,6 +236,7 @@
 
 <div class="viewport" role="application" aria-label="Floor plan" class:inert={!interactive} bind:this={vp} bind:clientWidth={vw} bind:clientHeight={vh}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+  <div class="drift" class:settle={!swiping} style="transform: translateY({swipeDy}px); opacity: {1 - Math.min(Math.abs(swipeDy), 90) / 260}">
   <div class="wrap" class:hasbg={!!floor.image} style="transform: translate({view.x}px, {view.y}px) scale({view.s})">
     {#if floor.image}
       <svg class="bgimg" viewBox={vbStr} preserveAspectRatio="xMidYMid meet" aria-hidden="true"><image href={floor.image} x={vb.x} y={vb.y} width={vb.w} height={vb.h} preserveAspectRatio="none" /></svg>
@@ -259,11 +302,15 @@
       {/each}
     </svg>
   </div>
+  </div>
 </div>
 
 <style>
   .viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
   .viewport.inert { pointer-events: none; }
+  .drift { position: absolute; inset: 0; will-change: transform; }
+  .drift.settle { transition: transform .18s ease-out, opacity .18s ease-out; }
+  :global(html.lowpower) .drift.settle { transition: none; }
   .wrap { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
   .plan, .overlay, .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .overlay, .bgimg { pointer-events: none; }

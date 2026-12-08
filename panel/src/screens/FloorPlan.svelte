@@ -1,10 +1,14 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
   import FloorPlanView from '../lib/floorplan/FloorPlanView.svelte';
+  import FloorIndicator from '../lib/floorplan/FloorIndicator.svelte';
+  import { fly } from 'svelte/transition';
+  import { floorSlideMs } from '../lib/motion';
+  import { indicatorItems, litFloors, orderFloors, type Dir } from '../lib/floorplan/floors';
   import { matchAll, unplaced } from '../lib/floorplan/match';
   import { addDevice, assignRoom, deleteDevice, moveDevice, serializeDoc, unassignRoom } from '../lib/floorplan/edit';
   import type { DeviceKind } from '../lib/floorplan/types';
@@ -25,18 +29,43 @@
   let addQuery = $state('');
   const addMatch = (...parts: string[]) => { const q = addQuery.trim().toLowerCase(); return !q || parts.some((x) => (x ?? '').toLowerCase().includes(q)); };
   const addCounts = $derived(free ? { light: free.lights.length, media: free.media.length, thermostat: free.thermostats.length, scene: free.scenes.length } : { light: 0, media: 0, thermostat: 0, scene: 0 });
-  let view: FloorPlanView | undefined = $state();
-
+  // one view per floor (a floor that is sliding out is still mounted for a moment, so a single bind:this would lose the new one)
+  let views = $state<Record<string, FloorPlanView | undefined>>({});
+  const view = $derived(views[floorplan.floorId]);
+  const multi = $derived((doc?.floors.length ?? 0) > 1);
+  const items = $derived(doc && floor ? indicatorItems(doc.floors, floor.id, m ? litFloors(doc, m.rooms, m.devices, d) : new Set()) : []);
+  const canGo = $derived({ up: !!floorplan.neighbour('up'), down: !!floorplan.neighbour('down') });
+  let label = $state('');
+  let labelTimer: ReturnType<typeof setTimeout> | null = null;
   onMount(() => { void floorplan.load(); });
 
   function setEditing(on: boolean) { floorplan.editing = on; ui.close(); selDev = null; selShape = null; note = ''; }
 
-  // long-press on a floor tab toggles edit mode
-  let tabTimer: ReturnType<typeof setTimeout> | null = null; let tabLong = false;
-  function tabDown() { tabLong = false; tabTimer = setTimeout(() => { tabLong = true; setEditing(!editing); }, 700); }
-  function tabUp() { if (tabTimer) clearTimeout(tabTimer); tabTimer = null; }
-  function pickFloor(id: string) { if (tabLong) { tabLong = false; return; } floorplan.floorId = id; ui.close(); selDev = null; selShape = null; }
-
+  /** Switch floor (indicator tap, swipe, keys, deep link): clears the selection and shows the floor name for 1.2 s. */
+  function goFloor(id: string) {
+    if (!floorplan.setFloor(id)) return;
+    ui.close(); selDev = null; selShape = null;
+    const f = floorplan.doc?.floors.find((x) => x.id === id);
+    label = f?.name ?? '';
+    if (labelTimer) clearTimeout(labelTimer);
+    labelTimer = setTimeout(() => { label = ''; }, 1200);
+  }
+  function step(dir: Dir) {
+    const n = floorplan.neighbour(dir);
+    if (n) goFloor(n.id); else view?.bounce(dir);
+  }
+  // Page Up / Down and the arrow keys change floor (not while typing, with a popup open or with a modifier held)
+  function onkey(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || ui.popup || !multi) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    const dir: Dir | null = e.key === 'PageUp' || e.key === 'ArrowUp' ? 'up' : e.key === 'PageDown' || e.key === 'ArrowDown' ? 'down' : null;
+    if (!dir) return;
+    e.preventDefault(); step(dir);
+  }
+  // #/home?floor=<id>: open that floor (also when the hash changes while the plan is open)
+  $effect(() => { const id = store.route.floor; if (id && floorplan.doc) untrack(() => goFloor(id)); });
+  onDestroy(() => { if (labelTimer) clearTimeout(labelTimer); });
   function onroom(shapeId: string, room: { roomId: number | null } | undefined) {
     if (editing) { selShape = shapeId; selDev = null; return; }
     if (room?.roomId != null) ui.open({ t: 'room', roomId: room.roomId });
@@ -92,6 +121,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onkey} />
+
 <div class="fp">
   {#if floorplan.error && !doc}
     <div class="card empty">Floor plan could not be loaded: {floorplan.error}</div>
@@ -99,14 +130,6 @@
     <div class="card empty">Loading the floor plan...</div>
   {:else}
     <div class="hud" role="toolbar" aria-label="Plan tools">
-      {#if doc.floors.length > 1}
-        <div class="seg" role="tablist" aria-label="Floors">
-          {#each doc.floors as f (f.id)}
-            <button class="chip" role="tab" aria-selected={f.id === floor.id} class:active={f.id === floor.id}
-              onpointerdown={tabDown} onpointerup={tabUp} onpointerleave={tabUp} onclick={() => pickFloor(f.id)}>{f.name}</button>
-          {/each}
-        </div>
-      {/if}
       {#if editing && m && m.warnings.length > 0}<span class="pill warn">{m.warnings.length} unmatched</span>{/if}
       {#if floorplan.edited}<span class="pill">Unsaved draft</span>{/if}
       {#if floorplan.stale}<span class="pill warn">Newer plan on the host</span>{/if}
@@ -119,15 +142,25 @@
 
     <div class="stage">
       <div class="vwrap">
-        {#if floorplan.svgs[floor.svg] === undefined}
-          <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}</div>
-        {:else}
-          <FloorPlanView bind:this={view} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []}
-            {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }} />
+        <div class="slides">
+          {#key floor.id}
+            <div class="slide" in:fly={{ y: floorplan.slide * 140, duration: floorSlideMs() }} out:fly={{ y: -floorplan.slide * 140, duration: floorSlideMs() }}
+              onoutrostart={(e) => { (e.currentTarget as HTMLElement).style.pointerEvents = 'none'; }}>
+              {#if floorplan.svgs[floor.svg] === undefined}
+                <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}</div>
+              {:else}
+                <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []}
+                  {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
+                  onswipe={multi ? step : undefined} {canGo} />
+              {/if}
+            </div>
+          {/key}
+        </div>
+        {#if multi}
+          <div class="indwrap"><FloorIndicator {items} onpick={goFloor} onlong={() => setEditing(!editing)} /></div>
+          {#if label}<div class="flabel" role="status" data-testid="floor-label">{label}</div>{/if}
         {/if}
-
       </div>
-
       {#if editing}
         <aside class="card edit" aria-label="Edit floor plan">
           <div class="card-title"><Icon name="edit" />Edit floor plan</div>
@@ -196,6 +229,14 @@
   .tools { position: absolute; left: 16px; bottom: 16px; z-index: 5; display: flex; gap: 12px; }
   @media (max-width: 900px) { .tools { bottom: 92px; } .hud { max-width: calc(100% - 90px); } }
   .stage { flex: 1; min-height: 0; display: flex; gap: var(--s3); }
+  .slides { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  .slide { position: absolute; inset: 0; display: flex; }
+  /* level indicator: right edge of the plan area, vertically centred (clear of the Rooms | Plan header, the round buttons top right and the bottom nav) */
+  .indwrap { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 6; }
+  .flabel { position: absolute; right: 72px; top: 50%; transform: translateY(-50%); z-index: 6; max-width: 55%; padding: 8px 16px; border-radius: 20px; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+    background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); animation: flabel .2s ease-out; }
+  @keyframes flabel { from { opacity: 0; } }
+  :global(html.lowpower) .flabel { animation: none; }
   .vwrap { position: relative; flex: 1; min-width: 0; display: flex; padding: 8px 8px 8px 0; }
   .edit { width: 340px; flex: none; overflow-y: auto; margin: 8px 64px 8px 0; background: rgba(30,35,38,.94); }
   .sect { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--hairline); }
