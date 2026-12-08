@@ -13,8 +13,8 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         '/api': host,
-        // WebSocket upgrades on / go to the host; ordinary page requests stay with Vite (Vite's own HMR socket is left alone).
-        '/': { target: host, ws: true, bypass: (req) => (req.headers.upgrade === 'websocket' ? undefined : req.url) },
+        // the state bus; Vite's own HMR socket on / is left alone
+        '/ws': { target: host, ws: true },
       },
     },
     build: { target: 'es2019', chunkSizeWarningLimit: 3000, sourcemap: false },

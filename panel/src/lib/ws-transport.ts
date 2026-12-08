@@ -1,8 +1,8 @@
 import type { Transport, TransportHandlers } from './transport';
 
-/** WebSocket URL of the host: `?ws=ws://host:port/` when given, otherwise the page's own origin (in `npm run dev` the Vite proxy forwards it to the host). */
+/** WebSocket URL of the host: `?ws=ws://host:port/` when given, otherwise `/ws` on the page's own origin (the host accepts any path; in `npm run dev` the Vite proxy forwards `/ws` to the host). */
 export function wsUrl(search = location.search, origin = location.origin): string {
-  return new URLSearchParams(search).get('ws') ?? origin.replace(/^http/, 'ws').replace(/\/+$/, '') + '/';
+  return new URLSearchParams(search).get('ws') ?? origin.replace(/^http/, 'ws').replace(/\/+$/, '') + '/ws';
 }
 
 /** The state bus over one WebSocket, reconnecting every 2 s. */

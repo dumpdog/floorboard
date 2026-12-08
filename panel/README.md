@@ -1,6 +1,6 @@
 # Floorboard panel
 
-Touch-panel web app (Svelte 5, Vite, TypeScript) for a wall tablet or any browser, 1280x800 by design. It shows a floor plan with room glow, devices, media players, climate and scenes, and talks to the Floorboard host only through the state bus (`../docs/STATE-BUS.md`): a WebSocket on the page's own origin carrying `HP1|id|part|total|payload` frames in both directions. Art and floor plans are loaded from the host under `/api/...`.
+Touch-panel web app (Svelte 5, Vite, TypeScript) for a wall tablet or any browser, 1280x800 by design. It shows a floor plan with room glow, devices, media players, climate and scenes, and talks to the Floorboard host only through the state bus (`../docs/STATE-BUS.md`): a WebSocket at `/ws` on the page's own origin carrying `HP1|id|part|total|payload` frames in both directions. Art and floor plans are loaded from the host under `/api/...`.
 
 Dark glass look with a light theme; touch targets are 44 px or more. **Low-power mode** (no backdrop blur, no animation) switches on automatically when the browser prefers reduced motion, or with `?lowpower=on`, or on the Status page.
 
@@ -8,7 +8,7 @@ Dark glass look with a light theme; touch targets are 44 px or more. **Low-power
     npm install
     npm run dev       # http://localhost:5173/
 
-`npm run dev` needs a host running on port 8095. The dev server forwards the WebSocket and `/api/...` to it, so the panel always uses its own origin. To use another host: `VITE_HOST_URL=http://host:8095 npm run dev`, or put it in `.env.local`. `?ws=ws://host:port/` in the page URL overrides the WebSocket address.
+`npm run dev` needs a host running on port 8095. The dev server forwards `/ws` and `/api/...` to it, so the panel always uses its own origin. To use another host: `VITE_HOST_URL=http://host:8095 npm run dev`, or put it in `.env.local`. `?ws=ws://host:port/` in the page URL overrides the WebSocket address.
 
 Other query options: `?theme=light`, `?lowpower=on|off|auto`. Routes are hashes: `#/home` (floor plan), `#/devices`, `#/media`, `#/climate`, `#/status`; `#/room/<id>` opens that room's popup. In dev, `window.__hp` is the store.
 

@@ -4,7 +4,7 @@ The contract between the host, the panel and the media players. Version 1.8 (the
 
 ## Transport
 
-A WebSocket on any path of the host (`ws://<host>:8095/`, `wss://` behind TLS). The host keeps one model of the house (rooms, lights, scenes, media rooms, thermostats, players) and
+A WebSocket on any path of the host; the panel uses `/ws` (`ws://<host>:8095/ws`, `wss://` behind TLS). The host keeps one model of the house (rooms, lights, scenes, media rooms, thermostats, players) and
 pushes it to every connected panel; panels send commands. Every message is JSON text, framed as below so that long messages and long commands share one format.
 
 ### Frames
