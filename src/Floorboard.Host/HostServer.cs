@@ -11,6 +11,7 @@ using Floorboard.Core;
 using Floorboard.Core.Bus;
 using Floorboard.Core.Floorplan;
 using Floorboard.Core.Media;
+using Floorboard.Host.Admin;
 
 namespace Floorboard.Host
 {
@@ -44,12 +45,12 @@ namespace Floorboard.Host
         private static readonly string[] FloorplanPrefixes = { "/api/floorplans/" };
 
         private readonly PanelBus _bus; private readonly FloorplanStore _fp; private readonly PlayerHubHook _hook; private readonly CameraProxy _cameras; private readonly CancellationTokenSource _stop = new CancellationTokenSource();
-        private readonly string _www; private readonly int _port; private readonly Func<string> _status; private readonly Action<string> _log;
+        private readonly string _www; private readonly int _port; private readonly Func<string> _status; private readonly Action<string> _log; private readonly AdminApi _admin;
         private int _n;
         public long Requests, NotFound;
 
-        public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log, CameraProxy cameras = null)
-        { _cameras = cameras; _bus = bus; _fp = fp; _hook = hook; _www = wwwDir; _port = port; _status = status; _log = log; }
+        public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log, CameraProxy cameras = null, AdminApi admin = null)
+        { _admin = admin; _cameras = cameras; _bus = bus; _fp = fp; _hook = hook; _www = wwwDir; _port = port; _status = status; _log = log; }
 
         public async Task RunAsync(CancellationToken ct)
         {
@@ -96,6 +97,8 @@ namespace Floorboard.Host
             try
             {
                 var r = ctx.Response; string path = ctx.Request.Url.AbsolutePath;
+                if (path == "/admin" || path.StartsWith("/admin/", StringComparison.Ordinal)) { await ServeAdminPage(ctx, path); return; }
+                if (path == "/api/admin" || path.StartsWith(AdminApi.Prefix, StringComparison.Ordinal)) { await ServeAdminApi(ctx, path); return; }
                 if (ctx.Request.HttpMethod != "GET" && ctx.Request.HttpMethod != "HEAD") { r.StatusCode = 405; r.Close(); return; }
                 if (path == "/healthz") { await Text(r, "ok"); return; }
                 if (path == "/status") { await Text(r, _status()); return; }
@@ -105,6 +108,53 @@ namespace Floorboard.Host
                 await ServeStatic(ctx, path);
             }
             catch (Exception) { try { ctx.Response.Abort(); } catch (Exception) { } }
+        }
+
+        // ------------------------------------------------------------------ admin GUI (docs/ADMIN.md)
+        private const string AdminCsp = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+        /// <summary>/admin and /admin/*: the admin page (built from panel/admin). 404 when the admin GUI is disabled.</summary>
+        private async Task ServeAdminPage(HttpListenerContext ctx, string path)
+        {
+            var r = ctx.Response;
+            if (_admin == null || (ctx.Request.HttpMethod != "GET" && ctx.Request.HttpMethod != "HEAD")) { r.StatusCode = _admin == null ? 404 : 405; r.Close(); return; }
+            if (path == "/admin") { r.StatusCode = 302; r.AddHeader("Location", "/admin/"); r.Close(); return; }
+            string file = Path.Combine(_www, "admin", "index.html");
+            if (!File.Exists(file)) { await Send(r, 404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("the admin page is not in this build (" + file + ")"), "no-store"); return; }
+            r.AddHeader("Content-Security-Policy", AdminCsp); r.AddHeader("X-Frame-Options", "DENY"); r.AddHeader("X-Content-Type-Options", "nosniff"); r.AddHeader("Referrer-Policy", "no-referrer");
+            await Send(r, 200, "text/html; charset=utf-8", ctx.Request.HttpMethod == "HEAD" ? new byte[0] : File.ReadAllBytes(file), "no-store");
+        }
+
+        /// <summary>/api/admin/*: translate to <see cref="AdminApi"/> (bodies are capped before they are read into memory).</summary>
+        private async Task ServeAdminApi(HttpListenerContext ctx, string path)
+        {
+            var r = ctx.Response;
+            if (_admin == null) { r.StatusCode = 404; r.Close(); return; }
+            var q = ctx.Request;
+            var req = new AdminRequest { Method = q.HttpMethod, Path = Uri.UnescapeDataString(path), Query = q.QueryString, RemoteIp = q.RemoteEndPoint == null ? "" : q.RemoteEndPoint.Address.ToString() };
+            foreach (var k in new[] { "Host", "Origin", Csrf.Header }) { var v = q.Headers[k]; if (v != null) req.Headers[k] = v; }
+            req.IsSecure = q.IsSecureConnection || string.Equals(q.Headers["X-Forwarded-Proto"], "https", StringComparison.OrdinalIgnoreCase);
+            var ck = q.Cookies[AdminApi.CookieName]; req.Cookie = ck == null ? null : ck.Value;
+            int limit = AdminApi.BodyLimit(path);
+            if (q.ContentLength64 > limit) { await Send(r, 413, "application/json", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"request body too large\"}"), "no-store"); return; }
+            if (q.HasEntityBody)
+            {
+                using (var ms = new MemoryStream())
+                {
+                    var buf = new byte[16384]; int n;
+                    while ((n = await q.InputStream.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false)) > 0)
+                    {
+                        ms.Write(buf, 0, n);
+                        if (ms.Length > limit) { await Send(r, 413, "application/json", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"request body too large\"}"), "no-store"); return; }
+                    }
+                    req.Body = ms.ToArray();
+                }
+            }
+            var res = await _admin.HandleAsync(req).ConfigureAwait(false);
+            foreach (var kv in res.Headers) r.AddHeader(kv.Key, kv.Value);
+            r.AddHeader("X-Content-Type-Options", "nosniff");
+            if (res.SetCookie != null) r.AddHeader("Set-Cookie", res.SetCookie);
+            await Send(r, res.Status, res.ContentType, res.Body, null);
         }
 
         private static async Task Send(HttpListenerResponse r, int status, string type, byte[] data, string cache)
