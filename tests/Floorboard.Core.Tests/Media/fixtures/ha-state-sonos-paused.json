@@ -1,0 +1,43 @@
+{
+ "entity_id": "media_player.kitchen_sonos",
+ "state": "paused",
+ "attributes": {
+  "source_list": [
+   "Morning Mix",
+   "Dinner Jazz",
+   "Fresh Pop",
+   "Workout",
+   "Chill"
+  ],
+  "group_members": [
+   "media_player.kitchen_sonos"
+  ],
+  "volume_level": 0.17,
+  "is_volume_muted": false,
+  "media_content_id": "x-sonos-spotify:spotify%3atrack%3a0aBcDeFgHiJkLmNoPqRsTu?sid=12&flags=8232&sn=2",
+  "media_content_type": "music",
+  "media_duration": 296,
+  "media_position": 0,
+  "media_position_updated_at": "2026-12-07T15:20:29.165343+00:00",
+  "media_title": "Example Track - Remix",
+  "media_artist": "Example Artist",
+  "media_album_name": "Example Album (Remixes)",
+  "media_playlist": "Morning Mix",
+  "shuffle": false,
+  "repeat": "off",
+  "queue_position": 25,
+  "queue_size": 94,
+  "device_class": "speaker",
+  "entity_picture": "/api/media_player_proxy/media_player.kitchen_sonos?token=REDACTED&cache=b1786e0d3f2df619",
+  "friendly_name": "Kitchen",
+  "supported_features": 8321599
+ },
+ "last_changed": "2026-12-07T15:20:29.165469+00:00",
+ "last_reported": "2026-12-07T15:20:59.339935+00:00",
+ "last_updated": "2026-12-07T15:20:29.165469+00:00",
+ "context": {
+  "id": "01M98HF4QDM2XJ53YBM54AHDZ3",
+  "parent_id": null,
+  "user_id": null
+ }
+}

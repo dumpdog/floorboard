@@ -1,0 +1,18 @@
+{
+  "Name": "Therm1",
+  "LocationId": 53367,
+  "UxCategory": "HVAC",
+  "Manufacturer": "Acme",
+  "Model": "Add Thermostat",
+  "Controllable": true,
+  "Id": 53559,
+  "Commands": [
+    "extension:doCommand"
+  ],
+  "PropertyValues": {
+    "cp.driverConfiguration:driverLoadingStatus": "Loaded",
+    "status": "Address 12",
+    "setupLine": "Kitchen, address 12: added.",
+    "extension:uiDefinition": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<uidefinition><version ver=\"3.0\"/><tile icon=\"#icSettings\" status=\"{status}\"/><layouts><layout id=\"main\"><controls><textdisplay id=\"found\" title=\"^addThermostat\" line1label=\"{setupLine}\"/></controls></layout></layouts></uidefinition>"
+  }
+}

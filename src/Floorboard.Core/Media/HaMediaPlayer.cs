@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Floorboard.Core.Ha;
+using Newtonsoft.Json.Linq;
+
+namespace Floorboard.Core.Media
+{
+    /// <summary>
+    /// One Home Assistant media_player entity as a player (kind "ha": Sonos, WiiM / LinkPlay, SpinSync streamers, anything HA exposes).
+    /// State is pushed by state_changed through the shared <see cref="IHaLink"/> (no polling); transport, mode, volume, browse, search and play are
+    /// media_player services / media_player/browse_media. Art goes through the art route: the panel only ever sees /api/art/&lt;id&gt;/&lt;hash&gt;,
+    /// the Home Assistant URL and token (and any Plex token inside a thumbnail URL) stay on the host.
+    /// <para>Plex: when <see cref="Library"/> is set (a Plexamp player) the browse root gets a "Plex library" folder in the Plexamp path scheme, search goes to the Plex library,
+    /// and <c>player.play</c> accepts the Plexamp item keys (album:ID, artist:ID, playlist:ID, track:ID): they are played as <c>plex://&lt;server&gt;/&lt;ratingKey&gt;</c>,
+    /// the form the HA Plex integration (and Sonos through it) resolves.</para>
+    /// </summary>
+    public sealed class HaMediaPlayer : IPlayer
+    {
+        // media_player supported_features bits
+        public const int FSeek = 2, FVolumeSet = 4, FVolumeMute = 8, FPrev = 16, FNext = 32, FPlayMedia = 512, FShuffleSet = 32768, FBrowse = 131072, FRepeatSet = 262144, FEnqueue = 2097152, FSearch = 4194304;
+        /// <summary>Browse path of the Plex library folder (the Plexamp menu); every other path that is not "c:..." is a Plexamp path.</summary>
+        public const string PlexPath = "plex-library";
+        private static readonly HashSet<string> HiddenSources = new HashSet<string>(StringComparer.Ordinal)
+        { "media-source://ai_task", "media-source://camera", "media-source://image", "media-source://image_upload", "media-source://tts" };
+        private static readonly Regex PlexKey = new Regex(@"^(album|artist|track|playlist):(\d+)(@(album|playlist):\d+)?$", RegexOptions.Compiled);
+        private static readonly Regex Secret = new Regex(@"(?i)(token|authSig|X-Plex-Token)=[^&\s""]+", RegexOptions.Compiled);
+
+        private readonly PlayerConfig _cfg; private readonly IHaLink _link; private readonly Action<string> _log; private readonly Func<long> _now;
+        private readonly object _gate = new object();
+        private readonly Dictionary<string, string> _artByHash = new Dictionary<string, string>();
+        private readonly Dictionary<string, ArtResult> _artCache = new Dictionary<string, ArtResult>();
+        private readonly Queue<string> _artOrder = new Queue<string>();
+        private readonly Dictionary<string, KeyValuePair<long, BrowseResult>> _browseCache = new Dictionary<string, KeyValuePair<long, BrowseResult>>();
+        private PlayerState _s; private int _features; private bool _havePos, _started;
+        private IDisposable _watch; private string _plexServerId;
+
+        public event Action<IReadOnlyList<PlayerDelta>> Changed;
+        public event Action<JObject> Message;
+
+        /// <summary>The Plex library shown and searched on this player (and the source of the item keys it plays). null = HA's own browse only.</summary>
+        public ILibrarySource Library { get; set; }
+
+        public HaMediaPlayer(PlayerConfig cfg, IHaLink link, Action<string> log = null, Func<long> nowMs = null)
+        {
+            _cfg = cfg; _link = link; _log = log ?? (s => { });
+            _now = nowMs ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            _s = new PlayerState { Id = cfg.Id, Name = cfg.Name, Kind = "ha" };
+            _plexServerId = string.IsNullOrEmpty(cfg.PlexServerId) ? null : cfg.PlexServerId;
+        }
+
+        public string Id { get { return _cfg.Id; } }
+        public string EntityId { get { return _cfg.EntityId; } }
+        public PlayerState State { get { lock (_gate) return _s.Clone(); } }
+
+        private static string Redact(string s) { return s == null ? "" : Secret.Replace(s, "$1=<x>"); }
+        private void Log(string s) { try { _log("[" + _cfg.Id + "] " + Redact(s)); } catch (Exception) { } }
+
+        // ------------------------------------------------------------------ lifecycle
+        public void Start()
+        {
+            lock (_gate) { if (_started) return; _started = true; }
+            _link.Disconnected += OnDisconnected;
+            _watch = _link.Watch(_cfg.EntityId, OnState);
+        }
+
+        public void Stop()
+        {
+            lock (_gate) { if (!_started) return; _started = false; }
+            _link.Disconnected -= OnDisconnected;
+            var w = _watch; _watch = null; if (w != null) w.Dispose();
+        }
+
+        public void Dispose() { Stop(); }
+
+        private void OnDisconnected() { lock (_gate) { _havePos = false; SetOfflineLocked(); } }
+
+        private void SetOfflineLocked()
+        {
+            if (!_s.Online && _s.State == "stopped" && _s.Title == "") return;
+            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = ""; n.DurationMs = 0;
+            Publish(n, false);
+        }
+
+        // ------------------------------------------------------------------ state
+        private static string Str(JToken t) { return t == null || t.Type == JTokenType.Null ? "" : t.Type == JTokenType.String ? (string)t : t.ToString(); }
+        private static double? Dbl(JToken t) { if (t == null) return null; if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) return (double)t; double d; return t.Type == JTokenType.String && double.TryParse((string)t, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : (double?)null; }
+        private static bool Bool(JToken t) { return t != null && (t.Type == JTokenType.Boolean ? (bool)t : Str(t).ToLowerInvariant() == "true"); }
+
+        /// <summary>Map one HA state object ({state, attributes}) onto the player state. null = the entity does not exist (offline).</summary>
+        public void OnState(JObject st)
+        {
+            lock (_gate)
+            {
+                if (st == null) { _havePos = false; SetOfflineLocked(); return; }
+                var a = st["attributes"] as JObject ?? new JObject();
+                string hs = Str(st["state"]); var old = _s; var n = old.Clone();
+                int f; _features = f = a["supported_features"] != null && a["supported_features"].Type == JTokenType.Integer ? (int)a["supported_features"] : 0;
+                n.Online = hs != "unavailable";
+                n.State = hs == "playing" || hs == "buffering" ? "playing" : hs == "paused" ? "paused" : "stopped";
+                bool media = n.Online && hs != "off" && hs != "standby";
+                n.Title = media ? Str(a["media_title"]) : ""; n.Artist = media ? Str(a["media_artist"]) : ""; n.Album = media ? Str(a["media_album_name"]) : "";
+                n.ArtUrl = media ? ArtUrlFor(Str(a["entity_picture"])) : "";
+                double? dur = media ? Dbl(a["media_duration"]) : null; n.DurationMs = dur.HasValue ? (long)Math.Round(Math.Max(0, dur.Value) * 1000) : 0;
+                double? vol = n.Online ? Dbl(a["volume_level"]) : null;
+                n.Volume = vol.HasValue ? (Bool(a["is_volume_muted"]) ? 0 : Math.Max(0, Math.Min(1, vol.Value))) : (double?)null;
+                n.Shuffle = n.Online && Bool(a["shuffle"]);
+                string rp = Str(a["repeat"]); n.Repeat = rp == "one" || rp == "all" ? rp : "off";
+                n.CanNext = n.Online && n.State != "stopped" && (f & FNext) != 0;
+                n.CanPrev = n.Online && n.State != "stopped" && (f & FPrev) != 0;
+
+                long now = _now(); long pos = 0, at = now;
+                double? mp = media ? Dbl(a["media_position"]) : null;
+                if (mp.HasValue)
+                {
+                    pos = (long)Math.Round(Math.Max(0, mp.Value) * 1000);
+                    DateTimeOffset t;
+                    if (DateTimeOffset.TryParse(Str(a["media_position_updated_at"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out t)) at = Math.Min(now, t.ToUnixTimeMilliseconds());
+                }
+                bool trackChanged = n.Title != old.Title || n.Artist != old.Artist || n.Album != old.Album || n.DurationMs != old.DurationMs;
+                bool stateChanged = n.State != old.State || !old.Online;
+                long predicted = old.PositionMs + (old.State == "playing" ? now - old.PositionAt : 0);
+                bool emitPos = !_havePos || trackChanged || stateChanged || (mp.HasValue && Math.Abs(pos - predicted) > 2500);
+                if (emitPos) { n.PositionMs = pos; n.PositionAt = at; _havePos = true; }
+                Publish(n, emitPos);
+            }
+        }
+
+        /// <summary>Under the gate. Stores n and raises the real changes (position only when asked).</summary>
+        private void Publish(PlayerState n, bool withPos)
+        {
+            var old = _s; _s = n;
+            var d = new List<PlayerDelta>();
+            var op = old.Props(); var np = n.Props();
+            foreach (var kv in np) if (!HomeModel.SameValue(op[kv.Key], kv.Value)) d.Add(new PlayerDelta { Id = _cfg.Id, Prop = kv.Key, Value = kv.Value });
+            if (withPos && (old.PositionMs != n.PositionMs || old.PositionAt != n.PositionAt))
+            {
+                d.Add(new PlayerDelta { Id = _cfg.Id, Prop = "positionMs", Value = n.PositionMs });
+                d.Add(new PlayerDelta { Id = _cfg.Id, Prop = "positionAt", Value = n.PositionAt });
+            }
+            if (d.Count == 0) return;
+            var h = Changed;
+            if (h != null) ThreadPool.QueueUserWorkItem(_ => { try { h(d); } catch (Exception) { } });
+        }
+
+        // ------------------------------------------------------------------ art
+        private string ArtUrlFor(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return "";
+            string hash;
+            using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes("floorboard-art|" + url))).Replace("-", "").Substring(0, 20).ToLowerInvariant();
+            lock (_gate) { _artByHash[hash] = url; if (_artByHash.Count > 2000) _artByHash.Remove(_artByHash.Keys.First()); }
+            return ArtRoute.Url(_cfg.Id, hash);
+        }
+
+        public async Task<ArtResult> GetArtAsync(string hash, CancellationToken ct)
+        {
+            string url;
+            lock (_gate)
+            {
+                ArtResult c; if (_artCache.TryGetValue(hash, out c)) return c;
+                if (!_artByHash.TryGetValue(hash, out url)) return null;
+            }
+            var r = await _link.FetchAsync(url, 10000, ct).ConfigureAwait(false);
+            if (!r.Ok || r.Bytes == null || r.Bytes.Length == 0 || r.Bytes.Length > 6 * 1024 * 1024) { Log("art fetch failed (" + (r.Error ?? r.Status.ToString()) + ")"); return null; }
+            var a = new ArtResult { Bytes = r.Bytes, ContentType = string.IsNullOrEmpty(r.ContentType) || !r.ContentType.StartsWith("image/") ? "image/png" : r.ContentType };
+            lock (_gate)
+            {
+                _artCache[hash] = a; _artOrder.Enqueue(hash);
+                while (_artOrder.Count > 200) _artCache.Remove(_artOrder.Dequeue());
+            }
+            return a;
+        }
+
+        // ------------------------------------------------------------------ commands
+        public async Task HandleCommandAsync(JObject cmd, CancellationToken ct)
+        {
+            string name = (string)cmd["cmd"] ?? "", reqId = (string)cmd["reqId"];
+            try
+            {
+                switch (name)
+                {
+                    case "player.transport": await TransportAsync((string)cmd["action"], cmd["positionMs"] == null ? 0 : (long)cmd["positionMs"], ct).ConfigureAwait(false); break;
+                    case "player.mode":
+                        await ModeAsync(cmd["shuffle"] == null || cmd["shuffle"].Type == JTokenType.Null ? (bool?)null : (bool)cmd["shuffle"], (string)cmd["repeat"], ct).ConfigureAwait(false); break;
+                    case "player.volume": await SetVolumeAsync((double)cmd["volume"], ct).ConfigureAwait(false); break;
+                    case "player.browse":
+                        {
+                            int start = cmd["start"] == null ? 0 : (int)cmd["start"], count = cmd["count"] == null ? 50 : (int)cmd["count"];
+                            var res = await BrowseAsync((string)cmd["path"] ?? "", start, count, ct).ConfigureAwait(false);
+                            Raise(res.ToMessage(_cfg.Id, reqId)); break;
+                        }
+                    case "player.search":
+                        {
+                            int n = cmd["count"] == null ? 12 : (int)cmd["count"];
+                            var res = await SearchAsync((string)cmd["query"], n, ct).ConfigureAwait(false);
+                            Raise(res.ToMessage(_cfg.Id, reqId)); break;
+                        }
+                    case "player.play": await PlayAsync((string)cmd["itemKey"], cmd["shuffle"] != null && (bool)cmd["shuffle"], ct).ConfigureAwait(false); break;
+                    default: throw new MediaException("unknown player command " + name);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                var m = Redact(ex.Message ?? ""); if (m.Length > 160) m = m.Substring(0, 160);
+                Log(name + " failed: " + m);
+                Raise(new JObject { ["v"] = 1, ["type"] = "error", ["reqId"] = reqId == null ? JValue.CreateNull() : (JToken)reqId, ["message"] = m });
+            }
+        }
+
+        private void Raise(JObject m) { var h = Message; if (h != null) { try { h(m); } catch (Exception) { } } }
+
+        private Task<JToken> Service(string service, JObject data, CancellationToken ct)
+        {
+            return _link.CallAsync(new JObject { ["type"] = "call_service", ["domain"] = "media_player", ["service"] = service, ["service_data"] = data ?? new JObject(), ["target"] = new JObject { ["entity_id"] = _cfg.EntityId } }, ct);
+        }
+
+        public async Task TransportAsync(string action, long positionMs, CancellationToken ct)
+        {
+            switch (action)
+            {
+                case "play": await Service("media_play", null, ct).ConfigureAwait(false); break;
+                case "pause": await Service("media_pause", null, ct).ConfigureAwait(false); break;
+                case "stop": await Service("media_stop", null, ct).ConfigureAwait(false); break;
+                case "next": await Service("media_next_track", null, ct).ConfigureAwait(false); break;
+                case "prev": await Service("media_previous_track", null, ct).ConfigureAwait(false); break;
+                case "playPause": await Service(State.State == "playing" ? "media_pause" : "media_play", null, ct).ConfigureAwait(false); break;
+                case "seek": await Service("media_seek", new JObject { ["seek_position"] = Math.Max(0, positionMs) / 1000.0 }, ct).ConfigureAwait(false); break;
+                default: throw new MediaException("unknown transport action " + action);
+            }
+        }
+
+        public async Task ModeAsync(bool? shuffle, string repeat, CancellationToken ct)
+        {
+            if (shuffle.HasValue) await Service("shuffle_set", new JObject { ["shuffle"] = shuffle.Value }, ct).ConfigureAwait(false);
+            if (repeat != null)
+            {
+                if (repeat != "off" && repeat != "one" && repeat != "all") throw new MediaException("unknown repeat mode " + repeat);
+                await Service("repeat_set", new JObject { ["repeat"] = repeat }, ct).ConfigureAwait(false);
+            }
+        }
+
+        public async Task SetVolumeAsync(double volume01, CancellationToken ct)
+        {
+            double v = Math.Max(0, Math.Min(1, volume01));
+            await Service("volume_set", new JObject { ["volume_level"] = Math.Round(v, 3) }, ct).ConfigureAwait(false);
+        }
+
+        // ------------------------------------------------------------------ item keys / paths
+        private static string B64(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s)).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+        private static string UnB64(string s)
+        {
+            s = s.Replace('-', '+').Replace('_', '/'); while (s.Length % 4 != 0) s += "=";
+            return Encoding.UTF8.GetString(Convert.FromBase64String(s));
+        }
+
+        /// <summary>Encoded (content type, content id) of an HA browse node: the tail of a path ("c:...") or item key ("album:~...").</summary>
+        public static string EncodeNode(string contentType, string contentId) { return B64(new JArray(contentType ?? "", contentId ?? "").ToString(Newtonsoft.Json.Formatting.None)); }
+
+        public static bool TryDecodeNode(string enc, out string contentType, out string contentId)
+        {
+            contentType = contentId = null;
+            try { var a = JArray.Parse(UnB64(enc)); contentType = (string)a[0] ?? ""; contentId = (string)a[1] ?? ""; return a.Count == 2; }
+            catch (Exception) { return false; }
+        }
+
+        // ------------------------------------------------------------------ browse
+        private async Task<string> PlexServerIdAsync(CancellationToken ct)
+        {
+            if (_plexServerId != null) return _plexServerId;
+            var r = await _link.CallAsync(new JObject { ["type"] = "media_player/browse_media", ["entity_id"] = _cfg.EntityId, ["media_content_type"] = "plex", ["media_content_id"] = "" }, ct).ConfigureAwait(false) as JObject;
+            var m = Regex.Match(Str(r == null ? null : r["media_content_id"]), @"^plex://([^/]+)/");
+            if (!m.Success && r != null) foreach (var c in r["children"] as JArray ?? new JArray()) { m = Regex.Match(Str(c["media_content_id"]), @"^plex://([^/]+)/"); if (m.Success) break; }
+            if (!m.Success) throw new MediaException("Home Assistant has no Plex server for " + _cfg.Name + " (add the Plex integration)");
+            return _plexServerId = m.Groups[1].Value;
+        }
+
+        public async Task<BrowseResult> BrowseAsync(string path, int start, int count, CancellationToken ct)
+        {
+            path = (path ?? "").Trim(); if (start < 0) start = 0; if (count <= 0) count = 50; if (count > 200) count = 200;
+            if (path == PlexPath || (path != "" && !path.StartsWith("c:")))
+            {
+                var lib = Library; if (lib == null) throw new MediaException("unknown browse path");
+                bool root = path == PlexPath;
+                var pr = await lib.BrowseAsync(root ? "" : path, start, count, ct).ConfigureAwait(false);
+                if (root)
+                {
+                    pr.Path = PlexPath; pr.Title = "Plex library";
+                    pr.Items = pr.Items.Where(i => i.Path != "queue").ToList(); pr.Total = pr.Items.Count;
+                }
+                return pr;
+            }
+            BrowseResult full = null; long now = _now();
+            lock (_gate) { KeyValuePair<long, BrowseResult> c; if (_browseCache.TryGetValue(path, out c) && now - c.Key < 60000) full = c.Value; }
+            if (full == null)
+            {
+                var cmd = new JObject { ["type"] = "media_player/browse_media", ["entity_id"] = _cfg.EntityId };
+                if (path != "")
+                {
+                    string ty, id; if (!TryDecodeNode(path.Substring(2), out ty, out id)) throw new MediaException("bad browse path");
+                    cmd["media_content_type"] = ty; cmd["media_content_id"] = id;
+                }
+                else if (State.Online && (_features & FBrowse) == 0 && Library == null) throw new MediaException(_cfg.Name + " cannot browse media");
+                JObject r = null;
+                try { r = await _link.CallAsync(cmd, ct).ConfigureAwait(false) as JObject; }
+                catch (FloorboardException) when (path == "" && Library != null) { r = null; }   // no browse on this entity: still offer the Plex library
+                full = new BrowseResult { Path = path, Title = path == "" ? (_cfg.Name) : Str(r == null ? null : r["title"]) };
+                if (path == "" && Library != null) full.Items.Add(new BrowseItem { Title = "Plex library", Subtitle = "Albums, artists, playlists", Kind = "folder", Path = PlexPath });
+                if (r != null)
+                    foreach (var ch in (r["children"] as JArray ?? new JArray()).OfType<JObject>())
+                    {
+                        if (HiddenSources.Contains(Str(ch["media_content_id"]))) continue;
+                        full.Items.Add(MapItem(ch));
+                    }
+                full.Total = full.Items.Count;
+                lock (_gate) { _browseCache[path] = new KeyValuePair<long, BrowseResult>(now, full); if (_browseCache.Count > 40) _browseCache.Remove(_browseCache.Keys.First()); }
+            }
+            return new BrowseResult { Path = full.Path, Title = full.Title, Total = full.Total, Start = start, Items = full.Items.Skip(start).Take(count).ToList() };
+        }
+
+        private BrowseItem MapItem(JObject c)
+        {
+            string ty = Str(c["media_content_type"]), id = Str(c["media_content_id"]), mc = Str(c["media_class"]);
+            bool play = Bool(c["can_play"]), exp = Bool(c["can_expand"]);
+            string kind;
+            switch (mc)
+            {
+                case "artist": kind = "artist"; break;
+                case "album": kind = "album"; break;
+                case "playlist": kind = "playlist"; break;
+                case "track": case "music": case "podcast": case "episode": case "channel": kind = "track"; break;
+                default: kind = exp ? "folder" : (play ? "track" : "folder"); break;
+            }
+            string enc = EncodeNode(ty, id);
+            return new BrowseItem
+            {
+                Title = Str(c["title"]), Kind = kind, ArtUrl = ArtUrlFor(Str(c["thumbnail"])),
+                Path = exp ? "c:" + enc : null,
+                ItemKey = play ? (kind == "folder" ? "item" : kind) + ":~" + enc : null
+            };
+        }
+
+        // ------------------------------------------------------------------ search
+        public async Task<BrowseResult> SearchAsync(string query, int perHub, CancellationToken ct)
+        {
+            query = (query ?? "").Trim();
+            if (query.Length == 0) throw new MediaException("type something to search for");
+            if (query.Length > 100) query = query.Substring(0, 100);
+            if (perHub <= 0) perHub = 12; if (perHub > 50) perHub = 50;
+            var lib = Library;
+            if (lib != null) return await lib.SearchAsync(query, perHub, ct).ConfigureAwait(false);
+            if ((_features & FSearch) == 0) throw new MediaException("Search is not supported by " + _cfg.Name);
+            var r = await _link.CallAsync(new JObject { ["type"] = "media_player/search_media", ["entity_id"] = _cfg.EntityId, ["search_query"] = query }, ct).ConfigureAwait(false);
+            var ro = r as JObject; var arr = (ro != null ? ro["result"] : r) as JArray ?? new JArray();
+            var res = new BrowseResult { Path = "search:" + query, Title = "Search: " + query };
+            foreach (var ch in arr.OfType<JObject>()) res.Items.Add(MapItem(ch));
+            res.Total = res.Items.Count; return res;
+        }
+
+        // ------------------------------------------------------------------ play
+        /// <summary>The content type and id media_player.play_media gets for an item key: an HA browse item ("album:~..."), or a Plexamp key (album:ID ...) as plex://server/ratingKey.</summary>
+        public async Task<KeyValuePair<string, string>> ResolveAsync(string itemKey, CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(itemKey)) throw new MediaException("bad itemKey");
+            int i = itemKey.IndexOf(":~");
+            if (i > 0)
+            {
+                string ty, id;
+                if (!TryDecodeNode(itemKey.Substring(i + 2), out ty, out id)) throw new MediaException("bad itemKey");
+                return new KeyValuePair<string, string>(ty, id);
+            }
+            if (itemKey.StartsWith("queue:")) throw new MediaException("The Plexamp queue cannot be played on " + _cfg.Name);
+            var m = PlexKey.Match(itemKey);
+            if (!m.Success) throw new MediaException("bad itemKey");
+            // track:ID@album:ID plays that one track (HA's Plex play has no start-at-track inside a container)
+            string server = await PlexServerIdAsync(ct).ConfigureAwait(false);
+            return new KeyValuePair<string, string>("music", "plex://" + server + "/" + m.Groups[2].Value);
+        }
+
+        public async Task PlayAsync(string itemKey, bool shuffle, CancellationToken ct)
+        {
+            var what = await ResolveAsync(itemKey, ct).ConfigureAwait(false);
+            if ((_features & FShuffleSet) != 0 && State.Shuffle != shuffle)
+            {
+                try { await Service("shuffle_set", new JObject { ["shuffle"] = shuffle }, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { Log("shuffle_set before play failed: " + Redact(ex.Message)); }
+            }
+            var data = new JObject { ["media_content_id"] = what.Value, ["media_content_type"] = what.Key };
+            if ((_features & FEnqueue) != 0) data["enqueue"] = "replace";
+            await Service("play_media", data, ct).ConfigureAwait(false);
+            Log("playing " + (what.Value.StartsWith("plex://") ? what.Value : what.Key + " item") + (shuffle ? " shuffled" : ""));
+        }
+    }
+}

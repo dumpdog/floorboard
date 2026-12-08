@@ -1,0 +1,39 @@
+{
+ "title": "media server",
+ "media_class": "directory",
+ "media_content_type": "server",
+ "media_content_id": "plex://SERVER0123/server",
+ "children_media_class": "directory",
+ "can_play": false,
+ "can_expand": true,
+ "can_search": false,
+ "search_media_classes": null,
+ "thumbnail": "/api/brands/integration/plex/logo.png",
+ "not_shown": 0,
+ "children": [
+  {
+   "title": "Music",
+   "media_class": "directory",
+   "media_content_type": "library",
+   "media_content_id": "plex://SERVER0123/5",
+   "children_media_class": "artist",
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": null
+  },
+  {
+   "title": "Playlists",
+   "media_class": "directory",
+   "media_content_type": "playlists",
+   "media_content_id": "plex://SERVER0123/all",
+   "children_media_class": "playlist",
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": null
+  }
+ ]
+}

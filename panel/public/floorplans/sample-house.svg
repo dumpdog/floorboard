@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640">
+<title>Sample house</title>
+<g id="rooms">
+  <rect id="room-living-room" class="room" x="40" y="40" width="420" height="300" fill="#191c23" stroke="none"/>
+  <rect id="room-kitchen" class="room" x="460" y="40" width="260" height="300" fill="#191c23" stroke="none"/>
+  <rect id="room-office" class="room" x="720" y="40" width="240" height="300" fill="#191c23" stroke="none"/>
+  <rect id="room-bedroom" class="room" x="40" y="340" width="540" height="260" fill="#191c23" stroke="none"/>
+  <rect id="room-bathroom" class="room" x="580" y="340" width="380" height="260" fill="#191c23" stroke="none"/>
+</g>
+<g id="walls" fill="none" stroke="#4a5160" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none">
+  <polyline stroke-width="10" points="40,40 960,40 960,600 40,600 40,40"/>
+  <polyline stroke-width="6" points="460,40 460,150"/>
+  <polyline stroke-width="6" points="460,210 460,340"/>
+  <polyline stroke-width="6" points="720,40 720,150"/>
+  <polyline stroke-width="6" points="720,210 720,340"/>
+  <polyline stroke-width="6" points="40,340 160,340"/>
+  <polyline stroke-width="6" points="220,340 960,340"/>
+  <polyline stroke-width="6" points="580,340 580,440"/>
+  <polyline stroke-width="6" points="580,500 580,600"/>
+</g>
+<g id="labels" class="labels" fill="#939cab" font-family="Segoe UI, Roboto, sans-serif" font-size="20">
+  <text x="58" y="74">Living Room</text>
+  <text x="478" y="74">Kitchen</text>
+  <text x="738" y="74">Office</text>
+  <text x="58" y="374">Bedroom</text>
+  <text x="598" y="374">Bathroom</text>
+</g>
+</svg>

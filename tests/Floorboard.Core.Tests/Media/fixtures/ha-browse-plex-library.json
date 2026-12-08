@@ -1,0 +1,63 @@
+{
+ "title": "Music",
+ "media_class": "directory",
+ "media_content_type": "library",
+ "media_content_id": "plex://SERVER0123/5",
+ "children_media_class": "artist",
+ "can_play": false,
+ "can_expand": true,
+ "can_search": false,
+ "search_media_classes": null,
+ "thumbnail": null,
+ "not_shown": 0,
+ "children": [
+  {
+   "title": "Recommended (Music)",
+   "media_class": "directory",
+   "media_content_type": "library",
+   "media_content_id": "plex://SERVER0123/5/Recommended",
+   "children_media_class": "artist",
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": null
+  },
+  {
+   "title": "Aurora Vale",
+   "media_class": "artist",
+   "media_content_type": "artist",
+   "media_content_id": "plex://SERVER0123/135087",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/135087/thumb/1795262706?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "Blue Harbor Band",
+   "media_class": "artist",
+   "media_content_type": "artist",
+   "media_content_id": "plex://SERVER0123/174134",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/174134/thumb/1795263771?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "Cedar and Pine",
+   "media_class": "artist",
+   "media_content_type": "artist",
+   "media_content_id": "plex://SERVER0123/174137",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/174137/thumb/1795263775?X-Plex-Token=REDACTED"
+  }
+ ]
+}

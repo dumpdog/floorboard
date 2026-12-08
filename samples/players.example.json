@@ -1,0 +1,23 @@
+{
+  "players": [
+    {
+      "id": "plexamp-1",
+      "name": "Plexamp",
+      "kind": "plexamp",
+      "url": "http://plexamp.local:32500",
+      "plexUrl": "http://plex.local:32400",
+      "library": "Music",
+      "tokenRef": "plex"
+    },
+    {
+      "id": "sonos-living",
+      "name": "Living Room",
+      "kind": "ha",
+      "entityId": "media_player.living_room_sonos"
+    }
+  ],
+  "haAutoPlayers": {
+    "platforms": [ "sonos", "linkplay" ],
+    "exclude": [ "media_player.living_room_tv", "media_player.garage_*" ]
+  }
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Floorboard.Core</RootNamespace>
+    <Version>0.6.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the sample floor plan (samples/floorplans), used to seed the floor plan folder on first start -->
+    <EmbeddedResource Include="..\..\samples\floorplans\*.*" LogicalName="Floorboard.Core.Sample.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

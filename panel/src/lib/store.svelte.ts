@@ -1,0 +1,157 @@
+import { BusClient } from './bus-client';
+import { BrowseController, type BrowseState } from './browse';
+import type { ZoneOp } from './zones';
+import { emptyModel, type ModelData } from './model';
+import type { CommandInput } from './protocol';
+import { RateLimited } from './ratelimit';
+import { WsTransport } from './ws-transport';
+import type { Transport } from './transport';
+
+import { parseHash, type Route } from './route';
+import { SaveTracker } from './floorplan/remote';
+
+class Store {
+  data: ModelData = $state(emptyModel());
+  online = $state(false);
+  lastMessageAt = $state(0);
+  messages = $state(0);
+  notes = $state<string[]>([]);
+  errors = $state<string[]>([]);
+  route: Route = $state(parseHash(typeof location === 'undefined' ? '' : location.hash));
+  theme = $state<'dark' | 'light'>('dark');
+  transportLabel = $state('');
+  /** ticks every second so progress bars and "ago" labels move */
+  tick = $state(Date.now());
+
+  private bus: BusClient | null = null;
+  private transport: Transport | null = null;
+  private limiters = new Map<string, RateLimited<unknown>>();
+  /** browse state per player id (Media page) */
+  browse: Record<string, BrowseState> = $state({});   // must be $state: the Media page reads store.browse[id] and has to see the entry appear
+  readonly browser = new BrowseController(this.browse, (c) => this.send(c));
+  /** Idle cover grid of the Media page (recently played albums): its own state and request ids, so it never disturbs the library list. */
+  recentStates: Record<string, BrowseState> = $state({});
+  readonly recent = new BrowseController(this.recentStates, (c) => this.send(c), undefined, 'r');
+  /** Floor plan revision on the host (null until it has said one). */
+  floorplanRev = $state<number | null>(null);
+  readonly saves = new SaveTracker();
+  /** Set by the floor plan store: called with every revision the host reports. */
+  floorplanListener: ((rev: number) => void) | null = null;
+  /** Save floorplan.json on the host (the host validates, writes atomically and broadcasts the new rev). Resolves with the new rev. */
+  saveFloorplan(json: string): Promise<number> {
+    const reqId = 'fp' + Date.now();
+    const done = this.saves.begin(reqId, this.floorplanRev ?? 0);
+    this.send({ cmd: 'floorplan.save', json, reqId });
+    return done;
+  }
+
+  start(transport: Transport = new WsTransport()): void {
+    this.transport = transport;
+    this.transportLabel = transport.label;
+    this.bus = new BusClient(transport, this.data, {
+      online: (o) => { this.online = o; },
+      message: () => { this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
+      floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
+      error: (m, reqId) => {
+        if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
+        this.errors = [new Date().toLocaleTimeString() + ' ' + m, ...this.errors].slice(0, 8);
+        if (!this.browser.onError(m, reqId) && !this.recent.onError(m, reqId)) this.bus?.hello(true);   // browse/play errors are shown on the Media page, they say nothing about the model
+      },
+      browse: (m) => { this.browser.onBrowse(m); this.recent.onBrowse(m); },
+      note: (t) => { this.notes = [new Date().toLocaleTimeString() + ' ' + t, ...this.notes].slice(0, 8); },
+    });
+    this.bus.start();
+    setInterval(() => { this.tick = Date.now(); }, 1000);
+    if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { this.route = parseHash(location.hash); });
+    const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+    if (q?.get('theme') === 'light') this.setTheme('light');
+  }
+
+  go(r: Route): void { location.hash = r.page === 'room' ? '#/room/' + r.roomId : '#/' + r.page; }
+
+  setTheme(t: 'dark' | 'light'): void {
+    this.theme = t; document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('hp_theme', t); } catch { /* storage may be blocked */ }
+  }
+
+  refresh(): void { this.bus?.hello(true); }
+
+  send(cmd: CommandInput): void { this.bus?.send(cmd); }
+
+  /** Rate limited send (150 ms, trailing value always sent). Key identifies the control. */
+  sendLimited(key: string, cmd: CommandInput): void {
+    let rl = this.limiters.get(key) as RateLimited<CommandInput> | undefined;
+    if (!rl) { rl = new RateLimited<CommandInput>((c) => this.send(c), 150); this.limiters.set(key, rl as RateLimited<unknown>); }
+    rl.push(cmd);
+  }
+  flush(key: string): void { this.limiters.get(key)?.flush(); }
+
+  // ---- commands with optimistic local update (a host error triggers hello, which restores the truth) ----
+
+  setLight(id: number, level: number, final = false): void {
+    const l = this.data.lights.find((x) => x.id === id); if (!l) return;
+    l.level = level; l.on = level > 0;
+    this.sendLimited('light' + id, { cmd: 'light.set', id, level });
+    if (final) this.flush('light' + id);
+  }
+  toggleLight(id: number): void {
+    const l = this.data.lights.find((x) => x.id === id); if (!l) return;
+    const on = !l.on; l.on = on; if (!on) l.level = 0; else if (l.level === 0) l.level = 1;
+    this.send({ cmd: on ? 'light.on' : 'light.off', id });
+  }
+  /** Setpoint press: optimistic local value, rate limited, final value always sent. The driver may clamp or move the other setpoint (deadband): the next delta shows the truth. */
+  setThermostatSetpoint(id: number, which: 'single' | 'heat' | 'cool', value: number, final = true): void {
+    const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;
+    if (which === 'heat') t.setpointHeat = value; else if (which === 'cool') t.setpointCool = value; else t.setpoint = value;
+    this.sendLimited('climate' + id + which, { cmd: 'climate.setpoint', id, which, value });
+    if (final) this.flush('climate' + id + which);
+  }
+  setThermostatMode(id: number, mode: string): void {
+    const t = this.data.thermostats.find((x) => x.id === id); if (t) t.mode = mode;
+    this.send({ cmd: 'climate.mode', id, mode });
+  }
+  recallScene(id: number): void { this.send({ cmd: 'scene.recall', id }); }
+  mediaPower(id: number, on: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.power = on ? 'on' : 'off'; this.send({ cmd: 'media.power', id, on }); }
+  mediaSource(id: number, sourceId: number): void { const m = this.data.media.find((x) => x.id === id); if (m) m.sourceId = sourceId; this.send({ cmd: 'media.source', id, sourceId }); }
+  /** Join room `id` to the group of room `targetId` (host: same source, room powered on). */
+  mediaJoin(id: number, targetId: number): void {
+    const m = this.data.media.find((x) => x.id === id), t = this.data.media.find((x) => x.id === targetId);
+    if (m && t) { m.power = 'on'; m.sourceId = t.sourceId; m.groupId = t.groupId; }
+    this.send({ cmd: 'media.join', id, targetId });
+  }
+  mediaLeave(id: number): void { const m = this.data.media.find((x) => x.id === id); if (m) { m.power = 'off'; m.groupId = ''; } this.send({ cmd: 'media.leave', id }); }
+  /** Apply a planned group change (see lib/zones.ts planGroup). */
+  applyZoneOps(ops: ZoneOp[]): void {
+    for (const o of ops) {
+      if (o.op === 'leave') this.mediaLeave(o.id);
+      else if (o.targetId !== undefined) this.mediaJoin(o.id, o.targetId);
+      else this.mediaSource(o.id, o.sourceId);
+    }
+  }
+  mediaVolume(id: number, volume: number, final = false): void {
+    const m = this.data.media.find((x) => x.id === id); if (m) m.volume = volume;
+    this.sendLimited('vol' + id, { cmd: 'media.volume', id, volume });
+    if (final) this.flush('vol' + id);
+  }
+  mediaMute(id: number, muted: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.muted = muted; this.send({ cmd: 'media.mute', id, muted }); }
+  playerTransport(player: string, action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek', positionMs?: number): void {
+    this.send({ cmd: 'player.transport', player, action, ...(positionMs === undefined ? {} : { positionMs }) });
+  }
+  /** Seek to a fraction (0..1) of the current track: optimistic position, then the transport command. */
+  playerSeek(player: string, fraction: number): void {
+    const p = this.data.players.find((x) => x.id === player); if (!p || p.durationMs <= 0) return;
+    const positionMs = Math.round(Math.min(1, Math.max(0, fraction)) * p.durationMs);
+    p.positionMs = positionMs; p.positionAt = Date.now();
+    this.send({ cmd: 'player.transport', player, action: 'seek', positionMs });
+  }
+  playerVolume(player: string, volume: number, final = false): void {
+    const p = this.data.players.find((x) => x.id === player); if (p) p.volume = volume;
+    this.sendLimited('pvol' + player, { cmd: 'player.volume', player, volume });
+    if (final) this.flush('pvol' + player);
+  }
+  /** Art URLs from the host are paths on the page's own origin (/api/art/...); absolute and data: URLs pass through. */
+  artSrc(url: string | null | undefined): string { return url ?? ''; }
+  playerMode(player: string, mode: { shuffle?: boolean; repeat?: 'off' | 'one' | 'all' }): void { this.send({ cmd: 'player.mode', player, ...mode }); }
+}
+
+export const store = new Store();

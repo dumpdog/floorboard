@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "floors": [
+    { "id": "ground", "name": "Ground floor", "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" }
+  ],
+  "rooms": [
+    { "floorId": "ground", "svgId": "room-living-room", "roomName": "Living Room" },
+    { "floorId": "ground", "svgId": "room-kitchen", "roomName": "Kitchen" },
+    { "floorId": "ground", "svgId": "room-office", "roomName": "Office" },
+    { "floorId": "ground", "svgId": "room-bedroom", "roomName": "Bedroom" },
+    { "floorId": "ground", "svgId": "room-bathroom", "roomName": "Bathroom" }
+  ],
+  "devices": [
+    { "kind": "light", "name": "Living Room Lights", "x": 250, "y": 190, "floorId": "ground" },
+    { "kind": "media", "name": "Living Room Speaker", "x": 120, "y": 120, "floorId": "ground" },
+    { "kind": "thermostat", "name": "Living Room Thermostat", "x": 400, "y": 290, "floorId": "ground" },
+    { "kind": "light", "name": "Kitchen Pendant", "x": 590, "y": 190, "floorId": "ground" },
+    { "kind": "light", "name": "Office Lamp", "x": 840, "y": 190, "floorId": "ground" },
+    { "kind": "light", "name": "Bedroom Lamp", "x": 300, "y": 470, "floorId": "ground" },
+    { "kind": "thermostat", "name": "Bedroom Thermostat", "x": 520, "y": 560, "floorId": "ground" },
+    { "kind": "light", "name": "Bathroom Light", "x": 770, "y": 470, "floorId": "ground" }
+  ]
+}

@@ -1,0 +1,110 @@
+import type { Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, Snapshot, Thermostat } from './protocol';
+
+export interface ModelData {
+  loaded: boolean;
+  seq: number;
+  rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
+}
+
+export function emptyModel(): ModelData {
+  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [] };
+}
+
+export function applySnapshot(m: ModelData, s: Snapshot): void {
+  m.rooms = s.rooms ?? []; m.lights = s.lights ?? []; m.scenes = s.scenes ?? []; m.media = s.media ?? []; m.thermostats = s.thermostats ?? []; m.players = s.players ?? [];
+  m.seq = s.seq; m.loaded = true;
+}
+
+const tables: Record<Kind, 'rooms' | 'lights' | 'scenes' | 'media' | 'thermostats' | 'players'> = {
+  room: 'rooms', light: 'lights', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players',
+};
+
+export type DeltaResult = 'ok' | 'stale' | 'gap' | 'unknown' | 'notloaded';
+
+/**
+ * Apply one delta. 'stale' = seq already covered by the snapshot (ignored), 'gap' = a message was missed,
+ * 'unknown' = a change touched an id we do not have (both mean: ask for hello). Changes before the problem are still applied.
+ */
+export function applyDelta(m: ModelData, d: Delta): DeltaResult {
+  if (!m.loaded) return 'notloaded';
+  if (d.seq === undefined) {   // player deltas (STATE-BUS v1.1): no sequence, applied at once
+    let bad = false;
+    for (const c of d.changes) if (!applyChange(m, c)) bad = true;
+    return bad ? 'unknown' : 'ok';
+  }
+  if (d.seq <= m.seq) return 'stale';
+  const gap = d.seq > m.seq + 1;
+  let unknown = false;
+  for (const c of d.changes) if (!applyChange(m, c)) unknown = true;
+  m.seq = d.seq;
+  return gap ? 'gap' : unknown ? 'unknown' : 'ok';
+}
+
+function applyChange(m: ModelData, c: Change): boolean {
+  const table = m[tables[c.k]] as Array<{ id: number | string }> | undefined;
+  if (!table) return false;
+  const i = table.findIndex((x) => x.id === c.id);
+  if (c.prop === '_removed') { if (i >= 0) table.splice(i, 1); return true; }
+  if (c.prop === '_added') return i >= 0;
+  if (i < 0) return false;
+  (table[i] as unknown as Record<string, unknown>)[c.prop] = c.value;
+  return true;
+}
+
+// ---- derived helpers used by the screens ----
+
+export function roomLights(m: ModelData, roomId: number): Light[] { return m.lights.filter((l) => l.roomId === roomId); }
+export function lightsOn(m: ModelData, roomId: number): { on: number; total: number } {
+  const ls = roomLights(m, roomId);
+  return { on: ls.filter((l) => l.online && l.on).length, total: ls.length };
+}
+export function roomMedia(m: ModelData, roomId: number): MediaRoom[] { return m.media.filter((x) => x.roomId === roomId); }
+export function roomScenes(m: ModelData, roomId: number): Scene[] { return m.scenes.filter((s) => s.roomId === roomId); }
+export function roomThermostats(m: ModelData, roomId: number): Thermostat[] { return m.thermostats.filter((t) => t.roomId === roomId); }
+
+/** "69°F", "21.5°C", "--" when unknown. Whole degrees print without a decimal. */
+export function fmtTemp(v: number | null | undefined, units: 'F' | 'C'): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '--';
+  return (Math.round(v * 10) / 10).toString() + '°' + units;
+}
+/** "Heat 69 · Cool 76", "Setpoint 21.5", "" when the thermostat has none. */
+export function setpointText(t: Thermostat): string {
+  const f = (v: number | null) => (v === null ? '--' : (Math.round(v * 10) / 10).toString());
+  if (t.setpointHeat !== null || t.setpointCool !== null) return 'Heat ' + f(t.setpointHeat) + ' · Cool ' + f(t.setpointCool);
+  return t.setpoint !== null ? 'Setpoint ' + f(t.setpoint) : '';
+}
+export const modeLabel = (mode: string): string => (mode === '' ? '' : mode.charAt(0).toUpperCase() + mode.slice(1).replace(/_/g, ' '));
+/** The setpoint a +/- press moves, rounded to the step (a press on 69 with step 1 gives 70). Returns the clamped new value. */
+export function stepSetpoint(current: number | null, dir: 1 | -1, step: number, units: 'F' | 'C'): number {
+  const min = units === 'F' ? 40 : 4, max = units === 'F' ? 100 : 38;
+  const base = current ?? (units === 'F' ? 70 : 21);
+  const next = Math.round((base + dir * step) / step) * step;
+  return Math.min(max, Math.max(min, Math.round(next * 100) / 100));
+}
+
+export function sourceName(x: MediaRoom): string { return x.sources.find((s) => s.id === x.sourceId)?.name ?? ''; }
+
+/** One line for a room tile: "Off", "Radio 22%", "Muted"; empty when the room has no media. */
+export function mediaStatus(m: ModelData, roomId: number): string {
+  const rooms = roomMedia(m, roomId);
+  if (rooms.length === 0) return '';
+  const on = rooms.find((r) => r.power === 'on');
+  if (!on) return 'Media off';
+  const src = sourceName(on);
+  const vol = on.volumeControl === 'none' ? '' : on.muted ? 'muted' : Math.round(on.volume * 100) + '%';
+  return [src || 'On', vol].filter(Boolean).join(' · ');
+}
+
+/** Progress interpolation per STATE-BUS: positionMs + (now - positionAt) while playing, clamped to the duration. */
+export function interpolatePosition(p: Player, nowMs: number): number {
+  let pos = p.positionMs;
+  if (p.state === 'playing') pos += Math.max(0, nowMs - p.positionAt);
+  if (p.durationMs > 0) pos = Math.min(pos, p.durationMs);
+  return Math.max(0, pos);
+}
+
+export function formatTime(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(s / 60);
+  return m + ':' + String(s % 60).padStart(2, '0');
+}

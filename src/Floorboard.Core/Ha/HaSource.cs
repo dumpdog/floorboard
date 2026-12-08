@@ -1,0 +1,412 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace Floorboard.Core.Ha
+{
+    /// <summary>
+    /// Home Assistant as the home source. One object is the home control, climate control and group control for the bus.
+    /// <para>Host wiring (the panel and the bus contract are unchanged):</para>
+    /// <code>
+    /// var ha = HaSource.Create(new HaOptions { Url = "http://homeassistant.local:8123", Token = token, Log = log });
+    /// var bus = new PanelBus(ha, log, players, floorplans, ha);   // ha is IHomeControl, IClimateControl and IMediaGroupControl
+    /// bus.Start();
+    /// _ = ha.RunAsync(ct);                                        // connects, reads everything, pushes state_changed, reconnects with back-off
+    /// // ha.Model is the HomeModel (rooms, lights, scenes, thermostats, media); ha.IsUp / ha.LastError for status
+    /// </code>
+    /// Mapping: areas -> rooms (only areas that hold a mapped entity; entities without an area go to room 1 "Unassigned", media players without an area are skipped),
+    /// light.* and light-like switch.* -> lights, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
+    /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
+    /// </summary>
+    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl
+    {
+        public const int UnassignedRoomId = 1;
+        private const int FeatVolumeSet = 4, FeatVolumeMute = 8, FeatTurnOn = 128, FeatTurnOff = 256;
+
+        public static HaSource Create(HaOptions options) { return new HaSource(options); }
+
+        private readonly HaOptions _o; private readonly Action<string> _log; private readonly HomeModel _model = new HomeModel(); private readonly HaIds _ids = new HaIds();
+        private readonly object _gate = new object();
+        private Dictionary<string, JObject> _states = new Dictionary<string, JObject>(StringComparer.Ordinal);
+        private Dictionary<string, string> _areaNames = new Dictionary<string, string>(StringComparer.Ordinal), _deviceArea = new Dictionary<string, string>(StringComparer.Ordinal);
+        private Dictionary<string, JObject> _entReg = new Dictionary<string, JObject>(StringComparer.Ordinal);
+        private string _tempUnit = "C";
+        private readonly List<JObject> _buffer = new List<JObject>();
+        private bool _loaded; private volatile HaConnection _conn; private int _reloadPending;
+        private List<Regex> _inc, _exc;
+
+        public HaSource(HaOptions o)
+        {
+            _o = o ?? new HaOptions(); _log = _o.Log ?? (s => { });
+            _inc = (_o.Include ?? new List<string>()).Select(Glob).ToList(); _exc = (_o.Exclude ?? new List<string>()).Select(Glob).ToList();
+        }
+
+        public HomeModel Model { get { return _model; } }
+        public bool IsUp { get; private set; }
+        public string LastError { get; private set; }
+        /// <summary>Raised after every complete (re)load.</summary>
+        public event Action Loaded;
+
+        private static Regex Glob(string p) { return new Regex("^" + Regex.Escape(p.Trim()).Replace("\\*", ".*") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
+
+        // ------------------------------------------------------------------ connection
+
+        public async Task RunAsync(CancellationToken ct)
+        {
+            var backoff = _o.ReconnectMin;
+            while (!ct.IsCancellationRequested)
+            {
+                bool reached = false;
+                try
+                {
+                    var ws = _o.SocketFactory != null ? _o.SocketFactory() : new RawWebSocket();
+                    using (var conn = await HaConnection.OpenAsync(ws, _o.Url, _o.Token, _o.CallTimeout, ct).ConfigureAwait(false))
+                    using (ct.Register(() => conn.Dispose()))
+                    {
+                        _log("INFO ha authenticated");
+                        _conn = conn; conn.OnEvent = OnEvent;
+                        lock (_gate) { _loaded = false; _buffer.Clear(); }
+                        var reader = conn.ReadLoopAsync(ct);
+                        foreach (var et in new[] { "state_changed", "entity_registry_updated", "device_registry_updated", "area_registry_updated" })
+                            await conn.CallAsync(new JObject { ["type"] = "subscribe_events", ["event_type"] = et }, ct).ConfigureAwait(false);
+                        await LoadAsync(conn, ct).ConfigureAwait(false);
+                        reached = true; IsUp = true; LastError = "";
+                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms");
+                        await reader.ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                catch (Exception ex) { LastError = ex.Message; _log("WARN ha " + ex.Message); }
+                finally { if (IsUp) _log("WARN ha disconnected"); IsUp = false; _conn = null; }
+                if (ct.IsCancellationRequested) break;
+                var wait = reached ? _o.ReconnectMin : backoff;
+                backoff = reached ? _o.ReconnectMin : TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, _o.ReconnectMax.Ticks));
+                try { await Task.Delay(wait, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
+            }
+        }
+
+        private async Task LoadAsync(HaConnection c, CancellationToken ct)
+        {
+            lock (_gate) { _loaded = false; _buffer.Clear(); }
+            var states = await c.CallAsync(new JObject { ["type"] = "get_states" }, ct).ConfigureAwait(false);
+            var areas = await c.CallAsync(new JObject { ["type"] = "config/area_registry/list" }, ct).ConfigureAwait(false);
+            var devs = await c.CallAsync(new JObject { ["type"] = "config/device_registry/list" }, ct).ConfigureAwait(false);
+            var ents = await c.CallAsync(new JObject { ["type"] = "config/entity_registry/list" }, ct).ConfigureAwait(false);
+            JToken cfg = null; try { cfg = await c.CallAsync(new JObject { ["type"] = "get_config" }, ct).ConfigureAwait(false); } catch (FloorboardException) { }
+            Apply(states as JArray, areas as JArray, devs as JArray, ents as JArray, cfg as JObject);
+        }
+
+        /// <summary>Replace all caches with the given payloads, replay buffered events and rebuild the model. Public for tests and for hosts that feed HA data themselves.</summary>
+        public void Apply(JArray states, JArray areas, JArray devices, JArray entities, JObject config)
+        {
+            lock (_gate)
+            {
+                _states = new Dictionary<string, JObject>(StringComparer.Ordinal);
+                foreach (var s in states ?? new JArray()) { var o = s as JObject; var id = o == null ? null : (string)o["entity_id"]; if (id != null) _states[id] = o; }
+                _areaNames = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var a in areas ?? new JArray()) { var id = (string)a["area_id"]; if (id != null) _areaNames[id] = (string)a["name"] ?? id; }
+                _deviceArea = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var d in devices ?? new JArray()) { var id = (string)d["id"]; var ar = Str(d["area_id"]); if (id != null && ar != "") _deviceArea[id] = ar; }
+                _entReg = new Dictionary<string, JObject>(StringComparer.Ordinal);
+                foreach (var e in entities ?? new JArray()) { var o = e as JObject; var id = o == null ? null : (string)o["entity_id"]; if (id != null) _entReg[id] = o; }
+                var unit = config == null ? "" : Str(config.SelectToken("unit_system.temperature"));
+                if (unit != "") _tempUnit = unit.IndexOf('F') >= 0 ? "F" : "C";
+                _loaded = true;
+                var buf = _buffer.ToList(); _buffer.Clear();
+                foreach (var ev in buf) StoreState(ev);
+                Rebuild();
+            }
+            var h = Loaded; if (h != null) h();
+        }
+
+        private void OnEvent(JObject m)
+        {
+            var ev = m["event"] as JObject; if (ev == null) return;
+            string type = Str(ev["event_type"]);
+            if (type == "state_changed")
+            {
+                lock (_gate)
+                {
+                    if (!_loaded) { _buffer.Add(ev); return; }
+                    string eid = StoreState(ev); if (eid != null) Refresh(eid);
+                }
+            }
+            else if (type.EndsWith("_registry_updated", StringComparison.Ordinal)) ScheduleReload();
+        }
+
+        private void ScheduleReload()
+        {
+            var c = _conn; if (c == null || Interlocked.Exchange(ref _reloadPending, 1) == 1) return;
+            Task.Run(async () =>
+            {
+                try { await Task.Delay(_o.ReloadDelay).ConfigureAwait(false); Interlocked.Exchange(ref _reloadPending, 0); if (_conn == c) await LoadAsync(c, CancellationToken.None).ConfigureAwait(false); }
+                catch (Exception ex) { Interlocked.Exchange(ref _reloadPending, 0); _log("WARN ha reload: " + ex.Message); }
+            });
+        }
+
+        /// <summary>Stores the new_state of a state_changed event unless it is older than the cached one. Returns the entity id, or null if ignored. Caller holds the lock.</summary>
+        private string StoreState(JObject ev)
+        {
+            var data = ev["data"] as JObject; if (data == null) return null;
+            string eid = Str(data["entity_id"]); if (eid == "") return null;
+            var ns = data["new_state"] as JObject;
+            if (ns == null) { _states.Remove(eid); return eid; }
+            JObject old;
+            if (_states.TryGetValue(eid, out old) && Older(ns, old)) return null;
+            _states[eid] = ns; return eid;
+        }
+
+        private static bool Older(JObject ns, JObject old)
+        {
+            DateTimeOffset a, b;
+            if (DateTimeOffset.TryParse(Str(ns["last_updated"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out a) && DateTimeOffset.TryParse(Str(old["last_updated"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out b)) return a < b;
+            return false;
+        }
+
+        // ------------------------------------------------------------------ mapping
+
+        private static string Str(JToken t) { return t == null || t.Type == JTokenType.Null ? "" : t.Type == JTokenType.String ? (string)t : t.ToString(); }
+        private static double? Dbl(JToken t) { if (t == null) return null; if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) return (double)t; double d; return t.Type == JTokenType.String && double.TryParse((string)t, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : (double?)null; }
+        private static string Domain(string eid) { int i = eid.IndexOf('.'); return i < 0 ? "" : eid.Substring(0, i); }
+        private static JToken Attr(JObject st, string name) { var a = st["attributes"] as JObject; return a == null ? null : a[name]; }
+        private static string FriendlyName(JObject st, string eid) { var n = Str(Attr(st, "friendly_name")); return n != "" ? n : eid; }
+
+        private bool IsLightSwitch(string eid, JObject st)
+        {
+            if (_o.LightSwitches != null) return _o.LightSwitches.Any(x => string.Equals(x, eid, StringComparison.OrdinalIgnoreCase));
+            string id = eid.ToLowerInvariant(), name = FriendlyName(st, eid).ToLowerInvariant();
+            if (id.EndsWith("_led", StringComparison.Ordinal) || name.EndsWith(" led", StringComparison.Ordinal)) return false;
+            if (id.Contains("motion") || name.Contains("motion") || id.Contains("cam") || name.Contains("cam")) return false;
+            return id.Contains("light") || id.Contains("bulb") || name.Contains("light") || name.Contains("bulb");
+        }
+
+        /// <summary>Kind of model entity an HA entity maps to, or null when it is not exposed.</summary>
+        private string KindOf(string eid, JObject st)
+        {
+            string dom = Domain(eid), kind;
+            switch (dom)
+            {
+                case "light": kind = "light"; break;
+                case "switch": if (!IsLightSwitch(eid, st)) return null; kind = "light"; break;
+                case "scene": kind = "scene"; break;
+                case "script": if (!_o.IncludeScripts) return null; kind = "scene"; break;
+                case "climate": kind = "thermostat"; break;
+                case "media_player": kind = "media"; break;
+                default: return null;
+            }
+            JObject reg;
+            if (_entReg.TryGetValue(eid, out reg) && (Str(reg["disabled_by"]) != "" || Str(reg["hidden_by"]) != "")) return null;
+            if (_inc.Count > 0 && !_inc.Any(r => r.IsMatch(eid))) return null;
+            if (_exc.Any(r => r.IsMatch(eid))) return null;
+            return kind;
+        }
+
+        private string AreaOf(string eid)
+        {
+            JObject reg; string a = "";
+            if (_entReg.TryGetValue(eid, out reg))
+            {
+                a = Str(reg["area_id"]);
+                if (a == "") { string dev = Str(reg["device_id"]); if (dev != "") _deviceArea.TryGetValue(dev, out a); a = a ?? ""; }
+            }
+            return a != "" && _areaNames.ContainsKey(a) ? a : "";
+        }
+
+        private int RoomOf(string eid) { string a = AreaOf(eid); return a == "" ? UnassignedRoomId : _ids.Get("area:" + a); }
+
+        private Entity Build(string eid, JObject st)
+        {
+            string kind = KindOf(eid, st); if (kind == null) return null;
+            string state = Str(st["state"]); bool unavailable = state == "unavailable";
+            int id = _ids.Get("ent:" + eid); JObject nreg; _entReg.TryGetValue(eid, out nreg); string name = HaNames.Of(nreg, st, eid);
+            switch (kind)
+            {
+                case "light":
+                    {
+                        bool on = state == "on"; double lvl = 0;
+                        if (on) { var b = Dbl(Attr(st, "brightness")); lvl = b.HasValue && Domain(eid) == "light" ? Math.Round(Math.Max(0, Math.Min(255, b.Value)) / 255.0, 3) : 1.0; }
+                        return new Light { Id = id, Name = name, RoomId = RoomOf(eid), On = on, Level = lvl, Online = !unavailable };
+                    }
+                case "scene": return new Scene { Id = id, Name = name, Type = "", RoomId = RoomOf(eid), Active = false };
+                case "thermostat": return BuildThermostat(id, eid, st, name, state);
+                case "media": return BuildMedia(id, eid, st, name, state);
+            }
+            return null;
+        }
+
+        private Entity BuildThermostat(int id, string eid, JObject st, string name, string state)
+        {
+            var t = new Floorboard.Core.Climate.Thermostat { Id = id, Name = name, RoomId = RoomOf(eid), Units = _tempUnit, Online = state != "unavailable" };
+            t.CurrentTemp = Dbl(Attr(st, "current_temperature"));
+            var lo = Dbl(Attr(st, "target_temp_low")); var hi = Dbl(Attr(st, "target_temp_high"));
+            if (lo.HasValue && hi.HasValue) { t.SetpointHeat = lo; t.SetpointCool = hi; } else t.Setpoint = Dbl(Attr(st, "temperature"));
+            t.Step = Dbl(Attr(st, "target_temp_step")) ?? (_tempUnit == "C" ? 0.5 : 1);
+            var modes = Attr(st, "hvac_modes") as JArray; if (modes != null) t.AvailableModes = modes.Select(m => Str(m)).Where(m => m != "").ToList();
+            t.Mode = state == "unavailable" || state == "unknown" ? "" : state;
+            return t;
+        }
+
+        private Entity BuildMedia(int id, string eid, JObject st, string name, string state)
+        {
+            if (AreaOf(eid) == "") return null;
+            int feat = (int)(Dbl(Attr(st, "supported_features")) ?? 0);
+            var m = new MediaRoom { Id = id, Name = name, RoomId = RoomOf(eid) };
+            m.Power = state != "off" && state != "standby" && state != "unavailable" && state != "unknown" && state != "";
+            m.Volume = Dbl(Attr(st, "volume_level")) ?? 0; var mu = Attr(st, "is_volume_muted"); m.Muted = mu != null && mu.Type == JTokenType.Boolean && (bool)mu;
+            m.CanVolume = (feat & FeatVolumeSet) != 0; m.CanMute = (feat & FeatVolumeMute) != 0;
+            var used = new HashSet<int>(); var srcs = Attr(st, "source_list") as JArray;
+            if (srcs != null && (feat & 2048) != 0)
+                foreach (var s in srcs)
+                {
+                    string sn = Str(s); if (sn == "") continue;
+                    int sid = 1 + (HaIds.Hash(eid + "|" + sn) % 1000000000); while (!used.Add(sid)) sid++;
+                    m.Sources.Add(new Source { Id = sid, Name = sn });
+                }
+            string cur = Str(Attr(st, "source")); var cs = m.Sources.FirstOrDefault(s => s.Name == cur); m.SourceId = cs == null ? 0 : cs.Id;
+            var members = (Attr(st, "group_members") as JArray ?? new JArray()).Select(x => Str(x)).Where(x => x != "").ToList();
+            m.GroupIdOverride = members.Count >= 2 ? "g" + _ids.Get("ent:" + members[0]) : "";
+            return m;
+        }
+
+        /// <summary>Full rebuild of the model from the caches. Caller holds the lock.</summary>
+        private void Rebuild()
+        {
+            foreach (var k in _states.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("ent:" + k);
+            foreach (var a in _areaNames.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("area:" + a);
+            var rooms = new Dictionary<int, Room>(); var lights = new List<Entity>(); var scenes = new List<Entity>(); var th = new List<Entity>(); var media = new List<Entity>();
+            foreach (var kv in _states.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                var e = Build(kv.Key, kv.Value); if (e == null) continue;
+                if (e is Light) lights.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else th.Add(e);
+                EnsureRoom(rooms, kv.Key);
+            }
+            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media");
+        }
+
+        private void EnsureRoom(Dictionary<int, Room> rooms, string eid)
+        {
+            int rid = RoomOf(eid); if (rooms.ContainsKey(rid)) return;
+            string a = AreaOf(eid); rooms[rid] = new Room { Id = rid, Name = a == "" ? "Unassigned" : _areaNames[a] };
+        }
+
+        private void Sync(List<Entity> list, string kind)
+        {
+            if (list.Count > 0) { _model.Replace(list); return; }
+            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : _model.Thermostats;
+            foreach (var e in old.ToList()) _model.Remove(e);
+        }
+
+        /// <summary>One entity changed: upsert or remove it. Caller holds the lock.</summary>
+        private void Refresh(string eid)
+        {
+            JObject st; int id = _ids.Get("ent:" + eid);
+            if (!_states.TryGetValue(eid, out st))
+            {
+                string dom = Domain(eid);
+                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : null;
+                if (stub != null) _model.Remove(stub);
+                return;
+            }
+            var e = Build(eid, st); if (e == null) return;
+            int rid = RoomOf(eid);
+            if (_model.GetRoom(rid) == null) { var rooms = new Dictionary<int, Room>(); EnsureRoom(rooms, eid); _model.Upsert(rooms[rid]); }
+            _model.Upsert(e);
+        }
+
+        // ------------------------------------------------------------------ commands
+
+        private async Task CallServiceAsync(string domain, string service, string entityId, JObject data, CancellationToken ct)
+        {
+            var c = _conn; if (c == null || !IsUp) throw new FloorboardException("Home Assistant is not connected");
+            var cmd = new JObject { ["type"] = "call_service", ["domain"] = domain, ["service"] = service, ["service_data"] = data ?? new JObject(), ["target"] = new JObject { ["entity_id"] = entityId } };
+            await c.CallAsync(cmd, ct).ConfigureAwait(false);
+        }
+
+        private string EntityOf(int id, params string[] domains)
+        {
+            string k; if (!_ids.TryKey(id, out k) || !k.StartsWith("ent:", StringComparison.Ordinal)) throw new FloorboardException("unknown entity " + id);
+            string eid = k.Substring(4); if (!domains.Contains(Domain(eid))) throw new FloorboardException("entity " + id + " is not a " + string.Join("/", domains));
+            return eid;
+        }
+
+        private JObject StateOf(string eid) { lock (_gate) { JObject s; _states.TryGetValue(eid, out s); return s; } }
+
+        public async Task SetLightLevelAsync(int id, double level01, CancellationToken ct = default(CancellationToken))
+        {
+            string e = EntityOf(id, "light", "switch"); level01 = Math.Max(0, Math.Min(1, level01));
+            if (Domain(e) == "switch") { await CallServiceAsync("switch", level01 > 0 ? "turn_on" : "turn_off", e, null, ct).ConfigureAwait(false); return; }
+            if (level01 <= 0) await CallServiceAsync("light", "turn_off", e, null, ct).ConfigureAwait(false);
+            else await CallServiceAsync("light", "turn_on", e, new JObject { ["brightness_pct"] = Math.Max(1, (int)Math.Round(level01 * 100)) }, ct).ConfigureAwait(false);
+        }
+        public Task LightOnAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "light", "switch"); return CallServiceAsync(Domain(e), "turn_on", e, null, ct); }
+        public Task LightOffAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "light", "switch"); return CallServiceAsync(Domain(e), "turn_off", e, null, ct); }
+        public Task RecallSceneAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "scene", "script"); return CallServiceAsync(Domain(e), "turn_on", e, null, ct); }
+
+        private int Features(string e) { var s = StateOf(e); return s == null ? 0 : (int)(Dbl(Attr(s, "supported_features")) ?? 0); }
+
+        public Task MediaPowerAsync(int id, bool on, CancellationToken ct = default(CancellationToken))
+        {
+            string e = EntityOf(id, "media_player"); int f = Features(e);
+            string svc = on ? ((f & FeatTurnOn) != 0 ? "turn_on" : "media_play") : ((f & FeatTurnOff) != 0 ? "turn_off" : "media_pause");
+            return CallServiceAsync("media_player", svc, e, null, ct);
+        }
+
+        public Task SelectSourceAsync(int id, int sourceId, CancellationToken ct = default(CancellationToken))
+        {
+            string e = EntityOf(id, "media_player"); var m = _model.GetMedia(id); var s = m == null ? null : m.Sources.FirstOrDefault(x => x.Id == sourceId);
+            if (s == null) throw new FloorboardException("unknown source " + sourceId);
+            return CallServiceAsync("media_player", "select_source", e, new JObject { ["source"] = s.Name }, ct);
+        }
+
+        public Task SetVolumeAsync(int id, double volume01, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("media_player", "volume_set", EntityOf(id, "media_player"), new JObject { ["volume_level"] = Math.Round(Math.Max(0, Math.Min(1, volume01)), 3) }, ct); }
+        public Task MuteAsync(int id, CancellationToken ct = default(CancellationToken)) { return Mute(id, true, ct); }
+        public Task UnmuteAsync(int id, CancellationToken ct = default(CancellationToken)) { return Mute(id, false, ct); }
+        private Task Mute(int id, bool m, CancellationToken ct) { return CallServiceAsync("media_player", "volume_mute", EntityOf(id, "media_player"), new JObject { ["is_volume_muted"] = m }, ct); }
+
+        public Task SetSetpointAsync(int id, string which, double value, CancellationToken ct = default(CancellationToken))
+        {
+            string e = EntityOf(id, "climate"); which = which ?? ""; var st = StateOf(e);
+            var data = new JObject();
+            if (which == "heat" || which == "cool")
+            {
+                double? lo = st == null ? null : Dbl(Attr(st, "target_temp_low")), hi = st == null ? null : Dbl(Attr(st, "target_temp_high"));
+                if (which == "heat") { data["target_temp_low"] = value; data["target_temp_high"] = hi ?? value; } else { data["target_temp_low"] = lo ?? value; data["target_temp_high"] = value; }
+            }
+            else data["temperature"] = value;
+            return CallServiceAsync("climate", "set_temperature", e, data, ct);
+        }
+        public Task SetModeAsync(int id, string mode, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("climate", "set_hvac_mode", EntityOf(id, "climate"), new JObject { ["hvac_mode"] = mode }, ct); }
+
+        // groups: HA group_members, first member is the leader
+
+        private List<string> MembersOf(string eid) { var s = StateOf(eid); return s == null ? new List<string>() : (Attr(s, "group_members") as JArray ?? new JArray()).Select(x => Str(x)).Where(x => x != "").ToList(); }
+
+        public Task JoinAsync(int id, int targetId, CancellationToken ct = default(CancellationToken))
+        {
+            string me = EntityOf(id, "media_player"), target = EntityOf(targetId, "media_player");
+            var tm = MembersOf(target); string leader = tm.Count >= 2 ? tm[0] : target;
+            if (me == leader || tm.Contains(me) && tm.Count >= 2) return Task.FromResult(0);   // already in that group
+            return CallServiceAsync("media_player", "join", leader, new JObject { ["group_members"] = new JArray(me) }, ct);
+        }
+
+        public async Task LeaveAsync(int id, CancellationToken ct = default(CancellationToken))
+        {
+            string me = EntityOf(id, "media_player"); if (MembersOf(me).Count < 2) return;
+            await CallServiceAsync("media_player", "unjoin", me, null, ct).ConfigureAwait(false);
+        }
+
+        public async Task GroupVolumeAsync(string groupId, double volume01, CancellationToken ct = default(CancellationToken))
+        {
+            var members = _model.Media.Where(m => m.GroupId == groupId && m.GroupId != "").ToList();
+            if (members.Count == 0) throw new FloorboardException("unknown group " + groupId);
+            foreach (var m in members) if (m.CanVolume) await SetVolumeAsync(m.Id, volume01, ct).ConfigureAwait(false);
+        }
+    }
+}

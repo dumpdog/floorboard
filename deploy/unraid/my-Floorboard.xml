@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Floorboard</Name>
+  <!-- Repository: the image built by deploy-unraid.ps1 is the local "floorboard:latest". If you publish the image to a registry, use that name instead, e.g. ghcr.io/OWNER/floorboard:latest -->
+  <Repository>floorboard:latest</Repository>
+  <Registry/>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support/>
+  <Overview>Touch-panel UI (floor plan, lights, climate, media) with its state bus, floor plan and album art services. Config and secrets live in the Data path.</Overview>
+  <Category>HomeAutomation:</Category>
+  <WebUI>http://[IP]:[PORT:8095]/</WebUI>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Web UI / state bus port" Target="8095" Default="8095" Mode="tcp" Description="Panel, WebSocket state bus, /status and /healthz" Type="Port" Display="always" Required="true" Mask="false">8095</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/floorboard" Mode="rw" Description="config.json, players.json, floorplans/, secrets/" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/floorboard</Config>
+  <Config Name="Timezone" Target="TZ" Default="UTC" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+</Container>

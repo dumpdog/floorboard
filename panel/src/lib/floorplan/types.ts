@@ -1,0 +1,47 @@
+// floorplan.json (docs/FLOORPLAN.md). Everything is matched by NAME so a home system rebuild that changes ids still maps.
+
+export type DeviceKind = 'light' | 'shade' | 'media' | 'thermostat' | 'lock' | 'scene';
+export const DEVICE_KINDS: DeviceKind[] = ['light', 'shade', 'media', 'thermostat', 'lock', 'scene'];
+
+export interface Floor {
+  id: string; name: string; svg: string; viewBox: string;
+  /** Optional background picture (a render of the floor, same aspect ratio as viewBox): a file under floorplans/ in the panel project, or an absolute URL. Rooms and devices are still drawn from the SVG over it. */
+  image?: string;
+}
+
+/** A room shape: either an element of the floor SVG (svgId) or a polygon in SVG units ("x,y x,y ..."), matched to a home system room. */
+export interface RoomMap {
+  floorId?: string;
+  svgId?: string;
+  polygon?: string;
+  /** Home system room name. Omit for a plain labelled room that has no home system room (no warning, no popover). */
+  roomName?: string;
+  /** Display name (editor, messages); defaults to roomName. */
+  label?: string;
+  roomId?: number;
+}
+
+export interface DeviceMap {
+  kind: DeviceKind;
+  /** Home system name (case-insensitive). */
+  name: string;
+  /** Optional room name to tell same-named items apart (scenes such as "All On" exist in several rooms). */
+  room?: string;
+  /** Optional id override; wins over the name when it exists. Exports never write it. */
+  id?: number;
+  x: number;
+  y: number;
+  floorId: string;
+}
+
+export interface FloorPlanDoc { version: 1; floors: Floor[]; rooms: RoomMap[]; devices: DeviceMap[] }
+
+export interface MatchedRoom { index: number; map: RoomMap; roomId: number | null }
+export interface MatchedDevice {
+  index: number; map: DeviceMap;
+  /** Home system id of the matched light / media room / scene, or null. */
+  id: number | null;
+  /** why it has no match, when id is null */
+  reason: string;
+}
+export interface Warning { kind: 'room' | 'device'; index: number; text: string }

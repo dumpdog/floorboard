@@ -1,0 +1,71 @@
+using System;
+using System.IO;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace Floorboard.Host
+{
+    /// <summary>/data/config.json. Secrets are never in here: only the paths of the files that hold them.</summary>
+    public sealed class Config
+    {
+        public int Port = 8095;
+        /// <summary>"ha" (Home Assistant) or "crestron" (Crestron Home, needs crestron.host and credentials).</summary>
+        public string Source = "ha";
+        public string HaUrl = "http://homeassistant.local:8123", HaTokenFile;
+        /// <summary>ha.exclude: entity id globs to leave out (e.g. "climate.home_assistant_*").</summary>
+        public System.Collections.Generic.List<string> HaExclude = new System.Collections.Generic.List<string>();
+        public string CrestronHost = "", CrestronCredentialsFile;
+        public string PlayersFile, FloorplansDir, PlexTokenFile;
+
+        /// <summary>The data folder this config was loaded from.</summary>
+        public string DataDir;
+
+        static string J(string dir, string rel) { return dir.TrimEnd('/', '\\') + "/" + rel; }
+
+        public static Config Defaults(string dataDir)
+        {
+            return new Config
+            {
+                DataDir = dataDir,
+                HaTokenFile = J(dataDir, "secrets/ha-token"), CrestronCredentialsFile = J(dataDir, "secrets/crestron.json"),
+                PlayersFile = J(dataDir, "players.json"), FloorplansDir = J(dataDir, "floorplans"), PlexTokenFile = J(dataDir, "secrets/plex-token"),
+            };
+        }
+
+        public JObject ToJson()
+        {
+            return new JObject
+            {
+                ["port"] = Port, ["source"] = Source,
+                ["ha"] = new JObject { ["url"] = HaUrl, ["tokenFile"] = HaTokenFile },
+                ["crestron"] = new JObject { ["host"] = CrestronHost, ["credentialsFile"] = CrestronCredentialsFile },
+                ["playersFile"] = PlayersFile, ["floorplansDir"] = FloorplansDir, ["plexTokenFile"] = PlexTokenFile,
+            };
+        }
+
+        /// <summary>Load dataDir/config.json; write the defaults when it is missing. Missing fields keep their defaults. Throws on unreadable JSON.</summary>
+        public static Config Load(string dataDir, Action<string> log)
+        {
+            var c = Defaults(dataDir); string path = Path.Combine(dataDir, "config.json");
+            if (!File.Exists(path))
+            {
+                try { Directory.CreateDirectory(dataDir); File.WriteAllText(path, c.ToJson().ToString(Formatting.Indented) + "\n"); log("config: wrote defaults to " + path); }
+                catch (Exception ex) { log("config: cannot write " + path + ": " + ex.Message + " (using defaults in memory)"); }
+                return c;
+            }
+            var j = JObject.Parse(File.ReadAllText(path));
+            c.Port = (int?)j["port"] ?? c.Port; c.Source = ((string)j["source"] ?? c.Source).ToLowerInvariant();
+            var ha = j["ha"] as JObject; if (ha != null) { c.HaUrl = (string)ha["url"] ?? c.HaUrl; c.HaTokenFile = (string)ha["tokenFile"] ?? c.HaTokenFile; var ex = ha["exclude"] as JArray; if (ex != null) foreach (var e in ex) c.HaExclude.Add((string)e); }
+            var cr = j["crestron"] as JObject; if (cr != null) { c.CrestronHost = (string)cr["host"] ?? c.CrestronHost; c.CrestronCredentialsFile = (string)cr["credentialsFile"] ?? c.CrestronCredentialsFile; }
+            c.PlayersFile = (string)j["playersFile"] ?? c.PlayersFile; c.FloorplansDir = (string)j["floorplansDir"] ?? c.FloorplansDir; c.PlexTokenFile = (string)j["plexTokenFile"] ?? c.PlexTokenFile;
+            return c;
+        }
+
+        /// <summary>First line of a secret file, trimmed; null when missing or empty. Never logged.</summary>
+        public static string ReadSecret(string file)
+        {
+            try { return string.IsNullOrEmpty(file) || !File.Exists(file) ? null : (File.ReadAllText(file).Trim() is var s && s.Length > 0 ? s : null); }
+            catch (Exception) { return null; }
+        }
+    }
+}

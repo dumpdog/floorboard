@@ -1,0 +1,51 @@
+{
+ "title": "Playlists",
+ "media_class": "directory",
+ "media_content_type": "playlists",
+ "media_content_id": "plex://SERVER0123/all",
+ "children_media_class": "playlist",
+ "can_play": false,
+ "can_expand": true,
+ "can_search": false,
+ "search_media_classes": null,
+ "thumbnail": null,
+ "not_shown": 0,
+ "children": [
+  {
+   "title": "Fresh Finds",
+   "media_class": "playlist",
+   "media_content_type": "playlist",
+   "media_content_id": "plex://SERVER0123/174474",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/playlists/174474/composite/1796705401?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "Favorite Tracks",
+   "media_class": "playlist",
+   "media_content_type": "playlist",
+   "media_content_id": "plex://SERVER0123/174471",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/playlists/174471/composite/1796705401?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "All Music",
+   "media_class": "playlist",
+   "media_content_type": "playlist",
+   "media_content_id": "plex://SERVER0123/174470",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/playlists/174470/composite/1796705402?X-Plex-Token=REDACTED"
+  }
+ ]
+}

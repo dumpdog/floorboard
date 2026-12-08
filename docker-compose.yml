@@ -1,0 +1,15 @@
+# docker compose up -d --build
+# Then open http://<host>:8095/. Put config.json (see samples/config.example.json) and secrets/ha-token in ./data first,
+# or start once to let the host write a default config.json.
+services:
+  floorboard:
+    build: .
+    # image: ghcr.io/OWNER/floorboard:latest   # use this instead of "build" when you publish the image
+    container_name: floorboard
+    restart: unless-stopped
+    ports:
+      - "8095:8095"
+    environment:
+      TZ: UTC
+    volumes:
+      - ./data:/data

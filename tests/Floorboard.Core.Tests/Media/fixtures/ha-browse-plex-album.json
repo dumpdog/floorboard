@@ -1,0 +1,63 @@
+{
+ "title": "ABBA - 18 Hits (2005)",
+ "media_class": "album",
+ "media_content_type": "album",
+ "media_content_id": "plex://SERVER0123/110991",
+ "children_media_class": "track",
+ "can_play": true,
+ "can_expand": true,
+ "can_search": false,
+ "search_media_classes": null,
+ "thumbnail": "http://plex.local:32400/library/metadata/110991/thumb/1769775049?X-Plex-Token=REDACTED",
+ "not_shown": 0,
+ "children": [
+  {
+   "title": "1. The Winner Takes It All",
+   "media_class": "track",
+   "media_content_type": "track",
+   "media_content_id": "plex://SERVER0123/110992",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": false,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/110991/thumb/1769775049?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "2. Super Trouper",
+   "media_class": "track",
+   "media_content_type": "track",
+   "media_content_id": "plex://SERVER0123/110993",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": false,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/110991/thumb/1769775049?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "3. Waterloo",
+   "media_class": "track",
+   "media_content_type": "track",
+   "media_content_id": "plex://SERVER0123/110994",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": false,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/110991/thumb/1769775049?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "4. The Name Of The Game",
+   "media_class": "track",
+   "media_content_type": "track",
+   "media_content_id": "plex://SERVER0123/110995",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": false,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/110991/thumb/1769775049?X-Plex-Token=REDACTED"
+  }
+ ]
+}

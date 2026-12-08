@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+
+namespace Floorboard.Core
+{
+    public sealed class Delta
+    {
+        public string Kind; public int Id; public string Prop; public object Value;
+        public override string ToString() { return Kind + " " + Id + " " + Prop + "=" + (Value == null ? "null" : Value.ToString()); }
+    }
+
+    public abstract class Entity
+    {
+        public int Id;
+        public abstract string Kind { get; }
+        /// <summary>Property name -> plain value (string, bool, double, int or list), the unit of change detection.</summary>
+        public abstract IDictionary<string, object> Props();
+    }
+
+    public sealed class Room : Entity
+    {
+        public string Name = "";
+        public override string Kind { get { return "room"; } }
+        public override IDictionary<string, object> Props() { return new Dictionary<string, object> { { "name", Name } }; }
+    }
+
+    public sealed class Light : Entity
+    {
+        public string Name = ""; public int RoomId; public double Level; public bool On; public bool Online = true;
+        public override string Kind { get { return "light"; } }
+        public Light Clone() { return (Light)MemberwiseClone(); }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "level", Level }, { "on", On }, { "online", Online } };
+        }
+    }
+
+    public sealed class Scene : Entity
+    {
+        public string Name = ""; public string Type = ""; public int RoomId; public bool Active;
+        public override string Kind { get { return "scene"; } }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object> { { "name", Name }, { "type", Type }, { "roomId", RoomId }, { "active", Active } };
+        }
+    }
+
+    public sealed class Source
+    {
+        public int Id; public string Name = "";
+        /// <summary>Optional: the native player behind this source (set by sources that map their inputs to players); serialised as "playerId".</summary>
+        public string PlayerId;
+    }
+
+    public sealed class MediaRoom : Entity
+    {
+        public string Name = ""; public int RoomId; public bool Power; public int SourceId; public double Volume; public bool Muted;
+        public bool CanVolume; public bool CanMute; public List<Source> Sources = new List<Source>();
+        /// <summary>Audio group (STATE-BUS v1.6): rooms in the same group share a group id, "" when the room is not in a group.
+        /// It is part of the room's own state, so every delta stays self-contained: the members of a group are the rooms with the same groupId.</summary>
+        public string GroupId { get { return GroupIdOverride ?? ""; } }
+        /// <summary>Set by the source that owns the audio groups (Home Assistant: "g" + leader id); null or "" = not in a group.</summary>
+        public string GroupIdOverride;
+        public MediaRoom Clone() { var c = (MediaRoom)MemberwiseClone(); c.Sources = Sources.Select(s => new Source { Id = s.Id, Name = s.Name, PlayerId = s.PlayerId }).ToList(); return c; }
+        public override string Kind { get { return "media"; } }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "power", Power }, { "sourceId", SourceId }, { "volume", Volume }, { "muted", Muted },
+                { "canVolume", CanVolume }, { "canMute", CanMute }, { "groupId", GroupId },
+                { "sources", Sources.Select(s => { var d = new Dictionary<string, object> { { "id", s.Id }, { "name", s.Name } }; if (s.PlayerId != null) d["playerId"] = s.PlayerId; return (object)d; }).ToList() }
+            };
+        }
+    }
+
+    /// <summary>
+    /// The normalised house. All writes return the deltas that really changed (and raise <see cref="Changed"/> with a sequence number);
+    /// writing identical data raises nothing. Handlers run under the model lock: keep them short (enqueue, do not do I/O).
+    /// </summary>
+    public sealed class HomeModel
+    {
+        private readonly object _gate = new object();
+        private readonly Dictionary<string, Dictionary<int, Entity>> _t = new Dictionary<string, Dictionary<int, Entity>>
+        {
+            { "room", new Dictionary<int, Entity>() }, { "light", new Dictionary<int, Entity>() },
+            { "scene", new Dictionary<int, Entity>() }, { "media", new Dictionary<int, Entity>() }, { "thermostat", new Dictionary<int, Entity>() },
+        };
+        private long _seq;
+
+        public event Action<long, IReadOnlyList<Delta>> Changed;
+        public long Seq { get { lock (_gate) return _seq; } }
+
+        public static bool SameValue(object a, object b)
+        {
+            if (a == null || b == null) return a == b;
+            return JToken.DeepEquals(JToken.FromObject(a), JToken.FromObject(b));
+        }
+
+        private List<Delta> Diff(Entity oldE, Entity newE)
+        {
+            var d = new List<Delta>();
+            var np = newE.Props();
+            if (oldE == null) { foreach (var kv in np) d.Add(new Delta { Kind = newE.Kind, Id = newE.Id, Prop = kv.Key, Value = kv.Value }); if (d.Count == 0) d.Add(new Delta { Kind = newE.Kind, Id = newE.Id, Prop = "_added", Value = true }); return d; }
+            var op = oldE.Props();
+            foreach (var kv in np) if (!op.ContainsKey(kv.Key) || !SameValue(op[kv.Key], kv.Value)) d.Add(new Delta { Kind = newE.Kind, Id = newE.Id, Prop = kv.Key, Value = kv.Value });
+            return d;
+        }
+
+        private IReadOnlyList<Delta> Commit(List<Delta> deltas)
+        {
+            if (deltas.Count == 0) return deltas;
+            _seq++;
+            var h = Changed;
+            if (h != null) { try { h(_seq, deltas); } catch (Exception) { } }
+            return deltas;
+        }
+
+        /// <summary>Make the table equal to <paramref name="all"/>: add, change and remove.</summary>
+        public IReadOnlyList<Delta> Replace(IEnumerable<Entity> all)
+        {
+            var list = all.ToList(); if (list.Count == 0) return new List<Delta>();   // an empty answer is treated as a failed read, never as "everything vanished"
+            string kind = list[0].Kind;
+            lock (_gate)
+            {
+                var tbl = _t[kind]; var d = new List<Delta>(); var seen = new HashSet<int>();
+                foreach (var e in list)
+                {
+                    Entity old; tbl.TryGetValue(e.Id, out old);
+                    d.AddRange(Diff(old, e)); tbl[e.Id] = e; seen.Add(e.Id);
+                }
+                foreach (var id in tbl.Keys.Where(k => !seen.Contains(k)).ToList()) { d.Add(new Delta { Kind = kind, Id = id, Prop = "_removed", Value = true }); tbl.Remove(id); }
+                return Commit(d);
+            }
+        }
+
+        /// <summary>Insert or update one entity.</summary>
+        public IReadOnlyList<Delta> Upsert(Entity e)
+        {
+            lock (_gate)
+            {
+                Entity old; _t[e.Kind].TryGetValue(e.Id, out old);
+                var d = Diff(old, e); _t[e.Kind][e.Id] = e;
+                return Commit(d);
+            }
+        }
+
+        /// <summary>Remove one entity (used when the last thermostat disappears; Replace ignores an empty list).</summary>
+        public IReadOnlyList<Delta> Remove(Entity e)
+        {
+            lock (_gate)
+            {
+                if (!_t[e.Kind].Remove(e.Id)) return new List<Delta>();
+                return Commit(new List<Delta> { new Delta { Kind = e.Kind, Id = e.Id, Prop = "_removed", Value = true } });
+            }
+        }
+
+        public Light GetLight(int id) { lock (_gate) { Entity e; return _t["light"].TryGetValue(id, out e) ? ((Light)e).Clone() : null; } }
+        public MediaRoom GetMedia(int id) { lock (_gate) { Entity e; return _t["media"].TryGetValue(id, out e) ? (MediaRoom)e : null; } }
+        public List<int> LightIds() { lock (_gate) return _t["light"].Keys.ToList(); }
+
+        public List<Room> Rooms { get { lock (_gate) return _t["room"].Values.Cast<Room>().OrderBy(x => x.Name).ToList(); } }
+        public List<Light> Lights { get { lock (_gate) return _t["light"].Values.Cast<Light>().OrderBy(x => x.Id).ToList(); } }
+        public List<Scene> Scenes { get { lock (_gate) return _t["scene"].Values.Cast<Scene>().OrderBy(x => x.Id).ToList(); } }
+        public List<MediaRoom> Media { get { lock (_gate) return _t["media"].Values.Cast<MediaRoom>().OrderBy(x => x.Id).ToList(); } }
+        public List<Floorboard.Core.Climate.Thermostat> Thermostats { get { lock (_gate) return _t["thermostat"].Values.Cast<Floorboard.Core.Climate.Thermostat>().OrderBy(x => x.Id).ToList(); } }
+        public Room GetRoom(int id) { lock (_gate) { Entity e; return _t["room"].TryGetValue(id, out e) ? (Room)e : null; } }
+    }
+}

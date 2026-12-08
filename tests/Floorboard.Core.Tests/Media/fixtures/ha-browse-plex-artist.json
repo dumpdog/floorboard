@@ -1,0 +1,51 @@
+{
+ "title": "ABBA",
+ "media_class": "artist",
+ "media_content_type": "artist",
+ "media_content_id": "plex://SERVER0123/110990",
+ "children_media_class": "album",
+ "can_play": true,
+ "can_expand": true,
+ "can_search": false,
+ "search_media_classes": null,
+ "thumbnail": "http://plex.local:32400/library/metadata/110990/thumb/1796389167?X-Plex-Token=REDACTED",
+ "not_shown": 0,
+ "children": [
+  {
+   "title": "18 Hits (2005)",
+   "media_class": "album",
+   "media_content_type": "album",
+   "media_content_id": "plex://SERVER0123/110991",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/110991/thumb/1769775049?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "Gold: Greatest Hits (1992)",
+   "media_class": "album",
+   "media_content_type": "album",
+   "media_content_id": "plex://SERVER0123/111021",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/111021/thumb/1769775049?X-Plex-Token=REDACTED"
+  },
+  {
+   "title": "Voyage (2021)",
+   "media_class": "album",
+   "media_content_type": "album",
+   "media_content_id": "plex://SERVER0123/111010",
+   "children_media_class": null,
+   "can_play": true,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "http://plex.local:32400/library/metadata/111010/thumb/1793361224?X-Plex-Token=REDACTED"
+  }
+ ]
+}

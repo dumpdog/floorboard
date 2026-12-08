@@ -1,0 +1,90 @@
+# Floorboard state bus
+
+The contract between the host, the panel and the media players. Version 1.7 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+
+## Transport
+
+A WebSocket on any path of the host (`ws://<host>:8095/`, `wss://` behind TLS). The host keeps one model of the house (rooms, lights, scenes, media rooms, thermostats, players) and
+pushes it to every connected panel; panels send commands. Every message is JSON text, framed as below so that long messages and long commands share one format.
+
+### Frames
+    HP1|<msgId>|<part>|<parts>|<payload chunk>
+
+- `msgId` increments per message, `part` is 1-based, payload chunks are at most 3500 characters. The payload is pure ASCII: characters above 0x7E are sent as `\uXXXX` escapes inside the JSON strings.
+- The receiver concatenates the parts of one `msgId` and parses the JSON when `part == parts`. A gap or a new `msgId` before completion discards the partial message and the panel sends `{"cmd":"hello"}` to get a fresh snapshot.
+- Commands from the panel are plain JSON; a command longer than 2500 characters (`floorplan.save`) is sent in the same `HP1|` frames and reassembled per client (v1.2). An incomplete or interleaved sequence is dropped.
+
+### Messages (host -> panel)
+- Snapshot (on `hello`, and again when the source reconnects):
+  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"players":[...],"floorplanRev":N}` (`thermostats` v1.3; `floorplanRev` v1.2, omitted when the host has no floor plan store)
+- Delta: `{"v":1,"type":"delta","seq":N,"changes":[{"k":"light","id":53430,"prop":"level","value":0.3}, ...]}`
+  `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
+  Player deltas (`k:"player"`) come from the media module, not the model, so they have **no `seq`**: `{"v":1,"type":"delta","changes":[{"k":"player",...}]}`. The panel applies a delta without `seq` immediately and leaves its model `seq` alone (v1.1).
+- Browse result (players, v1.1: sent to every panel, the one with the matching `reqId` uses it): `{"v":1,"type":"browse","reqId":"...","player":"plexamp-1","path":"...","title":"...","items":[...],"total":N,"start":N}`
+- Floor plan changed (v1.2): `{"v":1,"type":"floorplan","rev":N}` to every panel after a successful `floorplan.save` / `floorplan.svg.save`; also the reply to `floorplan.get` (only to the asker, carrying its `reqId`). `rev` starts at 1 on first seed and grows by 1 per save; it survives restarts (`rev.txt`). A panel that holds a different rev than the one in a snapshot or message reloads the plan.
+- Error: `{"v":1,"type":"error","reqId":"...","message":"..."}`
+
+### Entities
+- room `{id, name}`
+- light `{id, name, roomId, level 0..1, on, online}`
+- scene `{id, name, roomId, type, active}`
+- media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete"|"relative", groupId, sources:[{id, name, playerId?}]}`
+  `playerId` links a source to a native player below (e.g. the Plexamp source -> `plexamp-1`). `groupId` (v1.6) is `""` when the room is not in an audio group; rooms with the same non-empty `groupId` are one group
+  (Home Assistant: `"g<leader id>"`), so every delta stays self-contained and there is no separate groups list.
+- thermostat (v1.3) `{id, name, roomId, currentTemp, setpoint, setpointHeat, setpointCool, mode, availableModes, units "F"|"C", step, online}`
+  Temperatures are in `units`; `step` is the setpoint increment (F 1, C 0.5). A thermostat has EITHER one `setpoint` (heat or cool only, or a single target) OR a
+  `setpointHeat`/`setpointCool` pair; the unused ones are `null`. `mode` and `availableModes` are lower case (`off`, `heat`, `cool`, `auto`, `heat_cool`, ...); `currentTemp` is null when unknown.
+  The source keeps its own limits and the heat/cool deadband, so the value shown after a command can differ from the one sent.
+- player (a native media player the host controls directly) `{id, name, kind "plexamp"|"ha" (v1.7), online, state "playing"|"paused"|"stopped",
+  title, artist, album, artUrl, durationMs, positionMs, positionAt (host epoch ms when positionMs was read), shuffle, repeat
+  "off"|"one"|"all", canNext, canPrev, volume 0..1|null}`
+  The panel interpolates the progress bar from `positionMs` + (now - `positionAt`) while playing; the host only sends a
+  position delta on seek, track change or every 10 s.
+  `artUrl` is a host-served URL (never a Plex URL with a token): `/api/art/<playerId>/<hash>`, relative to the host origin. `hash` is 20 lowercase hex.
+  `Cache-Control: public, max-age=86400`, 404 for anything unknown, no login. A panel that is not served from the host (dev mode, a locally loaded project) must prefix the host origin; the URL itself never contains a host.
+
+### Commands (panel -> host), one JSON per send
+| cmd | fields |
+|---|---|
+| `hello` | `{client:"<free string naming the panel type, e.g. \"web\">"}`; shown in `/status`, no other meaning |
+| `light.set` | `id, level 0..1` |
+| `light.on` / `light.off` | `id` |
+| `scene.recall` | `id` |
+| `media.power` | `id, on` |
+| `media.source` | `id, sourceId` |
+| `media.volume` | `id, volume 0..1` |
+| `media.mute` | `id, muted` |
+| `media.join` | `id, targetId` (v1.6). Joins media room `id` to the audio group of room `targetId`. Only for sources that have audio groups (Home Assistant `group_members`, or a source that maps inputs to players); otherwise an `error`. |
+| `media.leave` | `id` (v1.6). Leaves the group. |
+| `media.groupVolume` | `groupId, volume 0..1` (v1.6). Volume of a whole group. |
+| `climate.setpoint` | `id, value` (number, in the thermostat's units), `which "heat"|"cool"` (required for a heat/cool pair; omit or `"single"` for a single setpoint) (v1.3) |
+| `climate.mode` | `id, mode` (one of the thermostat's `availableModes`) (v1.3) |
+| `player.transport` | `player, action "play"|"pause"|"playPause"|"stop"|"next"|"prev"|"seek"`, `positionMs` for seek (the panel sends it on release of the seek bar) |
+| `player.mode` | `player, shuffle?, repeat?` |
+| `player.browse` | `player, reqId, path ("" = root), start, count` |
+| `player.search` | `player, reqId, query (1..100 chars, trimmed), count? (per section, default 12, max 50)` (v1.5). Free-text search in the player's music library (Plex `/hubs/search`). Answered with a `browse` message (`path` = `"search:<query>"`, `title` = `"Search: <query>"`, `start` 0, `total` = number of items) whose items are ordered by section: artists, albums, tracks, playlists (told apart by `kind`; artist/album/playlist items carry `path` and `itemKey`, tracks only `itemKey`). Art URLs go through the usual art route, the Plex token never leaves the host. An empty query or a missing token answers an `error` with the `reqId`. |
+| | v1.7, kind `ha`: searches the linked Plex library (same result shape) when the player has one, else HA `media_player/search_media` when the entity supports it, else an `error` ("Search is not supported by <name>"). |
+| `player.play` | `player, reqId, itemKey, shuffle?` (play a browse item: playlist, album, artist, station; `shuffle:true` starts the queue shuffled, v1.4. Plexamp ignores `player.mode shuffle` during playback, so shuffle is a play-time choice) |
+| | v1.7, kind `ha` players (Home Assistant media_player, e.g. Sonos): `itemKey` is either an item of that player's own browse (opaque, `<kind>:~<token>`) or any Plexamp library item key (`album:ID`, `artist:ID`, `playlist:ID`, `track:ID`, `track:ID@album:ID`), which the host plays on that player as `media_player.play_media` with `media_content_type "music"` and `media_content_id "plex://<plexServerId>/<ratingKey>"` (a `track:ID@...` plays that one track). The panel browses the Plex library on the HA player itself (its browse root has a "Plex library" folder in the Plexamp path scheme) and plays on it. `queue:` keys are refused. |
+| `player.volume` | `player, volume 0..1` (the player's own volume; only for players that report one, v1.1) |
+| `floorplan.get` | `reqId?` (answer: the `floorplan` message with the current `rev`) |
+| `floorplan.save` | `json` (the whole floorplan.json as a string), `reqId`. Validated (<= 256 KB, `version` 1, floors/rooms/devices shape, known `kind`s, numeric x/y, `svg` must be `floorplans/<name>.svg`), written atomically (temp file, then replace; the previous file stays as `floorplan.json.bak`), then the `floorplan` message goes to every panel. A rejected save answers an `error` with the `reqId` to the sender only and changes nothing. |
+| `floorplan.svg.save` | `name` (`[A-Za-z0-9_-]{1,48}.svg`, not `floorplan.svg`), `svg` (<= 512 KB). Sanitised with an allow-list (no script, foreignObject, image, a, animate, style elements; no `on*` attributes; hrefs and `url()` only to `#fragment`; no DOCTYPE/entities; foreign namespaces dropped), written atomically, then the `floorplan` message. |
+
+Every command may carry `reqId`; the host answers failures with an `error` message carrying it. Success shows up as deltas.
+
+### Floor plan files (v1.2)
+The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs and `rev.txt`. It is seeded from the sample embedded in the host when `floorplan.json` is missing. Route (anonymous, GET only):
+`/api/floorplans/<name>` with **no file extension in the URL**: `floorplan` is floorplan.json (`application/json`), any other `[A-Za-z0-9_-]{1,48}` name is `<name>.svg`
+(`image/svg+xml`); everything else is 404. `?rev=N` busts caches.
+
+## Change log
+- v1: first version.
+- v1.1: art route `/api/art/<playerId>/<hash>`; player deltas carry no `seq` and do not advance the panel seq; browse/error messages from players are broadcast; media `sources[].playerId`.
+- v1.2: floor plans persisted on the host. New messages `floorplan` and snapshot field `floorplanRev`; new commands `floorplan.get`, `floorplan.save`, `floorplan.svg.save`; uplink framing for long commands; floor plan route (no extension in the URL).
+- v1.3: thermostats. Snapshot field `thermostats`, delta kind `thermostat`, commands `climate.setpoint` and `climate.mode`.
+- v1.4: `player.play` carries `shuffle`. All display names and titles are cleaned by the host: invisible/format characters (soft hyphen, U+200B-U+200F, U+202A-E, U+2060, BOM) and control characters removed, trimmed.
+- v1.5: `player.search` (see the command table).
+- v1.6: audio groups. Media rooms carry `groupId`; new commands `media.join`, `media.leave`, `media.groupVolume`.
+- v1.7: Home Assistant media players. Player `kind` may be `"ha"` (additive; panels ignore the kind). State comes from HA state_changed (no polling), art through the usual art route (HA url, token and Plex thumbnail tokens never reach the panel). `player.browse` on an HA player: paths are opaque (`""` = what HA offers for that entity, `c:<token>` = an HA node, `plex-library` and the Plexamp paths = the linked Plex library); browse items carry `itemKey` of the form `<kind>:~<token>` (kind album/artist/playlist/track/item). `player.play` and `player.search` extended for kind `ha` (see the command table). players.json gains `kind:"ha"` entries and an object form with `haAutoPlayers` (docs/MEDIA-HA.md).
+- Later (no wire change): `hello.client` is a free string.

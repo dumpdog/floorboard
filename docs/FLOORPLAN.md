@@ -1,0 +1,92 @@
+# Floor plans (floorplan.json)
+
+The panel draws one SVG per floor and overlays live state from the state bus. Everything is matched to the home source **by name**
+(case-insensitive, whitespace-trimmed: the room, light, media room or scene name as the source reports it), so a source rebuild that changes ids still maps. Source: `panel/src/lib/floorplan/`.
+The sample plan (a small invented house) lives in `samples/floorplans/` (`floorplan.json`, `sample-house.svg`); it is embedded in the host and seeds the floor plan folder on first start,
+and a copy in `panel/public/floorplans/` is the panel's fallback when the host is not reachable.
+
+## Format
+
+```json
+{
+  "version": 1,
+  "floors":  [ { "id": "ground", "name": "Ground floor", "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" } ],
+  "rooms":   [ { "floorId": "ground", "svgId": "room-living-room", "roomName": "Living Room" } ],
+  "devices": [ { "kind": "light", "name": "Kitchen Pendant", "x": 590, "y": 190, "floorId": "ground" } ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `floors[].svg` | `floorplans/<name>.svg`; the panel takes the file name and asks the host for it, falling back to its shipped copy |
+| `floors[].viewBox` | must equal the SVG's viewBox; device `x`,`y` are in these units |
+| `floors[].image` | optional background picture for the floor (a 3D render, e.g. from Sweet Home 3D). A file name under `floorplans/` in the panel project (`panel/public/floorplans/<name>.jpg`, so rebuild the panel) or an absolute `https://` / `data:` URL. It is stretched over the floor's `viewBox`, so export it with the same aspect ratio |
+| `rooms[].svgId` | `id` of a shape in the SVG (rect, polygon, path or group) |
+| `rooms[].polygon` | alternative to `svgId`: `"x,y x,y ..."` in SVG units (needs `floorId`), drawn by the panel |
+| `rooms[].roomName` | room name in the source; `roomId` is an optional override (wins when that id exists). Optional when `label` is given |
+| `rooms[].label` | display name. A room with a `label` and no `roomName` is a plain labelled room (no source room): no match, no warning, no popover |
+| `devices[].kind` | `light`, `media`, `scene` work today. `shade`, `thermostat`, `lock` are placed and shown dim until the bus carries them |
+| `devices[].name` | name of the light, media room or scene in the source |
+| `devices[].room` | optional room name, to tell same-named items apart (scenes such as "All On" exist in several rooms) |
+| `devices[].id` | optional id override; wins over the name when it exists. The editor never writes it |
+
+Entries that do not match show in the edit-mode "Unmatched entries" list and as an "N unmatched" pill. Nothing is shown as a warning
+before the first snapshot arrives.
+
+## The sample house
+
+`sample-house.svg` + `floorplan.json` (floor `ground`, viewBox `0 0 1000 640`): five rooms with ids `room-living-room`, `room-kitchen`, `room-office`, `room-bedroom`, `room-bathroom`, matched to
+rooms of the same names, plus a few lights, a speaker and two thermostats placed by name. Replace it with your own: edit the files in the floor plan folder (see below) or draw a new SVG.
+Tip: draw the walls as an overlay `<polyline>` (not polygon/path), because the panel makes polygons and paths clickable, and an outline polygon would swallow room taps.
+
+## Look
+
+The line plan is restyled by CSS: dim floors, light walls, white labels. A room whose lights are on gets a warm yellow glow (outline, tinted
+fill and a wide soft edge, stronger with the brightest light's level); devices are dark round buttons with light icons. All of it is plain
+SVG (no filters), so it stays cheap on small panels.
+
+With `floors[].image` set the picture is the floor and the SVG only carries the hit areas: room fills, strokes, walls, doors, labels and the
+outside area are hidden (ids and classes `.room`, `#walls`, `#doors`, `.labels`, `#outside`), while glows, device
+buttons and taps still work. Trace each room over the picture: keep the room shapes as `<polygon>`/`<rect>`/`<path>` with an `id` in the
+SVG (or use `rooms[].polygon`) at the positions the rooms have in the render. A glow is redrawn from the shape's own attributes, so a shape
+inside a `<g transform=...>` glows in the wrong place: keep room shapes un-transformed.
+
+## What it shows
+
+- Room glow: any light on lights the room warm yellow (fill opacity 0.08 + 0.14 x highest level, soft edge 0.10 + 0.12 x level); a small speaker badge in the room corner when
+  its media room is on (green dot when the active source's player is playing).
+- Light icon: glow opacity 0.3 + 0.7 x level, off = no glow. Media icon: accent ring when on, green dot when playing. Scene: chip.
+- Gestures: drag to pan, pinch or wheel to zoom (1x to 6x, clamped), double-tap to reset. Tap a room for the room popup (thermostat dial, big vertical
+  light sliders, scene chips, media card). Tap a light to toggle, long-press (0.5 s) for its level slider. Tap a media icon or a thermostat for its
+  popup. Tap a scene chip to recall the scene.
+- Commands are the same store calls as the Room page (`light.set`/`light.on`/`light.off`/`scene.recall`, sliders limited to one per 150 ms).
+
+## Edit mode
+
+"Edit" in the toolbar, or long-press a floor tab. Drag icons to move them, tap one and Delete, tap a room shape and pick its room, add unplaced lights, media rooms and
+scenes (they land in the middle of the current view). Edits are kept in `localStorage` (`hp_floorplan`, the "Unsaved draft" pill) until you save or "Discard edits".
+Saving sends the whole document over the state bus (`floorplan.save`, STATE-BUS v1.2); the host validates it, writes `floorplan.json` in the floor plan folder
+atomically (previous version kept as `floorplan.json.bak`) and every panel reloads the plan. On success the draft is cleared. A rejected save shows
+the host's reason in the edit panel and keeps the draft. **Export floorplan.json** still downloads the file and copies it to the clipboard.
+
+## Where the plan lives
+
+- On the host: the folder `floorplansDir` from `config.json` (default `/data/floorplans`): `floorplan.json`, the SVGs, `rev.txt`. Seeded from the embedded sample when
+  `floorplan.json` is missing; a restart never overwrites it. Served at `/api/floorplans/floorplan` (JSON) and
+  `/api/floorplans/<svg name without .svg>` (no dots in the URL).
+- The panel loads from there first (same origin as the page; the dev proxy elsewhere) and falls back to the shipped sample
+  (`panel/public/floorplans/`). `floors[].svg` keeps the `floorplans/<name>.svg` form.
+- A panel that has an unsaved draft is never overwritten by a reload; it shows "Newer plan on the host" and "Discard edits and load the newer plan".
+- To put a new SVG on the host: copy it to `<floorplansDir>/<name>.svg`, or send `floorplan.svg.save {name, svg}` (sanitised), then save a floorplan.json that references it.
+
+## Drawing a real house plan (Inkscape or Figma)
+
+1. One SVG per floor, one drawing unit = 1 px, width about 1000 to 1600 units. Keep the aspect ratio near the panel area (about 3:2 to 16:10).
+2. Draw each room as one closed shape (rect, polygon or path) with a fill (any; the panel recolours it). Give it an `id`:
+   Inkscape: Object > Object Properties > ID; Figma: name the layer, it exports as the `id` when "Include id attribute" is on.
+3. Put walls, door gaps, stairs and furniture in other groups. Do not give them ids you do not map; unmapped ids are only used
+   in edit mode. Keep labels as `<text>` (the panel makes text and lines non-clickable).
+4. Do not use filters, blur, masks, gradients, embedded bitmaps or fonts that need to be installed.
+5. Export plain SVG (Inkscape: Save as "Plain SVG"; Figma: Export SVG, "Outline text" off). Make sure the root has a `viewBox`
+   and copy the same value into `floors[].viewBox`. Run through SVGO or "Simplify" if over about 200 KB; aim for a few thousand nodes at most.
+6. Copy the SVG to the floor plan folder, add the floor, rooms (use edit mode to assign shapes to rooms) and devices, export the JSON.

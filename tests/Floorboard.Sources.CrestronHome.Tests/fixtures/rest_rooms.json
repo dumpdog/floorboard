@@ -1,0 +1,37 @@
+{
+  "rooms": [
+    {
+      "id": 52515,
+      "name": "Kitchen"
+    },
+    {
+      "id": 52457,
+      "name": "Hallway"
+    },
+    {
+      "id": 1001,
+      "name": "Whole House"
+    },
+    {
+      "id": 52371,
+      "name": "Living Room"
+    },
+    {
+      "id": 52434,
+      "name": "Patio"
+    },
+    {
+      "id": 53367,
+      "name": "Bedroom"
+    },
+    {
+      "id": 52009,
+      "name": "Office"
+    },
+    {
+      "id": 52293,
+      "name": "Utility"
+    }
+  ],
+  "version": "2.000.0004"
+}

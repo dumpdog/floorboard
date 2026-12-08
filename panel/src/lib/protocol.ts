@@ -1,0 +1,62 @@
+// Types of the Floorboard state bus (docs/STATE-BUS.md, v1).
+
+export interface Room { id: number; name: string }
+export interface Light { id: number; name: string; roomId: number; level: number; on: boolean; online: boolean }
+export interface Scene { id: number; name: string; roomId: number; type: string; active: boolean }
+export interface MediaSource { id: number; name: string; playerId?: string }
+export interface MediaRoom {
+  id: number; roomId: number; name: string; power: 'on' | 'off'; sourceId: number; volume: number; muted: boolean;
+  volumeControl: 'none' | 'discrete' | 'relative'; canMute?: boolean; sources: MediaSource[];
+  /** v1.6: "s<sourceId>" while the room is on and plays a player source; rooms with the same groupId are one audio group. "" otherwise. */
+  groupId?: string;
+}
+/** STATE-BUS v1.3. Temperatures are in `units`. EITHER `setpoint` OR `setpointHeat` + `setpointCool` is set; the others are null. */
+export interface Thermostat {
+  id: number; name: string; roomId: number; currentTemp: number | null;
+  setpoint: number | null; setpointHeat: number | null; setpointCool: number | null;
+  mode: string; availableModes: string[]; units: 'F' | 'C'; step: number; online: boolean;
+}
+export interface Player {
+  id: string; name: string; kind: string; online: boolean; state: 'playing' | 'paused' | 'stopped';
+  title: string; artist: string; album: string; artUrl: string | null; durationMs: number; positionMs: number; positionAt: number;
+  shuffle: boolean; repeat: 'off' | 'one' | 'all'; canNext: boolean; canPrev: boolean; volume: number | null;
+}
+
+export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player';
+export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
+
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; floorplanRev?: number }
+/** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
+export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
+export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
+export interface BrowseItem { title: string; subtitle: string; artUrl: string; kind: 'folder' | 'artist' | 'album' | 'playlist' | 'track' | 'action'; path?: string; itemKey?: string }
+export interface Browse { v: 1; type: 'browse'; reqId: string; player: string; path: string; title: string; items: BrowseItem[]; total: number; start: number }
+/** Floor plan changed on the host (STATE-BUS v1.2): reload floorplan.json and the SVGs. */
+export interface FloorplanMsg { v: 1; type: 'floorplan'; rev: number; reqId?: string }
+export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg;
+
+export type Command =
+  | { cmd: 'hello'; client: string }
+  | { cmd: 'light.set'; id: number; level: number }
+  | { cmd: 'light.on' | 'light.off'; id: number }
+  | { cmd: 'scene.recall'; id: number }
+  | { cmd: 'media.power'; id: number; on: boolean }
+  | { cmd: 'media.source'; id: number; sourceId: number }
+  | { cmd: 'media.join'; id: number; targetId: number }
+  | { cmd: 'media.leave'; id: number }
+  | { cmd: 'media.groupVolume'; groupId: string; volume: number }
+  | { cmd: 'media.volume'; id: number; volume: number }
+  | { cmd: 'media.mute'; id: number; muted: boolean }
+  | { cmd: 'climate.setpoint'; id: number; value: number; which?: 'single' | 'heat' | 'cool' }
+  | { cmd: 'climate.mode'; id: number; mode: string }
+  | { cmd: 'player.transport'; player: string; action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek'; positionMs?: number }
+  | { cmd: 'player.mode'; player: string; shuffle?: boolean; repeat?: 'off' | 'one' | 'all' }
+  | { cmd: 'player.browse'; player: string; reqId: string; path: string; start: number; count: number }
+  | { cmd: 'player.search'; player: string; reqId: string; query: string; count?: number }
+  | { cmd: 'player.play'; player: string; reqId: string; itemKey: string; shuffle?: boolean }
+  | { cmd: 'player.volume'; player: string; volume: number }
+  | { cmd: 'floorplan.get' }
+  | { cmd: 'floorplan.save'; json: string }
+  | { cmd: 'floorplan.svg.save'; name: string; svg: string };
+
+export type CommandInput = Command & { reqId?: string };

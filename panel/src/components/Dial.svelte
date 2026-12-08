@@ -1,0 +1,113 @@
+<script lang="ts">
+  // Thermostat dial (reference 02): 270 degree ring, big temperature with a small decimal, setpoint handle(s) you can drag, -/+ buttons for exact presses.
+  // Heat/cool pair: the band between the two setpoints is lit and both handles move; single setpoint: the ring fills up to the handle.
+  import Icon from './Icon.svelte';
+  import { store } from '../lib/store.svelte';
+  import { fmtTemp, modeLabel, stepSetpoint } from '../lib/model';
+  import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from '../lib/dial';
+  import type { Thermostat } from '../lib/protocol';
+
+  let { t, compact = false }: { t: Thermostat; compact?: boolean } = $props();
+  type Which = 'single' | 'heat' | 'cool';
+  const off = $derived(!t.online || !store.online);
+  const range = $derived(dialRange(t.units));
+  const R = 118, C = 150;
+  const pair = $derived(t.setpointHeat !== null || t.setpointCool !== null);
+  const handles = $derived<{ which: Which; label: string; value: number | null }[]>(
+    pair ? [{ which: 'heat', label: 'Heat', value: t.setpointHeat }, { which: 'cool', label: 'Cool', value: t.setpointCool }]
+      : t.setpoint !== null ? [{ which: 'single', label: 'Setpoint', value: t.setpoint }] : []);
+  const ang = (v: number) => valueToAngle(v, range.min, range.max);
+  const temp = $derived(splitTemp(t.currentTemp));
+  const tempAng = $derived(t.currentTemp === null ? null : ang(t.currentTemp));
+  const lit = $derived.by(() => {
+    if (pair && t.setpointHeat !== null && t.setpointCool !== null) return arcPath(C, C, R, ang(t.setpointHeat), ang(t.setpointCool));
+    const v = t.setpoint ?? t.setpointHeat ?? t.setpointCool;
+    return v === null ? '' : arcPath(C, C, R, 135, Math.max(136, ang(v)));
+  });
+  const tone = $derived(!t.online || t.mode === '' || t.mode === 'off' ? 'rgba(255,255,255,.38)' : t.mode === 'cool' ? '#4fc3f7' : t.mode === 'heat' ? '#ffab40' : 'var(--accent)');
+
+  let svg: SVGSVGElement;
+  let drag: Which | null = null;
+  function touchValue(e: PointerEvent): number {
+    const m = svg.getScreenCTM()!.inverse();
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+    return pointToValue(C, C, p.x, p.y, range.min, range.max, t.step || 1);
+  }
+  function down(e: PointerEvent) {
+    if (off || handles.length === 0) return;
+    const v = touchValue(e);
+    // nearest handle wins
+    drag = handles.filter((h) => h.value !== null).sort((a, b) => Math.abs((a.value ?? 0) - v) - Math.abs((b.value ?? 0) - v))[0]?.which ?? null;
+    if (!drag) return;
+    svg.setPointerCapture(e.pointerId); apply(v, false);
+  }
+  function move(e: PointerEvent) { if (drag && svg.hasPointerCapture(e.pointerId)) apply(touchValue(e), false); }
+  function up(e: PointerEvent) { if (!drag) return; apply(touchValue(e), true); drag = null; }
+  function apply(v: number, final: boolean) {
+    if (!drag) return;
+    let x = v;
+    if (drag === 'heat' && t.setpointCool !== null) x = Math.min(x, t.setpointCool);   // keep the pair ordered; the driver still enforces its own deadband
+    if (drag === 'cool' && t.setpointHeat !== null) x = Math.max(x, t.setpointHeat);
+    store.setThermostatSetpoint(t.id, drag, x, final);
+  }
+  const press = (which: Which, value: number | null, dir: 1 | -1) => store.setThermostatSetpoint(t.id, which, stepSetpoint(value, dir, t.step, t.units));
+  const status = $derived(!t.online ? 'Offline' : t.mode ? modeLabel(t.mode) : 'Off');
+</script>
+
+<div class="dial" class:compact>
+  <div class="ring">
+    <svg bind:this={svg} viewBox="0 18 300 244" role="group" aria-label="{t.name} dial" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+      <path d={arcPath(C, C, R, 135, 405)} class="track" />
+      {#if lit}<path d={lit} class="lit" style="stroke: {tone}" />{/if}
+      {#if tempAng !== null}{@const p = polar(C, C, R - 20, tempAng)}<circle class="cur" cx={p.x} cy={p.y} r="5" />{/if}
+      {#each handles as h (h.which)}
+        {#if h.value !== null}{@const p = polar(C, C, R, ang(h.value))}<circle class="handle" cx={p.x} cy={p.y} r="12" style="fill: {h.which === 'cool' ? '#4fc3f7' : h.which === 'heat' ? '#ffab40' : '#fff'}" />{/if}
+      {/each}
+    </svg>
+    <div class="center">
+      <div class="mode">{status}</div>
+      <div class="big"><span class="w">{temp.whole}</span>{#if temp.whole !== '--'}<sup><span class="u">°{t.units}</span>{#if temp.frac}<span class="f">.{temp.frac}</span>{/if}</sup>{/if}</div>
+      <div class="name">{t.name}</div>
+    </div>
+  </div>
+  <div class="sps">
+    {#each handles as h (h.which)}
+      <div class="sp">
+        <button class="btn icon-only" aria-label="{t.name} {h.label} lower" disabled={off || h.value === null} onclick={() => press(h.which, h.value, -1)}><Icon name="minus" /></button>
+        <div class="v"><span class="l">{h.label}</span><span class="n" aria-label="{t.name} {h.label} setpoint">{h.value === null ? '--' : (Math.round(h.value * 10) / 10) + '°'}</span></div>
+        <button class="btn icon-only" aria-label="{t.name} {h.label} raise" disabled={off || h.value === null} onclick={() => press(h.which, h.value, 1)}><Icon name="plus" /></button>
+      </div>
+    {/each}
+  </div>
+  {#if t.availableModes.length > 0}
+    <div class="seg modes" role="group" aria-label="{t.name} mode">
+      {#each t.availableModes as m (m)}<button class="chip" class:active={t.mode === m} disabled={off} onclick={() => store.setThermostatMode(t.id, m)}>{modeLabel(m)}</button>{/each}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .dial { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
+  .ring { position: relative; width: 300px; height: 244px; }
+  .compact .ring { width: 230px; height: 187px; }
+  .compact .big { font-size: 48px; }
+  .compact sup { font-size: 17px; padding-top: 4px; }
+  svg { width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+  .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 14; stroke-linecap: round; }
+  .lit { fill: none; stroke-width: 14; stroke-linecap: round; opacity: .9; }
+  .cur { fill: var(--ink); opacity: .85; }
+  .handle { stroke: rgba(0,0,0,.35); stroke-width: 3; }
+  .center { position: absolute; inset: 14px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; gap: 2px; }
+  .mode { font-size: 15px; font-weight: 500; }
+  .big { font-size: 64px; font-weight: 300; line-height: 1; display: flex; align-items: flex-start; font-variant-numeric: tabular-nums; }
+  sup { font-size: 22px; font-weight: 400; display: flex; flex-direction: column; line-height: 1.1; padding-top: 6px; margin-left: 2px; vertical-align: top; }
+  .f { color: var(--ink); }
+  .u { color: var(--muted); }
+  .name { font-size: 13px; color: var(--muted); max-width: 150px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sps { display: flex; gap: var(--s4); justify-content: center; flex-wrap: wrap; }
+  .sp { display: flex; align-items: center; gap: var(--s2); }
+  .v { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+  .v .l { font-size: 12px; color: var(--muted); }
+  .v .n { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .modes { justify-content: center; }
+</style>

@@ -1,0 +1,61 @@
+{
+  "scenes": [
+    {
+      "status": false,
+      "id": 53006,
+      "name": "All On",
+      "type": "Lighting",
+      "roomId": 1001
+    },
+    {
+      "status": false,
+      "id": 53007,
+      "name": "All Off",
+      "type": "Lighting",
+      "roomId": 1001
+    },
+    {
+      "status": false,
+      "id": 53008,
+      "name": "All On",
+      "type": "Lighting",
+      "roomId": 52515
+    },
+    {
+      "status": false,
+      "id": 53009,
+      "name": "All Off",
+      "type": "Lighting",
+      "roomId": 52515
+    },
+    {
+      "status": false,
+      "id": 53010,
+      "name": "Evening",
+      "type": "Lighting",
+      "roomId": 52515
+    },
+    {
+      "status": true,
+      "id": 53432,
+      "name": "Lock Front Door",
+      "type": "Lock",
+      "roomId": 52515
+    },
+    {
+      "status": false,
+      "id": 53433,
+      "name": "Unlock Front Door",
+      "type": "Unlock",
+      "roomId": 52515
+    },
+    {
+      "status": true,
+      "id": 53434,
+      "name": "Lock Whole House",
+      "type": "Lock",
+      "roomId": 1001
+    }
+  ],
+  "version": "2.000.0004"
+}

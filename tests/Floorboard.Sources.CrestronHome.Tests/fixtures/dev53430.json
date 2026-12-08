@@ -1,0 +1,21 @@
+{
+  "Name": "Kitchen Ceiling",
+  "ParentDeviceId": 53429,
+  "LocationId": 52515,
+  "UxCategory": "Light",
+  "Manufacturer": "Acme",
+  "Model": "Dimmer",
+  "Controllable": true,
+  "Id": 53430,
+  "Commands": [
+    "light:on",
+    "light:off",
+    "lightDimmer:setLevel"
+  ],
+  "PropertyValues": {
+    "cp.channel:name": "Dimmer",
+    "light:isOn": false,
+    "lightDimmer:level": 0.0,
+    "lightDimmer:levelTransition": null
+  }
+}

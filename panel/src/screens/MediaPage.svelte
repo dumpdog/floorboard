@@ -1,0 +1,353 @@
+<script lang="ts">
+  // Media page (reference 13, Liquid Glass): art with a floating glass control capsule, the library (with search) as a glass card, floating bar below.
+  import Icon from '../components/Icon.svelte';
+  import Equaliser from '../components/Equaliser.svelte';
+  import Slider from '../components/Slider.svelte';
+  import { store } from '../lib/store.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { formatTime, interpolatePosition } from '../lib/model';
+  import { untrack } from 'svelte';
+  import { groupMembers, otherSourceName, planGroup, zonesFor, zoneState, type Zone } from '../lib/zones';
+  import { PAGE, groupResults, headerKey, isSearchPath, shuffleable } from '../lib/browse';
+  import type { BrowseItem } from '../lib/protocol';
+
+  const players = $derived(store.data.players);
+  const now = $derived(store.tick);
+  const nextRepeat = (r: string) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off') as 'off' | 'all' | 'one';
+
+  let chosen = $state('');
+  const p = $derived(players.find((x) => x.id === chosen) ?? players.find((x) => x.online && x.state === 'playing') ?? players.find((x) => x.online) ?? players[0]);
+  const pos = $derived(p ? interpolatePosition(p, now) : 0);
+  const b = $derived(p ? store.browse[p.id] : undefined);
+  /** Zones: media rooms with a source linked to this player. The group is the zones that are on and playing it. */
+  const zones = $derived(p ? zonesFor(store.data.media, p.id) : []);
+  const members = $derived(p ? groupMembers(zones, p.id) : []);
+  function toggleZone(z: Zone) {
+    if (!p) return;
+    const want = new Set(members.map((x) => x.m.id)); if (want.has(z.m.id)) want.delete(z.m.id); else want.add(z.m.id);
+    store.applyZoneOps(planGroup(zones, p.id, want));
+  }
+  const stateLabel = (z: Zone) => { const st = zoneState(z, p!.id); return st === 'in' ? (members.length > 1 ? 'Grouped' : 'Playing') : st === 'other' ? otherSourceName(z) : 'Off'; };
+  function allRooms() { if (p) store.applyZoneOps(planGroup(zones, p.id, new Set(zones.map((z) => z.m.id)))); }
+  let sel = $state('');   // last tapped library row
+  let libW = $state(400), mpW = $state(900), mpH = $state(700), artW = $state(460);
+  const narrow = $derived(libW < 470), stack = $derived(mpW < 600 || (mpW < 760 && mpH > mpW));
+
+  // ---- search: debounced 300 ms while typing, Enter searches at once, X clears and goes back
+  let q = $state(''); let timer: ReturnType<typeof setTimeout> | null = null;
+  const searching = $derived(!!b && isSearchPath(b.path));
+  function runSearch() { if (timer) { clearTimeout(timer); timer = null; } if (p && q.trim()) store.browser.search(p.id, q); }
+  function onInput(e: Event) {
+    q = (e.target as HTMLInputElement).value;
+    if (timer) clearTimeout(timer); timer = null;
+    if (!q.trim()) { if (p) store.browser.endSearch(p.id); return; }
+    if (q.trim().length >= 2) timer = setTimeout(runSearch, 300);
+  }
+  function clearSearch() { q = ''; if (timer) { clearTimeout(timer); timer = null; } if (p) store.browser.endSearch(p.id); }
+  $effect(() => { if (!searching && !timer && q) q = ''; });   // Back or Library home left the results
+  const groups = $derived(searching && b ? groupResults(b.items) : []);
+
+  // ---- idle cover grid: recently played albums (falls back to recently added), cached for the session, refreshed when playback stops
+  const idle = $derived(!!p && p.state === 'stopped');
+  const rs = $derived(p ? store.recentStates[p.id] : undefined);
+  const tried = new Set<string>(); let lastState = '';
+  $effect(() => {
+    const pid = p?.id, st = p?.state, on = store.online && !!p?.online;
+    if (!pid || !on || !st) return;
+    untrack(() => {
+      const s = store.recent.state(pid);
+      const justStopped = !!lastState && lastState !== 'stopped' && st === 'stopped'; lastState = st;
+      if (st !== 'stopped') return;
+      if (justStopped || (s.items.length === 0 && !s.loading && !s.error && !tried.has(pid))) { tried.add(pid); store.recent.fetch(pid, 'recent-played', 'Recently Played', s.items.length > 0); }
+    });
+  });
+  $effect(() => {
+    const s = rs, pid = p?.id;
+    if (!s || !pid || !idle) return;
+    if (!s.loading && !s.error && s.reqId && s.path === 'recent-played' && s.items.length === 0) untrack(() => store.recent.fetch(pid, 'recent-added', 'Recently Added'));
+  });
+  let rgW = $state(380), rgH = $state(300);
+  const cols = $derived(rgW >= 400 ? 3 : 2);
+  const cell = $derived((rgW - (cols - 1) * 10) / cols);
+  const nCover = $derived(cols * Math.max(1, Math.floor((rgH + 10) / (cell + 44 + 10))));
+  const covers = $derived((rs?.items ?? []).filter((x) => x.itemKey).slice(0, nCover));
+  const coversLoading = $derived(!!rs && rs.items.length === 0 && (rs.loading || !rs.error));
+  function moreRecent() { if (!p) return; store.browser.openPath(p.id, { path: rs?.path || 'recent-played', title: rs?.title || 'Recently Played' }); }
+
+  // open the library of every online player once, so the list is ready
+  const started = new Set<string>();
+  $effect(() => {
+    for (const x of players) {
+      if (x.online && store.online && !started.has(x.id)) { started.add(x.id); store.browser.show(x.id); }
+      if (!x.online) started.delete(x.id);
+    }
+  });
+
+  /** Icon of a library row without art: by menu path first, then by kind (folders in deeper levels get a folder). */
+  const PATH_ICON: Record<string, string> = { playlists: 'list', artists: 'user', albums: 'albums', 'recent-added': 'sparkle', 'recent-played': 'clock', songs: 'media', favorites: 'heart', queue: 'queue', search: 'letters' };
+  const KIND_ICON: Record<string, string> = { artist: 'user', album: 'albums', playlist: 'list', track: 'media', folder: 'folder', action: 'bolt' };
+  const iconOf = (it: BrowseItem): string => PATH_ICON[it.path ?? ''] ?? KIND_ICON[it.kind] ?? 'media';
+  const keyOf = (it: BrowseItem) => it.path ?? it.itemKey ?? it.title;
+  const isNow = (it: BrowseItem) => !!p && p.state !== 'stopped' && it.kind === 'track' && !!p.title && it.title === p.title;
+  function tapRow(it: BrowseItem) {
+    sel = keyOf(it);
+    if (!p) return;
+    if (it.path !== undefined) store.browser.openPath(p.id, it); else store.browser.play(p.id, it);
+  }
+</script>
+
+{#if !p}
+  <div class="card empty">
+    No media players are connected to the host yet.
+    <div class="small">Players appear here once the host reports them.</div>
+  </div>
+{:else if !p.online}
+  <section class="card offline" data-testid="player-offline">
+    <div class="card-title"><Icon name="media" />{p.name} offline <span class="pill bad grow-l"><span class="dot"></span>offline</span></div>
+    <div class="stack">
+      <div class="big-t">{p.name} is not reachable</div>
+      <div class="hint">The host cannot reach the player. It keeps trying (every few seconds, slowing to once a minute) and this page comes back by itself when the player is online.</div>
+      <div class="hint small">Check that the player is powered, on the network and that the host's player settings are right.</div>
+    </div>
+  </section>
+{:else}
+  <div class="mp" class:stack bind:clientWidth={mpW} bind:clientHeight={mpH}>
+    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${idle ? 560 : Math.max(260, Math.min(440, mpW - 8))}px` : undefined}>
+      {#if idle}
+        <div class="recent glass" data-testid="recent">
+          <div class="rh"><span class="rt">{rs?.path === 'recent-added' ? 'Recently added' : 'Recently played'}</span><button class="more-l" onclick={moreRecent}>More<Icon name="chevron" size="sm" /></button></div>
+          <div class="rg" style="grid-template-columns: repeat({cols}, minmax(0, 1fr))" bind:clientWidth={rgW} bind:clientHeight={rgH}>
+            {#if covers.length === 0}
+              {#each Array(nCover) as _, i (i)}<div class="rc sk" aria-hidden="true"><div class="cv"></div><div class="l1"></div><div class="l2"></div></div>{/each}
+              {#if rs?.error}<div class="rerr" role="status">{rs.error}</div>{/if}
+            {:else}
+              {#each covers as it, i (i + ':' + it.itemKey)}
+                <div class="rc">
+                  <button class="cvb" aria-label="Play {it.title}" disabled={!store.online} onclick={() => store.recent.play(p!.id, it)}>
+                    <span class="cv">{#if it.artUrl}<img src={store.artSrc(it.artUrl)} alt="" loading="lazy" />{:else}<Icon name="media" />{/if}</span>
+                    <span class="ct">{it.title}</span><span class="ca">{it.subtitle}</span>
+                  </button>
+                  {#if shuffleable(it.itemKey)}<button class="shf" aria-label="Shuffle {it.title}" disabled={!store.online} onclick={() => store.recent.play(p!.id, it, true)}><Icon name="shuffle" size="sm" /></button>{/if}
+                </div>
+              {/each}
+            {/if}
+          </div>
+        </div>
+      {:else if p.artUrl}<img src={store.artSrc(p.artUrl)} alt="" />{:else}<div class="noart"><Icon name="media" size="lg" /></div>{/if}
+      <div class="over glass">
+        <div class="meta">
+          <div class="ttl">{p.title || 'Nothing playing'}</div>
+          <div class="sub">{[p.artist, p.album].filter(Boolean).join(' · ') || p.name}</div>
+        </div>
+        <div class="seek" data-testid="seek">
+          <Slider value={p.durationMs > 0 ? Math.min(1, pos / p.durationMs) : 0} label="Seek" disabled={!store.online || p.durationMs <= 0 || p.state === 'stopped'} onchange={(v, fin) => { if (fin) store.playerSeek(p.id, v); }} />
+        </div>
+        <div class="times"><span>{formatTime(pos)}</span><span>{p.durationMs > 0 ? formatTime(p.durationMs) : '--:--'}</span></div>
+        <div class="transport">
+          <button class="rbtn" aria-label="Stop" disabled={!store.online || p.state === 'stopped'} onclick={() => store.playerTransport(p.id, 'stop')}><Icon name="stop" /></button>
+          <button class="rbtn" aria-label="Previous" disabled={!p.canPrev || !store.online} onclick={() => store.playerTransport(p.id, 'prev')}><Icon name="prev" /></button>
+          <button class="rbtn main" aria-label={p.state === 'playing' ? 'Pause' : 'Play'} disabled={!store.online} onclick={() => store.playerTransport(p.id, 'playPause')}><Icon name={p.state === 'playing' ? 'pause' : 'play'} /></button>
+          <button class="rbtn" aria-label="Next" disabled={!p.canNext || !store.online} onclick={() => store.playerTransport(p.id, 'next')}><Icon name="next" /></button>
+          <button class="rbtn" class:lit={p.repeat !== 'off'} aria-label="Repeat {p.repeat}" disabled={!store.online} onclick={() => store.playerMode(p.id, { repeat: nextRepeat(p.repeat) })}><Icon name="repeat" />{#if p.repeat === 'one'}<span class="one">1</span>{/if}</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="lib glass" class:narrow data-testid="browse" bind:clientWidth={libW}>
+      <div class="search" role="search">
+        <Icon name="search" />
+        <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search artists, albums, songs" aria-label="Search the library"
+          value={q} oninput={onInput} onkeydown={(e) => { if (e.key === 'Enter') runSearch(); }} disabled={!store.online} />
+        {#if q}<button class="xbtn" aria-label="Clear search" onclick={clearSearch}><Icon name="close" size="sm" /></button>{/if}
+      </div>
+      <div class="lh">
+        <div class="lh-top">
+          {#if b && store.browser.canBack(p.id)}<button class="rbtn dk" aria-label="Back" onclick={() => store.browser.back(p.id)}><Icon name="back" /></button>{/if}
+          <span class="bt">{b?.title || 'Library'}</span>
+          {#if b && b.total > 0}<span class="cnt">{b.items.length} of {b.total}</span>{/if}
+          <button class="rbtn dk home" aria-label="Browse albums" onclick={() => ui.open({ t: 'albums', player: p.id })}><Icon name="albums" /></button>
+          {#if b && b.path !== ''}<button class="rbtn dk" aria-label="Library home" onclick={() => { q = ''; store.browser.home(p.id); }}><Icon name="list" /></button>{/if}
+        </div>
+        {#if b && headerKey(b.path)}
+          <div class="lh-act">
+            {#if headerKey(b.path)}
+              <button class="btn primary" aria-label="Play {b.title}" disabled={!store.online} onclick={() => store.browser.play(p.id, { itemKey: headerKey(b.path), title: b.title })}><Icon name="play" size="sm" />Play</button>
+              <button class="btn" aria-label="Shuffle {b.title}" disabled={!store.online} onclick={() => store.browser.play(p.id, { itemKey: headerKey(b.path), title: b.title }, true)}><Icon name="shuffle" size="sm" />Shuffle</button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+      {#if b?.notice}<div class="notice small" role="status">{b.notice}</div>{/if}
+      {#if b?.error}
+        <div class="err" role="alert" data-testid="browse-error"><div>{b.error}</div><button class="btn" onclick={() => store.browser.retry(p.id)}>Try again</button></div>
+      {/if}
+      {#snippet row(it: BrowseItem)}
+        {@const key = keyOf(it)}
+        {@const now_ = isNow(it)}
+        <div class="brow" class:cur={now_ || sel === key}>
+          <button class="open" disabled={it.path === undefined && !it.itemKey} onclick={() => tapRow(it)}>
+            <span class="thumb">{#if it.artUrl}<img src={store.artSrc(it.artUrl)} alt="" loading="lazy" />{:else}<Icon name={iconOf(it)} size="sm" />{/if}</span>
+            <span class="txt"><span class="t">{it.title}</span>{#if it.subtitle}<span class="s">{it.subtitle}</span>{/if}</span>
+            {#if now_}<Equaliser playing={p?.state === 'playing'} />{:else if it.path !== undefined}<Icon name="chevron" size="sm" />{/if}
+          </button>
+          {#if it.itemKey}
+            {#if shuffleable(it.itemKey)}<button class="ibtn" aria-label="Shuffle {it.title}" disabled={!store.online} onclick={() => { sel = key; store.browser.play(p!.id, it, true); }}><Icon name="shuffle" size="sm" /></button>{/if}
+            <button class="ibtn" aria-label="Play {it.title}" disabled={!store.online} onclick={() => { sel = key; store.browser.play(p!.id, it); }}><Icon name="play" size="sm" /></button>
+          {/if}
+        </div>
+      {/snippet}
+      <div class="blist">
+        {#if searching}
+          {#each groups as g (g.kind)}
+            <div class="gh">{g.label}</div>
+            {#each g.items as it, i (g.kind + i + ':' + keyOf(it))}{@render row(it)}{/each}
+          {/each}
+          {#if b && !b.loading && !b.error && b.items.length === 0}<div class="empty">No results for "{b.path.slice(7)}".</div>{/if}
+        {:else}
+          {#each b?.items ?? [] as it, i (i + ':' + keyOf(it))}{@render row(it)}{/each}
+          {#if b && !b.loading && !b.error && b.items.length === 0}<div class="empty">Nothing here.</div>{/if}
+        {/if}
+        {#if b?.loading}<div class="loading hint" role="status" data-testid="browse-loading">{searching ? 'Searching...' : 'Loading...'}</div>{/if}
+        {#if b && !searching && !b.loading && store.browser.hasMore(p.id)}<button class="btn more" onclick={() => store.browser.more(p.id)}>Show {Math.min(PAGE, b.total - b.items.length)} more</button>{/if}
+      </div>
+    </section>
+
+    <section class="side2 glass-flat">
+      {#if p.volume !== null && p.volume !== undefined}
+        <div class="vol">
+          <Icon name={p.volume === 0 ? 'mute' : 'speaker'} />{#if members.length > 1}<span class="gv">Group</span>{/if}
+          <Slider value={p.volume} label="{p.name} volume" disabled={!store.online} onchange={(v, fin) => store.playerVolume(p.id, v, fin)} />
+          <span class="pct">{Math.round(p.volume * 100)}%</span>
+        </div>
+      {/if}
+      {#if zones.length > 0}
+        <div class="zones" role="group" aria-label="Audio zones" data-testid="zones">
+          <div class="zh"><span class="zl">Zones{members.length > 1 ? ' · ' + members.length + ' grouped' : ''}</span>
+            <button class="mini" onclick={allRooms} disabled={!store.online || members.length === zones.length}>All rooms</button>
+            <button class="mini" aria-label="Edit group" onclick={() => ui.open({ t: 'zones', player: p.id })}><Icon name="users" size="sm" />Group</button></div>
+          {#each zones as z (z.m.id)}
+            {@const st = zoneState(z, p.id)}
+            <span class="zone">
+              <button class="zchip" class:in={st === 'in'} class:other={st === 'other'} aria-pressed={st === 'in'} disabled={!store.online} onclick={() => toggleZone(z)}>
+                <span class="zn">{z.m.name}</span><span class="zs">{stateLabel(z)}</span></button>
+              <button class="zpow" class:lit={z.m.power === 'on'} aria-pressed={z.m.power === 'on'} aria-label="{z.m.name} power" disabled={!store.online} onclick={() => store.mediaPower(z.m.id, z.m.power !== 'on')}><Icon name="power" size="sm" /></button>
+            </span>
+          {/each}
+        </div>
+      {/if}
+      {#if players.length > 1}
+        <div class="seg" role="group" aria-label="Player">{#each players as x (x.id)}<button class="chip" class:active={x.id === p.id} onclick={() => (chosen = x.id)}>{x.name}</button>{/each}</div>
+      {/if}
+    </section>
+
+  </div>
+{/if}
+
+<style>
+  .offline .big-t { font-size: 26px; font-weight: 300; }
+  .grow-l { margin-left: auto; }
+  .mp { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 386px; grid-template-rows: minmax(0, 1fr) auto; gap: 14px 20px; padding: 4px 4px 0 0; }
+  .mp.stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-y: auto; align-content: start; padding-right: 0; padding-bottom: 96px; }
+  .art { grid-row: 1 / 3; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); min-height: 0; box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
+  .stack .art { grid-row: auto; width: 100%; justify-self: center; }
+  .art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .art.idle { display: flex; flex-direction: column; padding: 12px; gap: 12px; }
+  .art.idle .over { position: static; flex: none; }
+  .recent { flex: 1; min-height: 0; border-radius: 26px; padding: 12px 12px 8px; display: flex; flex-direction: column; overflow: hidden; }
+  .rh { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; flex: none; }
+  .rt { font-size: 17px; font-weight: 500; }
+  .more-l { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 8px 0 12px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; border-radius: 20px; cursor: pointer; }
+  .more-l:active { background: var(--btn-press); }
+  .rg { flex: 1; min-height: 0; display: grid; gap: 10px; align-content: start; overflow: hidden; position: relative; }
+  .rc { position: relative; min-width: 0; }
+  .cvb { width: 100%; display: flex; flex-direction: column; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; border-radius: 14px; transition: transform .2s var(--spring); }
+  .cvb:active { transform: scale(.96); }
+  .cv { display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--glass-2); color: var(--muted); box-shadow: 0 6px 16px rgba(0,0,0,.28), inset 0 0 0 1px var(--glass-edge); }
+  .cv img { width: 100%; height: 100%; object-fit: cover; }
+  .ct { font-size: 13px; margin-top: 6px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ca { font-size: 12px; line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 15px; }
+  .shf { position: absolute; right: 6px; top: 6px; width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; color: #fff; background: rgba(20,24,28,.55); cursor: pointer; padding: 0; }
+  .shf:active { background: rgba(20,24,28,.85); }
+  .sk .cv { box-shadow: none; }
+  .sk .l1, .sk .l2 { height: 10px; border-radius: 5px; background: var(--glass-2); margin-top: 8px; }
+  .sk .l1 { width: 80%; } .sk .l2 { width: 55%; height: 8px; }
+  .sk .cv, .sk .l1, .sk .l2 { animation: skel 1.4s ease-in-out infinite alternate; }
+  @keyframes skel { from { opacity: .45; } to { opacity: 1; } }
+  .rerr { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 13px; color: var(--muted); }
+  .noart { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+  /* floating glass control capsule on top of the art */
+  .over { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 12px 16px 12px; border-radius: 26px; color: #fff; display: flex; flex-direction: column; gap: 0; --glass-1: rgba(20,24,28,.46); --glass-hi: rgba(255,255,255,.34); }
+  .meta { min-width: 0; }
+  .ttl { font-size: 22px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 14px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seek { margin: 0 -18px; }
+  .over .times { color: rgba(255,255,255,.75); margin-top: -8px; }
+  .over :global(.slider .rail-bar) { background: rgba(255,255,255,.3); }
+  .over :global(.slider .fill) { background: #fff; }
+  .transport { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 2px; }
+  .rbtn { position: relative; width: 50px; height: 50px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .2s var(--spring), background-color .15s; }
+  .rbtn:active { background: rgba(255,255,255,.32); transform: scale(.92); }
+  .rbtn.main { width: 62px; height: 62px; background: #fff; color: #111; }
+  .rbtn.lit { background: var(--accent); color: var(--on-accent); }
+  .rbtn.dk { background: var(--glass-2); color: var(--ink); flex: none; width: 44px; height: 44px; }
+  .rbtn:disabled { opacity: .4; }
+  .rbtn { flex: none; }
+  .tight .rbtn { width: 38px; height: 38px; }
+  .tight .rbtn.main { width: 48px; height: 48px; }
+  .tight .transport { gap: 4px; }
+  .art.idle.tight .over { padding: 10px 12px; }
+  .tight .ttl { font-size: 18px; }
+  .one { position: absolute; font-size: 11px; font-weight: 700; right: 11px; bottom: 10px; }
+
+  .lib { grid-column: 2; grid-row: 1; border-radius: 30px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; padding-top: 10px; }
+  .stack .lib { grid-column: 1; grid-row: auto; min-height: 460px; max-height: 70vh; }
+  .lib .search { margin: 0 12px 4px; }
+  .lh { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 14px 8px 16px; flex: none; }
+  .lh-top { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+  .bt { font-size: 18px; font-weight: 500; min-width: 0; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .rbtn.home { margin-left: auto; }
+  .lh-top .rbtn.dk { width: 40px; height: 40px; }
+  .cnt { font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+  .lh-act { display: flex; gap: 8px; flex: none; }
+  .narrow .lh { flex-direction: column; align-items: stretch; }
+  .narrow .lh-act { flex-wrap: wrap; }
+  .narrow .lh-act .btn { flex: 1 1 0; min-width: 0; }
+  .blist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; overscroll-behavior: contain; padding: 0 8px 10px; gap: 2px; }
+  .gh { padding: 12px 10px 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .brow { position: relative; display: flex; align-items: center; flex: none; border-radius: 16px; transition: background-color .2s; }
+  .brow.cur { background: linear-gradient(90deg, rgba(3,169,244,.26), rgba(3,169,244,.10)); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(3,169,244,.35); }
+  .brow.cur::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--accent); }
+  .open { flex: 1; min-width: 0; min-height: 62px; display: flex; align-items: center; gap: var(--s3); text-align: left; background: none; border: 0; border-radius: 16px; color: inherit; font: inherit; padding: 0 var(--s2) 0 8px; }
+  .open:active:not(:disabled) { background: var(--btn-press); }
+  .thumb { width: 48px; height: 48px; flex: none; border-radius: 8px; background: var(--glass-2); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .txt .t { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .txt .s { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ibtn { width: 46px; height: 46px; border-radius: 50%; flex: none; border: 0; background: none; color: inherit; display: grid; place-items: center; cursor: pointer; opacity: .85; }
+  .ibtn:active { background: var(--btn-press); }
+  .ibtn:disabled { opacity: .3; }
+  .loading, .err, .notice { padding: var(--s3) var(--s4); }
+  .err { display: flex; align-items: center; gap: var(--s4); color: var(--danger); }
+  .notice { color: var(--muted); }
+  .more { align-self: center; margin: var(--s3); flex: none; }
+  .side2 { grid-column: 2; grid-row: 2; border-radius: 26px; padding: 4px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .stack .side2 { grid-column: 1; grid-row: auto; }
+  .vol { display: flex; align-items: center; min-height: 56px; }
+  .zones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 2px; }
+  .zone { display: inline-flex; align-items: center; gap: 4px; }
+  .zpow { width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; cursor: pointer; background: var(--glass-2); color: var(--muted); }
+  .zpow.lit { background: var(--accent); color: var(--on-accent); }
+  .zpow:active { transform: scale(.93); }
+  .zpow:disabled { opacity: .4; }
+  .zl { color: var(--muted); font-size: 14px; flex: 1; }
+  .zh { width: 100%; display: flex; align-items: center; gap: 6px; }
+  .mini { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 0; background: var(--glass-2); color: var(--ink); font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .mini:active { background: var(--glass-3); } .mini:disabled { opacity: .4; }
+  .zchip { min-height: 48px; padding: 4px 16px; border-radius: 24px; border: 0; color: var(--ink); font: inherit; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; cursor: pointer; background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); transition: transform .2s var(--spring); }
+  .zchip:active { transform: scale(.96); }
+  .zchip.in { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .zchip.other { box-shadow: inset 0 0 0 1.5px var(--glass-edge), inset 0 0 0 3px transparent; }
+  .zn { font-size: 15px; line-height: 1.15; } .zs { font-size: 11px; opacity: .75; line-height: 1.1; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gv { font-size: 12px; color: var(--muted); margin-left: 6px; }
+</style>

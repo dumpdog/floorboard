@@ -1,0 +1,118 @@
+{
+  "mediaRooms": [
+    {
+      "currentVolumeLevel": 0,
+      "currentMuteState": "unmuted",
+      "currentPowerState": "off",
+      "currentSourceId": 0,
+      "availableSources": [
+        {
+          "id": 52099,
+          "sourceName": "Smart TV"
+        },
+        {
+          "id": 52418,
+          "sourceName": "Streamer"
+        }
+      ],
+      "availableVolumeControls": [
+        "none"
+      ],
+      "availableMuteControls": [
+        "none"
+      ],
+      "id": 52009,
+      "roomId": 52009,
+      "name": "Office"
+    },
+    {
+      "currentVolumeLevel": 0,
+      "currentMuteState": "unmuted",
+      "currentPowerState": "off",
+      "currentSourceId": 0,
+      "availableSources": [
+        {
+          "id": 52378,
+          "sourceName": "Smart TV"
+        },
+        {
+          "id": 52422,
+          "sourceName": "Streamer"
+        }
+      ],
+      "availableVolumeControls": [
+        "none"
+      ],
+      "availableMuteControls": [
+        "none"
+      ],
+      "id": 52371,
+      "roomId": 52371,
+      "name": "Living Room"
+    },
+    {
+      "currentVolumeLevel": 14418,
+      "currentMuteState": "unmuted",
+      "currentPowerState": "on",
+      "currentSourceId": 52449,
+      "availableSources": [
+        {
+          "id": 52443,
+          "sourceName": "Kitchen"
+        },
+        {
+          "id": 52449,
+          "sourceName": "Living Room"
+        },
+        {
+          "id": 52453,
+          "sourceName": "Bedroom"
+        }
+      ],
+      "availableVolumeControls": [
+        "relative",
+        "discrete"
+      ],
+      "availableMuteControls": [
+        "discrete",
+        "toggle"
+      ],
+      "id": 52434,
+      "roomId": 52434,
+      "name": "Patio"
+    },
+    {
+      "currentVolumeLevel": 0,
+      "currentMuteState": "unmuted",
+      "currentPowerState": "off",
+      "currentSourceId": 0,
+      "availableSources": [],
+      "availableVolumeControls": [
+        "none"
+      ],
+      "availableMuteControls": [
+        "none"
+      ],
+      "id": 52457,
+      "roomId": 52457,
+      "name": "Hallway"
+    },
+    {
+      "currentVolumeLevel": 0,
+      "currentMuteState": "unmuted",
+      "currentPowerState": "off",
+      "currentSourceId": 0,
+      "availableSources": [],
+      "availableVolumeControls": [
+        "none"
+      ],
+      "availableMuteControls": [
+        "none"
+      ],
+      "id": 52515,
+      "roomId": 52515,
+      "name": "Kitchen"
+    }
+  ],
+  "version": "2.000.0004"
+}

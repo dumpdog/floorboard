@@ -1,0 +1,41 @@
+{
+  "lights": [
+    {
+      "level": 13107,
+      "id": 53428,
+      "name": "Under Cabinet LED",
+      "type": "light",
+      "subType": "Dimmer",
+      "connectionStatus": "online",
+      "roomId": 52515
+    },
+    {
+      "level": 0,
+      "id": 53430,
+      "name": "Kitchen Ceiling",
+      "type": "light",
+      "subType": "Dimmer",
+      "connectionStatus": "online",
+      "roomId": 52515
+    },
+    {
+      "level": 0,
+      "id": 53436,
+      "name": "Pantry Light",
+      "type": "light",
+      "subType": "Dimmer",
+      "connectionStatus": "offline",
+      "roomId": 52515
+    },
+    {
+      "level": 13107,
+      "id": 53530,
+      "name": "Counter Lights",
+      "type": "light",
+      "subType": "Dimmer",
+      "connectionStatus": "online",
+      "roomId": 52515
+    }
+  ],
+  "version": "2.000.0004"
+}

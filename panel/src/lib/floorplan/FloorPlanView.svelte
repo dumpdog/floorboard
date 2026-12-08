@@ -1,0 +1,316 @@
+<script lang="ts">
+  // Renders one floor: inlined SVG + a light overlay of device icons, pan/zoom through ONE CSS transform on a wrapper.
+  // No filters, blur or shadows. Room tint is written onto the plan shapes (fill + fill-opacity) from the live state.
+  import { roomLights, roomMedia, type ModelData } from '../model';
+  import { chipWidth, lightGlow, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
+  import { fmtTemp } from '../model';
+  import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
+  import type { Floor, MatchedDevice, MatchedRoom } from './types';
+
+  interface Props {
+    floor: Floor; svgText: string; data: ModelData;
+    rooms: MatchedRoom[]; devices: MatchedDevice[];
+    interactive?: boolean; editing?: boolean;
+    selectedShape?: string | null; selectedDevice?: number | null;
+    onroom?: (shapeId: string, room: MatchedRoom | undefined) => void;
+    ondevice?: (index: number) => void;
+    onlong?: (index: number) => void;
+    onmove?: (index: number, x: number, y: number) => void;
+    onempty?: () => void;
+  }
+  let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
+    onroom, ondevice, onlong, onmove, onempty }: Props = $props();
+
+  let vp: HTMLDivElement;
+  let planEl: HTMLDivElement;
+  let overlayEl: SVGSVGElement;
+  let vw = $state(1000), vh = $state(600);
+  let view = $state<View>({ ...HOME });
+  let badges = $state<{ key: string; x: number; y: number; playing: boolean }[]>([]);
+  /** Outlines of the rooms whose lights are on, redrawn in the overlay as the glow (fill + soft wide stroke + crisp stroke). */
+  let glows = $state<{ key: string; level: number; geom: ShapeGeom }[]>([]);
+  let dragging = $state<{ index: number; x: number; y: number } | null>(null);
+
+  /** Box that fits the building (walls / footprint) when the drawing has one, so a big yard does not shrink the plan. Device coordinates stay in the floor's own units. */
+  let fit = $state<string | null>(null);
+  const vbStr = $derived(fit ?? floor.viewBox);
+  const vb = $derived(parseViewBox(vbStr));
+  const counter = $derived(1 / Math.sqrt(view.s));   // icons grow slower than the plan so they stay tappable and tidy
+  const floorRooms = $derived(rooms.filter((r) => (r.map.floorId ?? floor.id) === floor.id));
+  const floorDevices = $derived(devices.filter((d) => d.map.floorId === floor.id));
+
+  export function reset(): void { view = { ...HOME }; }
+  export function centerSvg(): Pt {
+    return contentToSvg(toContent(view, vw / 2, vh / 2), vw, vh, vbStr);
+  }
+
+  // ---- paint the plan from state ----
+  function shapeOf(r: MatchedRoom): Element | null {
+    return r.map.svgId ? planEl?.querySelector('#' + CSS.escape(r.map.svgId)) ?? null : null;
+  }
+  $effect(() => {
+    void svgText; void floor.id;
+    const els = [...(planEl?.querySelectorAll('#walls, #footprint, .fit') ?? [])] as unknown as SVGGraphicsElement[];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const e of els) { if (typeof e.getBBox !== 'function') continue; const b = e.getBBox(); if (b.width <= 0) continue; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height); }
+    if (!isFinite(x0)) { fit = null; return; }
+    const full = parseViewBox(floor.viewBox), pad = 40;
+    // devices outside the building (e.g. in the yard) still count
+    for (const d of floorDevices) { x0 = Math.min(x0, d.map.x - 30); y0 = Math.min(y0, d.map.y - 30); x1 = Math.max(x1, d.map.x + 30); y1 = Math.max(y1, d.map.y + 30); }
+    x0 = Math.max(full.x, x0 - pad); y0 = Math.max(full.y, y0 - pad); x1 = Math.min(full.x + full.w, x1 + pad); y1 = Math.min(full.y + full.h, y1 + pad);
+    fit = [x0, y0, x1 - x0, y1 - y0].map((n) => Math.round(n)).join(' ');
+  });
+  $effect(() => {
+    void svgText;
+    const svg = planEl?.querySelector('svg');
+    if (!svg) return;
+    svg.setAttribute('viewBox', vbStr);
+    svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  });
+  $effect(() => {
+    void svgText;
+    const nb: typeof badges = [];
+    const ng: typeof glows = [];
+    for (const r of floorRooms) {
+      const el = shapeOf(r) as SVGGraphicsElement | null;
+      const lights = r.roomId === null ? [] : roomLights(data, r.roomId);
+      const lv = roomLevel(lights);
+      if (el && lv >= 0) { const g = shapeGeom(el); if (g) ng.push({ key: String(r.index), level: lv, geom: g }); }
+      if (!el) continue;
+      const media = r.roomId === null ? [] : roomMedia(data, r.roomId);
+      const on = media.filter((m) => m.power === 'on');
+      if (on.length > 0 && typeof el.getBBox === 'function') {
+        const b = el.getBBox();
+        nb.push({ key: String(r.index), x: b.x + b.width - 26, y: b.y + 26, playing: on.some((m) => mediaIndicator(m, data.players) === 'playing') });
+      }
+    }
+    badges = nb; glows = ng;
+  });
+  $effect(() => {
+    void svgText; void selectedShape; void editing;
+    for (const el of planEl?.querySelectorAll('.sel') ?? []) el.classList.remove('sel');
+    if (editing && selectedShape) planEl?.querySelector('#' + CSS.escape(selectedShape))?.classList.add('sel');
+  });
+
+  // ---- gestures ----
+  const pts = new Map<number, Pt>();
+  let pinchStart: { view: View; mid: Pt; dist: number } | null = null;
+  let tap: { x: number; y: number; t: number; target: Element | null; dev: number | null; moved: boolean; long: boolean } | null = null;
+  let longTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastTap = { x: -999, y: -999, t: 0 };
+  let last: Pt = { x: 0, y: 0 };
+
+  const local = (e: PointerEvent): Pt => { const r = vp.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const devOf = (t: EventTarget | null): number | null => {
+    const el = (t as Element | null)?.closest?.('[data-dev]');
+    return el ? Number(el.getAttribute('data-dev')) : null;
+  };
+  function clearLong() { if (longTimer) { clearTimeout(longTimer); longTimer = null; } }
+
+  function down(e: PointerEvent) {
+    if (!interactive) return;
+    vp.setPointerCapture(e.pointerId);
+    const p = local(e); pts.set(e.pointerId, p); last = p;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinchStart = { view: { ...view }, mid: mid(a, b), dist: dist(a, b) };
+      clearLong(); dragging = null; if (tap) tap.moved = true;
+      return;
+    }
+    const dev = devOf(e.target);
+    tap = { x: p.x, y: p.y, t: Date.now(), target: e.target as Element, dev, moved: false, long: false };
+    if (dev !== null) {
+      if (editing) {
+        const d = devices.find((x) => x.index === dev);
+        if (d) dragging = { index: dev, x: d.map.x, y: d.map.y };
+      } else {
+        longTimer = setTimeout(() => { longTimer = null; if (tap && !tap.moved) { tap.long = true; onlong?.(dev); } }, 500);
+      }
+    }
+  }
+  function svgPoint(e: PointerEvent): Pt {
+    const m = overlayEl.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return { x: Math.min(vb.x + vb.w, Math.max(vb.x, q.x)), y: Math.min(vb.y + vb.h, Math.max(vb.y, q.y)) };
+  }
+  function move(e: PointerEvent) {
+    if (!pts.has(e.pointerId)) return;
+    const p = local(e); pts.set(e.pointerId, p);
+    if (pinchStart && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      view = pinch(pinchStart.view, pinchStart.mid, pinchStart.dist, mid(a, b), dist(a, b), vw, vh);
+      return;
+    }
+    if (!tap) return;
+    if (!tap.moved && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; clearLong(); }
+    if (!tap.moved) return;
+    if (dragging) { const q = svgPoint(e); dragging = { index: dragging.index, x: q.x, y: q.y }; return; }
+    view = panBy(view, p.x - last.x, p.y - last.y, vw, vh);
+    last = p;
+  }
+  function up(e: PointerEvent) {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    clearLong();
+    if (pts.size < 2) pinchStart = null;
+    if (pts.size > 0 || !tap) return;
+    const t = tap; tap = null;
+    if (dragging) { const d = dragging; dragging = null; if (t.moved) onmove?.(d.index, d.x, d.y); else ondevice?.(d.index); return; }
+    if (t.moved || t.long || e.type === 'pointercancel') return;
+    const now = Date.now();
+    if (now - lastTap.t < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { lastTap.t = 0; reset(); onempty?.(); return; }
+    lastTap = { x: t.x, y: t.y, t: now };
+    if (t.dev !== null) { ondevice?.(t.dev); return; }
+    // room: nearest element with an id inside the plan
+    let el: Element | null = t.target;
+    while (el && el !== planEl && el !== vp) {
+      if (el.id && el.tagName.toLowerCase() !== 'svg') {
+        const id = el.id;
+        const room = floorRooms.find((r) => r.map.svgId === id);
+        if (room || editing) { onroom?.(id, room); return; }
+      }
+      const poly = el.getAttribute?.('data-poly');
+      if (poly !== null && poly !== undefined) { const room = floorRooms.find((r) => r.index === Number(poly)); onroom?.('poly:' + poly, room); return; }
+      el = el.parentElement;
+    }
+    onempty?.();
+  }
+
+  $effect(() => {
+    if (!interactive || !vp) return;
+    const h = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = vp.getBoundingClientRect();
+      view = zoomAt(view, e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015), vw, vh);
+    };
+    vp.addEventListener('wheel', h, { passive: false });
+    return () => vp.removeEventListener('wheel', h);
+  });
+
+  const polyBox = (pts: string) => pts.trim().split(/\s+/).map((p) => p.split(',').map(Number));
+</script>
+
+<div class="viewport" role="application" aria-label="Floor plan" class:inert={!interactive} bind:this={vp} bind:clientWidth={vw} bind:clientHeight={vh}
+  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+  <div class="wrap" class:hasbg={!!floor.image} style="transform: translate({view.x}px, {view.y}px) scale({view.s})">
+    {#if floor.image}
+      <svg class="bgimg" viewBox={vbStr} preserveAspectRatio="xMidYMid meet" aria-hidden="true"><image href={floor.image} x={vb.x} y={vb.y} width={vb.w} height={vb.h} preserveAspectRatio="none" /></svg>
+    {/if}
+    <div class="plan" bind:this={planEl}>{@html svgText}</div>
+    <svg class="overlay" bind:this={overlayEl} viewBox={vbStr} preserveAspectRatio="xMidYMid meet" aria-hidden="false">
+      <defs><radialGradient id="hpglow"><stop offset="0" stop-color="#ffe7a3" stop-opacity=".3" /><stop offset="1" stop-color="#ffe7a3" stop-opacity="0" /></radialGradient></defs>
+      {#each floorRooms as r (r.index)}
+        {#if r.map.polygon}
+          {@const lv = r.roomId === null ? -1 : roomLevel(roomLights(data, r.roomId))}
+          <polygon class="poly" class:lit={lv >= 0} data-poly={r.index} points={r.map.polygon} style="--lv: {Math.max(0, lv)}"
+            class:sel={editing && selectedShape === 'poly:' + r.index} />
+        {/if}
+      {/each}
+      {#each glows as g (g.key)}
+        <svelte:element this={g.geom.tag} class="glow-soft" style="--lv: {g.level}" {...g.geom.attrs} />
+        <svelte:element this={g.geom.tag} class="glow-edge" style="--lv: {g.level}" {...g.geom.attrs} />
+      {/each}
+      {#each badges as b (b.key)}
+        <g class="badge" transform="translate({b.x} {b.y}) scale({counter})">
+          <circle r="14" class="badge-bg" />
+          <g transform="translate(-9 -9) scale(0.75)" class="ic"><path d="M4 9v6h4l5 4V5L8 9H4zM17 9a4 4 0 010 6" /></g>
+          {#if b.playing}<circle cx="12" cy="-12" r="5" class="playing" />{/if}
+        </g>
+      {/each}
+      {#each floorDevices as d (d.index)}
+        {@const pos = dragging?.index === d.index ? dragging : d.map}
+        {@const k = d.map.kind}
+        {@const light = k === 'light' && d.id !== null ? data.lights.find((l) => l.id === d.id) : undefined}
+        {@const glow = lightGlow(light)}
+        {@const med = k === 'media' && d.id !== null ? data.media.find((m) => m.id === d.id) : undefined}
+        {@const mi = mediaIndicator(med, data.players)}
+        {@const th = k === 'thermostat' && d.id !== null ? data.thermostats.find((t) => t.id === d.id) : undefined}
+        {@const scene = k === 'scene' && d.id !== null ? data.scenes.find((s) => s.id === d.id) : undefined}
+        <g class="dev" class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
+          transform="translate({pos.x} {pos.y}) scale({counter})">
+          {#if k === 'scene'}
+            {@const w = chipWidth(d.map.name)}
+            <rect class="chip" class:active={scene?.active} x={-w / 2} y="-18" width={w} height="36" rx="18" />
+            <text class="chip-t" y="6" text-anchor="middle">{d.map.name}</text>
+          {:else}
+            {#if k === 'light'}<circle class="glow" r="44" style="opacity: {glow}" />{/if}
+            <circle class="bg" class:lit={glow > 0} class:on={mi !== 'off' && k === 'media'} r="22" />
+            {#if k === 'light'}
+              <g class="ic" class:lit={glow > 0} transform="translate(-12 -12)"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z" /></g>
+            {:else if k === 'media'}
+              <g class="ic" class:on={mi !== 'off'} transform="translate(-12 -12)"><path d="M4 9v6h4l5 4V5L8 9H4zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11" /></g>
+              {#if mi === 'playing'}<circle class="playing" cx="15" cy="-15" r="6" />{/if}
+            {:else if k === 'lock'}
+              <g class="ic" transform="translate(-12 -12)"><path d="M6 11h12v9H6zM8 11V8a4 4 0 018 0v3" /></g>
+            {:else if k === 'thermostat'}
+              <g class="ic" transform="translate(-12 -12)"><path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z" /></g>
+              {#if th}
+                {@const tw = Math.max(44, fmtTemp(th.currentTemp, th.units).length * 9 + 14)}
+                <rect class="tbadge" class:offline={!th.online} x={-tw / 2} y="18" width={tw} height="24" rx="12" />
+                <text class="tbadge-t" y="35" text-anchor="middle">{fmtTemp(th.currentTemp, th.units)}</text>
+              {/if}
+            {:else}
+              <g class="ic" transform="translate(-12 -12)"><path d="M4 4h16M6 4v10h12V4M12 14v6M10 20h4" /></g>
+            {/if}
+          {/if}
+        </g>
+      {/each}
+    </svg>
+  </div>
+</div>
+
+<style>
+  .viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  .viewport.inert { pointer-events: none; }
+  .wrap { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+  .plan, .overlay, .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .overlay, .bgimg { pointer-events: none; }
+  .plan :global(svg) { display: block; width: 100%; height: 100%; }
+  .plan :global(.room), .plan :global(rect), .plan :global(polygon), .plan :global(path) { pointer-events: all; }
+  /* the shipped line plan, restyled: dim floors, light walls (reference 01) */
+  .plan :global(.room) { fill: rgba(255,255,255,.035); stroke: rgba(255,255,255,.12); stroke-width: 3; }
+  .plan :global(.room.yard) { fill: rgba(0,0,0,.16); stroke: rgba(255,255,255,.12); }
+  .plan :global(.foot) { fill: rgba(8,10,12,.42); }
+  .plan :global(#walls) { stroke: #dcd9d0; stroke-width: 10; }
+  .plan :global(.doors), .plan :global(.labels), .plan :global(text), .plan :global(line) { pointer-events: none; }
+  /* drawn layers (fixtures, door swings, icons, light markers) never take taps; the rooms under them do */
+  .plan :global(#fixtures *), .plan :global(#doors *), .plan :global(#icons *), .plan :global(#light-spots *), .plan :global(#walls *) { pointer-events: none; }
+  .plan :global(.fixture) { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.14); }
+  .plan :global(.swings) { stroke: rgba(255,255,255,.22); }
+  .plan :global(.doors) { stroke: #20262a; stroke-width: 14; }
+  .plan :global(.labels) { fill: rgba(255,255,255,.45); font-family: var(--font); font-size: 22px; }
+  .plan :global(.sel) { stroke: var(--accent); stroke-width: 8; }
+  /* with a background picture the drawing only carries the hit areas */
+  .hasbg .plan :global(.room), .hasbg .plan :global(.foot) { fill: transparent; stroke: transparent; }
+  .hasbg .plan :global(#walls), .hasbg .plan :global(#doors), .hasbg .plan :global(.labels), .hasbg .plan :global(#outside) { display: none; }
+  .poly { pointer-events: all; fill: rgba(255,255,255,.055); stroke: rgba(255,255,255,.16); stroke-width: 3; }
+  .hasbg .poly { fill: transparent; stroke: transparent; }
+  .poly.lit { fill: rgba(255,231,163,.10); stroke: var(--lightglow); stroke-opacity: .55; stroke-width: 3; }
+  .poly.sel { stroke: var(--accent); }
+  /* room glow: filled outline + a wide soft stroke + a crisp edge; no filters */
+  .glow-soft, .glow-edge { pointer-events: none; stroke-linejoin: round; }
+  .glow-soft { fill: var(--lightglow); fill-opacity: calc(.06 + .08 * var(--lv)); stroke: var(--lightglow); stroke-width: 22; stroke-opacity: calc(.04 + .06 * var(--lv)); }
+  .glow-edge { fill: none; stroke: var(--lightglow); stroke-width: 3; stroke-opacity: .55; }
+  .dev { pointer-events: all; cursor: pointer; }
+  .dev.missing { opacity: .4; }
+  .glow { fill: url(#hpglow); }
+  .bg { fill: rgba(14,17,19,.9); stroke: rgba(255,255,255,.14); stroke-width: 2; }
+  .bg.lit { stroke: var(--lightglow); stroke-opacity: .7; stroke-width: 2.5; }
+  .bg.on { stroke: var(--accent); }
+  .picked .bg, .picked .chip { stroke: var(--accent); stroke-width: 4; }
+  .ic { fill: none; stroke: rgba(255,255,255,.6); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .ic.lit { stroke: var(--lightglow); }
+  .ic.on { stroke: var(--glow); }
+  .playing { fill: var(--ok); stroke: #0e1113; stroke-width: 2; }
+  .chip { fill: rgba(14,17,19,.9); stroke: rgba(255,255,255,.16); stroke-width: 2; }
+  .chip.active { stroke: var(--glow); }
+  .chip-t { fill: #fff; font-size: 16px; font-family: var(--font); pointer-events: none; }
+  .tbadge { fill: rgba(14,17,19,.9); stroke: var(--glow); stroke-width: 1.5; pointer-events: none; }
+  .tbadge.offline { stroke: rgba(255,255,255,.2); opacity: .6; }
+  .tbadge-t { fill: #fff; font-size: 14px; font-family: var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
+  .badge { pointer-events: none; }
+  .badge-bg { fill: rgba(14,17,19,.9); stroke: var(--glow); stroke-width: 1.5; }
+  .badge .ic { stroke: var(--glow); }
+</style>

@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace Floorboard.Core.Bus
+{
+    /// <summary>One connected panel (a WebSocket client).</summary>
+    public interface IBusClient
+    {
+        string Name { get; }
+        /// <summary>Send one frame string ("HP1|...") to this panel. Must not block for long.</summary>
+        void Send(string frame);
+    }
+
+    /// <summary>
+    /// The server side of the state bus. Model changes become delta messages for every client, "hello" gets a snapshot for the asking client.
+    /// All sends go through one pump thread, so the frames of one message are never interleaved with another message.
+    /// </summary>
+    public sealed class PanelBus : IDisposable
+    {
+        private sealed class Item { public IBusClient Client; public string Json; }
+        private sealed class Info { public string Type = ""; public DateTime? LastHelloUtc; public int Hellos; public FrameAssembler Uplink = new FrameAssembler(); }
+
+        private readonly IHomeControl _engine; private readonly CommandDispatcher _dispatch; private readonly IPlayerHook _players; private readonly Floorplan.FloorplanStore _fp; private readonly Action<string> _log;
+        private readonly Dictionary<IBusClient, Info> _clients = new Dictionary<IBusClient, Info>();
+        private readonly BlockingCollection<Item> _queue = new BlockingCollection<Item>(new ConcurrentQueue<Item>());
+        private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+        private long _msgId;
+        private bool _started, _wasReady;
+
+        /// <summary>Pause between the frames of one message (0 for WebSocket clients, which receive every frame in order).</summary>
+        public int FrameDelayMs = 10;
+        public int ChunkSize = Frames.ChunkSize;
+        public long MessagesSent, FramesSent, CommandsReceived, CommandErrors;
+
+        public PanelBus(IHomeControl engine, Action<string> log = null, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null)
+        {
+            _engine = engine; _players = players; _fp = floorplans; _log = log ?? (s => { }); _dispatch = new CommandDispatcher(engine, players, floorplans, climate);
+        }
+
+        public void Start()
+        {
+            if (_started) return; _started = true;
+            _engine.Model.Changed += OnModelChanged;
+            var t = new Thread(Pump) { IsBackground = true, Name = "Floorboard.Bus" }; t.Start();
+        }
+
+        public void Dispose() { try { _cts.Cancel(); _queue.CompleteAdding(); } catch (Exception) { } }
+
+        public void AddClient(IBusClient c) { lock (_clients) _clients[c] = new Info(); }
+        public void RemoveClient(IBusClient c) { lock (_clients) _clients.Remove(c); }
+
+        /// <summary>One line per client: name, client type from its hello, hello count.</summary>
+        public List<string> ClientSummary()
+        {
+            lock (_clients) return _clients.Select(kv => kv.Key.Name + " (" + (kv.Value.Type == "" ? "no hello yet" : kv.Value.Type) + ", hellos " + kv.Value.Hellos + ")").ToList();
+        }
+        /// <summary>True once the model has been loaded from the source (it has at least one room).</summary>
+        public bool Ready { get { return _engine.Model.Rooms.Count > 0; } }
+        public event Action<bool> ReadyChanged;
+        public int ClientCount { get { lock (_clients) return _clients.Count; } }
+
+        /// <summary>Queue a snapshot for one client (panel came online, or it said hello).</summary>
+        public void SendSnapshot(IBusClient c) { _queue.Add(new Item { Client = c, Json = SnapshotJson() }); }
+
+        /// <summary>Fresh snapshot for everybody (the source reconnected).</summary>
+        public void SendSnapshotToAll() { _queue.Add(new Item { Json = SnapshotJson() }); }
+
+        /// <summary>Queue any bus message for every client (used by the media module for player deltas).</summary>
+        public void Broadcast(string json) { _queue.Add(new Item { Json = json }); }
+
+        public string SnapshotJson() { return Wire.Snapshot(_engine.Model, _players == null ? null : _players.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev); }
+
+        private void OnModelChanged(long seq, IReadOnlyList<Delta> d)
+        {
+            // runs under the model lock: only serialise and enqueue
+            if (!_wasReady && Ready) { _wasReady = true; var rc = ReadyChanged; if (rc != null) rc(true); }
+            if (ClientCount == 0) return;
+            _queue.Add(new Item { Json = Wire.DeltaJson(seq, d) });
+        }
+
+        /// <summary>Handle one command string from a panel. Errors go back as an error message to that client only.</summary>
+        public async Task OnCommandAsync(IBusClient c, string json)
+        {
+            // a long command (floor plan save) arrives as HP1 frames, like the downlink
+            if (json != null && json.StartsWith("HP1|", StringComparison.Ordinal))
+            {
+                string whole;
+                lock (_clients) { Info i; if (!_clients.TryGetValue(c, out i)) return; whole = i.Uplink.Push(json); }
+                if (whole == null) return;
+                json = whole;
+            }
+            Interlocked.Increment(ref CommandsReceived);
+            DispatchResult r;
+            try { r = await _dispatch.DispatchAsync(json, _cts.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) { r = new DispatchResult { Error = "internal error: " + ex.Message }; }
+            if (r.Hello)
+            {
+                lock (_clients) { Info i; if (_clients.TryGetValue(c, out i)) { i.Type = r.ClientType; i.LastHelloUtc = DateTime.UtcNow; i.Hellos++; } }
+                _log("INFO panel hello from " + c.Name + " (" + (r.ClientType == "" ? "?" : r.ClientType) + ")");
+                SendSnapshot(c);
+            }
+            else if (r.Ok)
+            {
+                if (r.ReplyJson != null) _queue.Add(new Item { Client = c, Json = r.ReplyJson });
+                if (r.BroadcastJson != null) _queue.Add(new Item { Json = r.BroadcastJson });
+            }
+            else
+            {
+                Interlocked.Increment(ref CommandErrors);
+                _log("WARN command " + r.Cmd + " rejected: " + r.Error);
+                var e = new JObject { ["v"] = 1, ["type"] = "error", ["message"] = r.Error };
+                if (r.ReqId != null) e["reqId"] = r.ReqId;
+                _queue.Add(new Item { Client = c, Json = e.ToString(Newtonsoft.Json.Formatting.None) });
+            }
+        }
+
+        /// <summary>Error message addressed to a client, for use by the media module's browse failures etc.</summary>
+        public void SendError(IBusClient c, string reqId, string message)
+        {
+            var e = new JObject { ["v"] = 1, ["type"] = "error", ["message"] = message }; if (reqId != null) e["reqId"] = reqId;
+            _queue.Add(new Item { Client = c, Json = e.ToString(Newtonsoft.Json.Formatting.None) });
+        }
+
+        private void Pump()
+        {
+            try
+            {
+                foreach (var it in _queue.GetConsumingEnumerable(_cts.Token))
+                {
+                    try
+                    {
+                        List<IBusClient> targets;
+                        if (it.Client != null) targets = new List<IBusClient> { it.Client };
+                        else lock (_clients) targets = _clients.Keys.ToList();
+                        if (targets.Count == 0) continue;
+                        long id = Interlocked.Increment(ref _msgId);
+                        var frames = Frames.Encode(id, Frames.EscapeNonAscii(it.Json), ChunkSize);
+                        foreach (var c in targets)
+                        {
+                            try
+                            {
+                                for (int i = 0; i < frames.Count; i++)
+                                {
+                                    c.Send(frames[i]); Interlocked.Increment(ref FramesSent);
+                                    if (FrameDelayMs > 0 && i < frames.Count - 1) Thread.Sleep(FrameDelayMs);
+                                }
+                            }
+                            catch (Exception ex) { _log("WARN send to " + c.Name + " failed: " + ex.Message); }
+                        }
+                        Interlocked.Increment(ref MessagesSent);
+                    }
+                    catch (Exception ex) { _log("ERR bus pump: " + ex.Message); }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (InvalidOperationException) { }
+        }
+    }
+}

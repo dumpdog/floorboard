@@ -1,0 +1,55 @@
+<script lang="ts">
+  // Devices page (reference 11): tile grid per room. Tap a light to toggle it, hold for its slider; thermostats and media rooms open their popup.
+  import Icon from '../components/Icon.svelte';
+  import Tile from '../components/Tile.svelte';
+  import { store } from '../lib/store.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { fmtTemp, modeLabel, sourceName } from '../lib/model';
+
+  const d = $derived(store.data);
+  const sections = $derived(d.rooms.map((r) => ({
+    r,
+    lights: d.lights.filter((x) => x.roomId === r.id),
+    thermos: d.thermostats.filter((x) => x.roomId === r.id),
+    media: d.media.filter((x) => x.roomId === r.id),
+    scenes: d.scenes.filter((x) => x.roomId === r.id),
+  })).map((s) => ({ ...s, n: s.lights.length + s.thermos.length + s.media.length + s.scenes.length })).filter((s) => s.n > 0));
+  const lightState = (l: { on: boolean; level: number; online: boolean }) => (!l.online ? 'Offline' : !l.on ? 'Off' : l.level >= 0.995 ? 'On' : Math.round(l.level * 100) + ' %');
+</script>
+
+<div class="page-head"><h1>House</h1></div>
+{#if !d.loaded}
+  <div class="card empty">Loading the house from the host...</div>
+{:else if sections.length === 0}
+  <div class="card empty">Nothing in the home system yet.</div>
+{:else}
+  <div class="secs">
+    {#each sections as s (s.r.id)}
+      <section class="sec" aria-label={s.r.name}>
+        <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.r.id })} aria-label="{s.r.name} room">{s.r.name}<Icon name="chevron" size="sm" /></button>
+        <div class="grid" style="grid-template-columns: repeat({Math.min(s.n, 5)}, 104px)">
+          {#each s.lights as l (l.id)}
+            <Tile icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
+          {/each}
+          {#each s.thermos as t (t.id)}
+            <Tile icon="thermo" name={t.name} state="{fmtTemp(t.currentTemp, t.units)}{t.mode ? ' · ' + modeLabel(t.mode) : ''}" on={t.online && t.mode !== '' && t.mode !== 'off'} dim={!t.online} onclick={() => ui.open({ t: 'thermostat', id: t.id })} />
+          {/each}
+          {#each s.media as m (m.id)}
+            <Tile icon="speaker" name={m.name} state={m.power === 'on' ? sourceName(m) || 'On' : 'Off'} on={m.power === 'on'} onclick={() => ui.open({ t: 'media', id: m.id })} />
+          {/each}
+          {#each s.scenes as sc (sc.id)}
+            <Tile icon="scene" name={sc.name} state={sc.active ? 'Active' : 'Scene'} on={sc.active} disabled={!store.online} onclick={() => store.recallScene(sc.id)} />
+          {/each}
+        </div>
+      </section>
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .secs { display: flex; flex-wrap: wrap; gap: 28px 44px; align-items: flex-start; }
+  .sec { display: flex; flex-direction: column; gap: 10px; }
+  .sh { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px 0 0; border: 0; background: none; color: var(--ink); font-size: 17px; font-weight: 500; cursor: pointer; }
+  .sh :global(.icon) { opacity: .5; }
+  .grid { display: grid; gap: 8px; }
+</style>

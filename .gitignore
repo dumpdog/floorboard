@@ -1,0 +1,21 @@
+# secrets: never commit
+secrets/
+**/secrets/
+*.token
+plex-token*
+.env
+inbox*.json
+
+# runtime data
+data/
+**/data/config.json
+
+# build outputs
+bin/
+obj/
+node_modules/
+dist/
+*.log
+.vs/
+*.user
+TestResults/

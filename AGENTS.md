@@ -1,0 +1,151 @@
+# AGENTS.md: building with Floorboard
+
+This guide is for a coding agent, or a person working like one. It covers two jobs:
+
+1. **Building a floor plan** for someone's home from a sketch, photo or measurements.
+2. **Extending the app**: new device types, pages and sources.
+
+Read [README.md](README.md) first, then [docs/STATE-BUS.md](docs/STATE-BUS.md) (the contract between host and panel) and
+[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format).
+
+## Ground rules
+
+- **Secrets**: never print, log, commit or paste them anywhere. That covers Home Assistant tokens, Plex tokens and passwords.
+  - The host reads them only from files in `data/secrets/`.
+  - Read a token from its file inside your script rather than echoing it.
+- **Testing on a real home**: be gentle.
+  - Prefer read-only calls (`get_states`, registry lists, `browse_media`).
+  - When you must test control, toggle one light briefly and put it back.
+  - Don't start audio or change volume without asking: people may be asleep.
+  - Never arm or disarm an alarm without the owner watching.
+- **Bus contract**: the panel and host change together.
+  - Additive changes only: new optional fields, new message types and new commands.
+  - Bump the version and log the change in `docs/STATE-BUS.md`.
+- **Tests**: keep them green. Run `dotnet test Floorboard.sln`, then in `panel/` run `npx vitest run`, `npx svelte-check` and `npm run build`.
+- **Matching by name**: the panel matches rooms and devices by name, case-insensitively. Rooms are Home Assistant **areas**. A device's
+  name is the entity registry name if one is set, otherwise its `friendly_name`.
+
+## Architecture in one screen
+
+```
+panel/ (Svelte 5)  <--WebSocket, same origin, frames "HP1|id|part|total|json"-->  src/Floorboard.Host (.NET 8)
+                                                                                      |  PanelBus (snapshot + deltas + commands)
+                                                                                      |  HomeModel (rooms, lights, scenes, media, thermostats)
+                                                                                      |-- Source: Core/Ha/HaSource (Home Assistant WebSocket API)
+                                                                                      |      or Sources.CrestronHome (optional)
+                                                                                      |-- Players: Core/Media (HaMediaPlayer, PlexampPlayer)
+                                                                                      |-- FloorplanStore (/data/floorplans, rev.txt)
+                                                                                      \-- HTTP: /, /api/floorplans/*, /api/art/*, /status, /healthz
+```
+
+| You want to... | Look at |
+|---|---|
+| Change how HA entities map to the model | `src/Floorboard.Core/Ha/HaSource.cs` (states, registries, `call_service`) |
+| Add a command | `src/Floorboard.Core/Bus/Commands.cs` → the source interface in `Interfaces.cs` → `HaSource` |
+| Add an entity kind to the snapshot | `Model.cs` (`Entity`, `Props()`, `HomeModel`) and `Bus/PanelBus.cs` (snapshot) |
+| Add a speaker type | `Core/Media/IPlayer.cs`, `HaMediaPlayer.cs`, `PlayersConfig.cs` |
+| Add host HTTP routes | `src/Floorboard.Host/HostServer.cs` |
+| Panel state | `panel/src/lib/store.svelte.ts`, `model.ts`, `protocol.ts` |
+| Panel pages | `panel/src/screens/*.svelte`, nav in `components/Sidebar.svelte`, routing in `lib/route.ts` |
+| Floor plan rendering and editing | `panel/src/lib/floorplan/` and `screens/FloorPlan.svelte` |
+
+Ids in the model are ints. `HaIds` hashes `entity_id`/`area_id` into stable positive ints, so ids survive restarts with no stored map.
+
+### Adding a feature end to end (the usual recipe)
+
+1. **Core model**: add a class or fields with `Props()`, and include them in the snapshot and in deltas.
+2. **HA mapping**: in `HaSource.Apply`/state handling, map the domain (filter by registry, resolve the area through device → area).
+3. **Commands**: add a bus command, an interface method and a `call_service` mapping. Validate the input in `Commands.cs`.
+4. **Tests**: drive a fake HA connection with recorded JSON. Look at `tests/Floorboard.Core.Tests/Ha/HaTests.cs` and use invented entity ids.
+5. **Bus doc**: update `docs/STATE-BUS.md` (version and change log).
+6. **Panel**: add types in `protocol.ts`/`model.ts`, apply deltas in the store, and add the UI. Add vitest tests for any logic.
+7. **Live check**: if you have a real HA, do a read-only check, then a single gentle control test.
+
+## Job 1: building a floor plan
+
+The goal is an SVG of the home plus a `floorplan.json` that places devices. What works best is an iterative loop with the owner. Don't
+try to get it perfect in one pass.
+
+### Step 1: get a source drawing
+Ask the owner for a sketch, photo or exported plan, ideally with a few known measurements. A hand drawing photographed top-down is
+fine. Settle the orientation early ("which way up do you want it on the panel?"). Later, check the orientation with the owner before
+fine detail.
+
+### Step 2: describe the plan as data, then generate the SVG
+Don't hand-edit SVG. Write a small generator script (Python is fine) that holds the plan as data and emits both files:
+
+- **`ROOMS`**: `id`, polygon points, a label position, and the HA **area name** it links to. Room ids are `room-<slug>`.
+- **`OUTER`**: the outer wall polyline, plus **`WALLS`**: interior wall segments. Draw walls as `<polyline>`/`<line>` in `<g id="walls">`, never as polygons: polygons are tappable and would swallow room taps.
+- **`DOORS`**: hinge point, swing end, and which side. Bifolds and sliders are separate lists. Put them in `<g id="doors" class="swings">`.
+- **`FIXTURES`**: counters, cabinets, fridge, tub and vanity. Use simple rectangles with class `fixture` in `<g id="fixtures">`.
+- **Furniture**: keep it in the data but behind a flag. Owners often want it hidden at first.
+- **Light markers** that aren't (yet) linked devices: pot, pendant, ceiling and lamp symbols. Pots in a grid sit square to the room.
+- **`DEVICES`**: `kind`, name and x/y. These become `floorplan.json` `devices[]`. Names must equal the HA names.
+
+Work in the source drawing's pixel coordinates, and transform them once (offset and margin) into the SVG `viewBox`. That way new markups
+from the owner map straight in. Emit numbered drafts (`draft1/`, `draft2/`...) so you can go back.
+
+Rules that keep the panel happy:
+- **Room shapes**: one closed `<polygon>`/`<rect>`/`<path>` per room, with no `transform` on room shapes (glows are redrawn from the shape's own
+  attributes). Every room shape is a room, so no decorative polygons.
+- **Outside areas**: a patio or yard is a room too. Class `room yard fit` keeps it in the fitted view.
+- **Drawn layers**: fixtures, doors, icons, light spots and walls get `pointer-events: none` in the panel. Keep them in their groups.
+- **Plain SVG**: no filters, masks, gradients, embedded bitmaps or webfonts. Keep it under about 200 KB.
+- **viewBox**: `floors[].viewBox` must equal the SVG `viewBox`.
+
+### Step 3: render, then markup rounds
+Render each draft to a PNG with the panel's CSS (Playwright: load the SVG in a page with the panel styles, then take a screenshot). Give the
+owner a **"plan for markup"** image, then ask them to draw on it in colours and tell you the legend. For example: red = doors, green = bifold doors, purple =
+fridge, orange = kitchen cabinets, brown = tall cabinets, blue = desks, yellow dots = lights. Read their markup, update the data and render
+again. Expect 3 to 6 rounds. Things that went wrong before and are worth checking each round:
+- Labels overlapping walls or fixtures. Place labels by hand in a `LABELS` table rather than at the centroid.
+- Room polygons overlapping in halls and around closets.
+- Pot lights in rectangles should be square to the walls and evenly spaced.
+- Minimal furniture icons can read as noise. Ask before adding them.
+
+### Step 4: link devices
+1. List the HA areas and entities with a read-only WebSocket script (`config/area_registry/list`, `config/device_registry/list`,
+   `config/entity_registry/list`, `get_states`). Resolve each entity's area as the entity's `area_id`, or else its device's `area_id`.
+2. Make the HA areas match the plan's rooms. With the owner's OK, you can move entities or devices between areas, or rename them, using
+   `config/entity_registry/update` (`area_id`, `name`) or `config/device_registry/update`. An entity without a name of its own
+   can't take an area of its own, so set the area on its device instead. **Back up** the old values to a JSON file before changing anything.
+3. Watch for wall switches that HA exposes as `switch.*`, not `light.*`. The HA source maps them as on/off lights when the id or name
+   contains "light" or "bulb". Indicator `*_led`, motion and camera switches are skipped. Use `ha.exclude` globs in `config.json` to hide junk entities.
+4. Place each device at a sensible spot: the light's actual position, or a thermostat on the wall where it hangs.
+
+### Step 5: install
+Copy `apartment.svg` (any name) and `floorplan.json` into the host's `floorplansDir`, raise `rev.txt` by 1, and restart (or use
+`floorplan.save` over the bus). Then open the panel and check:
+- every room links to an area
+- the "N unmatched" pill is empty
+- tapping a room opens its popup
+- a lit light glows in the right room
+
+The owner can then fine-tune device positions in the panel's edit mode and press Save.
+
+## Job 2: the rest of the app
+
+### Running it
+```sh
+dotnet run --project src/Floorboard.Host -- --data ./data        # needs data/config.json + data/secrets/ha-token
+cd panel && npm run dev                                           # proxies WebSocket and /api to :8095
+```
+Use `GET /status` to see source health, model counts, bus clients and players.
+
+### Media
+- HA speakers (`kind: "ha"` in `players.json`, or `haAutoPlayers` by platform) cover Sonos, WiiM (`linkplay`) and anything else that
+  is an HA `media_player`. See [docs/MEDIA-HA.md](docs/MEDIA-HA.md).
+- Browse uses HA `media_player/browse_media`. Playing the Plex library on a speaker uses `plex://<serverId>/<ratingKey>`.
+- Turntable streamers such as SpinSync show up as HA media players and work the same way.
+
+### Security tab (in progress)
+Cameras and the alarm come from Home Assistant:
+- **Cameras**: `camera.*`, for example from UniFi Protect. Snapshots and MJPEG go through the host (`/api/camera/<id>/...`), which adds the HA token.
+  The panel never sees HA URLs or tokens.
+- **Alarm**: `alarm_control_panel.*`, for example Elk. It has a state (disarmed / armed_home / armed_away / armed_night / arming / pending /
+  triggered), arm and disarm commands with the user's code typed on the panel keypad (passed to HA, never stored), plus zones from
+  `binary_sensor.*` (door, window, motion) in the same areas.
+
+### Style
+- **Visual**: dark glass panels, rounded cards, and the tokens in `panel/src/app.css` (`--glow`, `--warm`, `--lightglow`). Design for 1280x800, touch first, with large hit areas.
+- **Code**: Core is `netstandard2.0` (no newer C# library APIs), while the Host is .NET 8. Keep files focused, and keep comments for behaviour, not history.

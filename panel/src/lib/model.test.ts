@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, mediaStatus, modeLabel, roomThermostats, setpointText, stepSetpoint } from './model';
+import type { Player, Snapshot, Thermostat } from './protocol';
+
+const snap = (): Snapshot => ({
+  v: 1, type: 'snapshot', seq: 10,
+  rooms: [{ id: 1, name: 'Kitchen' }],
+  lights: [{ id: 5, name: 'Ceiling', roomId: 1, level: 0, on: false, online: true }, { id: 6, name: 'Under', roomId: 1, level: 0.2, on: true, online: true }],
+  scenes: [], players: [],
+  media: [{ id: 9, roomId: 1, name: 'Kitchen', power: 'on', sourceId: 2, volume: 0.22, muted: false, volumeControl: 'discrete', sources: [{ id: 2, name: 'Radio' }] }],
+});
+
+describe('model', () => {
+  it('applies a snapshot and counts lights', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    expect(m.loaded).toBe(true); expect(lightsOn(m, 1)).toEqual({ on: 1, total: 2 }); expect(mediaStatus(m, 1)).toBe('Radio · 22%');
+  });
+  it('applies deltas in order', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'light', id: 5, prop: 'level', value: 0.3 }, { k: 'light', id: 5, prop: 'on', value: true }] })).toBe('ok');
+    expect(m.lights[0].level).toBe(0.3); expect(m.seq).toBe(11);
+  });
+  it('ignores stale deltas, flags gaps and unknown ids', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 10, changes: [{ k: 'light', id: 5, prop: 'level', value: 1 }] })).toBe('stale');
+    expect(m.lights[0].level).toBe(0);
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 12, changes: [] })).toBe('gap');
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 13, changes: [{ k: 'light', id: 99, prop: 'level', value: 1 }] })).toBe('unknown');
+  });
+  it('removes entities', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'light', id: 6, prop: '_removed', value: true }] });
+    expect(m.lights.map((l) => l.id)).toEqual([5]);
+  });
+  it('needs a snapshot first', () => { expect(applyDelta(emptyModel(), { v: 1, type: 'delta', seq: 1, changes: [] })).toBe('notloaded'); });
+  it('reports media states', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    m.media[0].muted = true; expect(mediaStatus(m, 1)).toBe('Radio · muted');
+    m.media[0].power = 'off'; expect(mediaStatus(m, 1)).toBe('Media off'); expect(mediaStatus(m, 2)).toBe('');
+  });
+});
+
+describe('progress interpolation', () => {
+  const p = (o: Partial<Player>): Player => ({ id: 'p', name: 'P', kind: 'player', online: true, state: 'playing', title: '', artist: '', album: '', artUrl: null, durationMs: 200000, positionMs: 10000, positionAt: 1000, shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: null, ...o });
+  it('adds elapsed time while playing', () => { expect(interpolatePosition(p({}), 4000)).toBe(13000); });
+  it('holds while paused', () => { expect(interpolatePosition(p({ state: 'paused' }), 99999)).toBe(10000); });
+  it('clamps to the duration and never goes negative', () => {
+    expect(interpolatePosition(p({}), 10_000_000)).toBe(200000); expect(interpolatePosition(p({ positionMs: -5, state: 'stopped' }), 0)).toBe(0);
+  });
+  it('formats time', () => { expect(formatTime(65000)).toBe('1:05'); expect(formatTime(0)).toBe('0:00'); });
+});
+
+const thermo = (o: Partial<Thermostat> = {}): Thermostat => ({
+  id: 77, name: 'Therm-A', roomId: 1, currentTemp: 69, setpoint: null, setpointHeat: 69, setpointCool: 76, mode: 'auto',
+  availableModes: ['off', 'heat', 'cool', 'auto'], units: 'F', step: 1, online: true, ...o,
+});
+
+describe('climate (STATE-BUS v1.3)', () => {
+  it('loads thermostats from the snapshot, and an older snapshot without them still loads', () => {
+    const m = emptyModel(); applySnapshot(m, { ...snap(), thermostats: [thermo()] });
+    expect(roomThermostats(m, 1).map((t) => t.name)).toEqual(['Therm-A']); expect(roomThermostats(m, 2)).toEqual([]);
+    const o = emptyModel(); applySnapshot(o, snap()); expect(o.thermostats).toEqual([]);
+  });
+  it('applies thermostat deltas, nulls and removals', () => {
+    const m = emptyModel(); applySnapshot(m, { ...snap(), thermostats: [thermo()] });
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'thermostat', id: 77, prop: 'setpointHeat', value: 70 }, { k: 'thermostat', id: 77, prop: 'mode', value: 'heat' }, { k: 'thermostat', id: 77, prop: 'availableModes', value: ['off', 'heat'] }] })).toBe('ok');
+    expect(m.thermostats[0]).toMatchObject({ setpointHeat: 70, mode: 'heat', availableModes: ['off', 'heat'] });
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 12, changes: [{ k: 'thermostat', id: 77, prop: 'currentTemp', value: null }] })).toBe('ok'); expect(m.thermostats[0].currentTemp).toBeNull();
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 13, changes: [{ k: 'thermostat', id: 99, prop: 'mode', value: 'off' }] })).toBe('unknown');
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 14, changes: [{ k: 'thermostat', id: 77, prop: '_removed', value: true }] })).toBe('ok'); expect(m.thermostats).toEqual([]);
+  });
+  it('formats temperatures, setpoints and modes', () => {
+    expect(fmtTemp(69, 'F')).toBe('69°F'); expect(fmtTemp(21.54, 'C')).toBe('21.5°C'); expect(fmtTemp(null, 'F')).toBe('--');
+    expect(setpointText(thermo())).toBe('Heat 69 · Cool 76'); expect(setpointText(thermo({ setpointHeat: null, setpointCool: null, setpoint: 21.5, units: 'C' }))).toBe('Setpoint 21.5');
+    expect(setpointText(thermo({ setpointHeat: null, setpointCool: null }))).toBe('');
+    expect(modeLabel('heat_cool')).toBe('Heat cool'); expect(modeLabel('')).toBe('');
+  });
+  it('steps setpoints by the step, snapped and clamped to a sane range', () => {
+    expect(stepSetpoint(69, 1, 1, 'F')).toBe(70); expect(stepSetpoint(69.5, -1, 1, 'F')).toBe(69); expect(stepSetpoint(21, 1, 0.5, 'C')).toBe(21.5);
+    expect(stepSetpoint(100, 1, 1, 'F')).toBe(100); expect(stepSetpoint(40, -1, 1, 'F')).toBe(40); expect(stepSetpoint(null, 1, 1, 'F')).toBe(71);
+  });
+});

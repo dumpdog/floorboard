@@ -1,0 +1,12 @@
+{
+  "port": 8095,
+  "source": "ha",
+  "ha": {
+    "url": "http://homeassistant.local:8123",
+    "tokenFile": "/data/secrets/ha-token",
+    "exclude": [ "light.*_test" ]
+  },
+  "playersFile": "/data/players.json",
+  "floorplansDir": "/data/floorplans",
+  "plexTokenFile": "/data/secrets/plex-token"
+}

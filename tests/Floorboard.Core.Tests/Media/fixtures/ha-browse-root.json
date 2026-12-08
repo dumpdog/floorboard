@@ -1,0 +1,123 @@
+{
+ "title": "Sonos",
+ "media_class": "directory",
+ "media_content_type": "root",
+ "media_content_id": "",
+ "children_media_class": "directory",
+ "can_play": false,
+ "can_expand": true,
+ "can_search": false,
+ "search_media_classes": null,
+ "thumbnail": null,
+ "not_shown": 0,
+ "children": [
+  {
+   "title": "Favorites",
+   "media_class": "directory",
+   "media_content_type": "favorites",
+   "media_content_id": "",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/sonos/logo.png"
+  },
+  {
+   "title": "Plex",
+   "media_class": "app",
+   "media_content_type": "plex",
+   "media_content_id": "",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/plex/logo.png"
+  },
+  {
+   "title": "AI generated images",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://ai_task",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/ai_task/logo.png"
+  },
+  {
+   "title": "Camera",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://camera",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/camera/logo.png"
+  },
+  {
+   "title": "Image",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://image",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/image/logo.png"
+  },
+  {
+   "title": "Image upload",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://image_upload",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/image_upload/logo.png"
+  },
+  {
+   "title": "My media",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://media_source",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/media_source/logo.png"
+  },
+  {
+   "title": "Radio Browser",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://radio_browser",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/radio_browser/logo.png"
+  },
+  {
+   "title": "Text-to-speech",
+   "media_class": "app",
+   "media_content_type": "app",
+   "media_content_id": "media-source://tts",
+   "children_media_class": null,
+   "can_play": false,
+   "can_expand": true,
+   "can_search": false,
+   "search_media_classes": null,
+   "thumbnail": "/api/brands/integration/tts/logo.png"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+  "samples": [
+    {
+      "EventType": "cp.device:stateChanged",
+      "PropertyValues": {
+        "53445": {
+          "cp.driverConfiguration:driverLoadingStatus": "Loaded",
+          "cp.driverInformation:version": "1.0.0",
+          "cp.driverConfiguration:configurationItems": [
+            {
+              "Id": "_Host_",
+              "Title": "IP Address / Hostname",
+              "Value": {
+                "CurrentValue": "door-station.local"
+              }
+            }
+          ],
+          "status": "Online"
+        }
+      }
+    }
+  ]
+}

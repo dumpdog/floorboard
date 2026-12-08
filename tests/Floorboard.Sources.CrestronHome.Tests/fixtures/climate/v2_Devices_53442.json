@@ -1,0 +1,17 @@
+{
+  "Name": "Office Thermostat",
+  "LocationId": 52515,
+  "UxCategory": "HVAC",
+  "Manufacturer": "Acme",
+  "Model": "Wall Thermostat",
+  "Controllable": true,
+  "Id": 53442,
+  "Commands": [
+    "deviceName:setName"
+  ],
+  "PropertyValues": {
+    "cp.driverConfiguration:driverLoadingStatus": "NotLoaded",
+    "onlineIndicator:isOnline": false,
+    "readyIndicator:isReady": false
+  }
+}

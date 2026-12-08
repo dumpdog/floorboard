@@ -1,0 +1,18 @@
+# Only what the image build needs gets in. NEVER the secrets or data folders.
+secrets
+**/secrets
+data
+*.token
+plex-token*
+inbox*.json
+.git
+.gitignore
+**/node_modules
+**/bin
+**/obj
+**/dist
+docs
+deploy
+samples/*.json
+tests
+panel/screenshots

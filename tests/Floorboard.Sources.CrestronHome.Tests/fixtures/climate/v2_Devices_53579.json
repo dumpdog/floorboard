@@ -1,0 +1,30 @@
+{
+  "Name": "Therm-A",
+  "LocationId": 52515,
+  "UxCategory": "HVAC",
+  "Manufacturer": "Acme",
+  "Model": "Thermostat",
+  "Controllable": true,
+  "Id": 53579,
+  "Commands": [
+    "setHeatSet",
+    "setCoolSet",
+    "setModeSel"
+  ],
+  "PropertyValues": {
+    "cp.driverConfiguration:driverLoadingStatus": "Loaded",
+    "onlineIndicator:isOnline": false,
+    "readyIndicator:isReady": false,
+    "status": "Idle 69\u00b0",
+    "units": "Fahrenheit",
+    "temp": 69.0,
+    "zoneTitle": "Thermostat",
+    "heatSet": 69.0,
+    "coolSet": 76.0,
+    "heatSetC": 20.5,
+    "coolSetC": 24.5,
+    "modeSel": "Auto",
+    "fanSel": "Auto",
+    "extension:uiDefinition": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<uidefinition><version ver=\"3.0\"/><tile icon=\"{tileIcon}\" status=\"{status}\" navigation=\"show:main\"/><layouts><layout id=\"main\" isdefaultlayout=\"#true\"><controls><thermostat id=\"th\" title=\"{zoneTitle}\" setpointheat=\"{heatSet}\" setpointcool=\"{coolSet}\" heatmodeenabled=\"#true\" coolmodeenabled=\"#true\" automodeenabled=\"#false\" currenttemperature=\"{temp}\" currenttemperaturelabel=\"{status}\" temperatureunits=\"{units}\"/><buttongroup><selectorbutton id=\"mode\" label=\"^mode\" value=\"{modeSel}\"/></buttongroup></controls></layout></layouts></uidefinition>"
+  }
+}
