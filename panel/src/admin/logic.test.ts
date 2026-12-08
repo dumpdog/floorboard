@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl } from './logic';
+import type { Opening } from '../lib/floorplan/types';
+import type { SecuritySensor } from '../lib/protocol';
+import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord, unplacedDoorSensors, updateOpening, wallSegments } from './logic';
 
 describe('exclude patterns', () => {
   it('matches like the host: case-insensitive, * wildcard, whole id', () => {
@@ -159,9 +161,66 @@ describe('floors of floorplan.json', () => {
     expect(d.floors?.map((f) => f.id)).toEqual(['ground']); expect(d.rooms).toHaveLength(1); expect(d.devices?.map((x) => x.name)).toEqual(['L1', 'L3']);
     const g = deleteFloor(doc(), 'ground');
     expect(g.floors?.map((f) => f.id)).toEqual(['up']); expect(g.rooms?.map((r) => r.svgId)).toEqual(['b']); expect(g.devices?.map((x) => x.name)).toEqual(['L2']);
-    expect(floorContents(doc(), 'ground')).toEqual({ rooms: 1, devices: 2 });
+    expect(floorContents(doc(), 'ground')).toEqual({ rooms: 1, devices: 2, openings: 0 });
   });
   it('never deletes the last floor or an unknown one', () => {
     const one = deleteFloor(doc(), 'up'); expect(deleteFloor(one, 'ground')).toBe(one); const d = doc(); expect(deleteFloor(d, 'zz')).toBe(d);
+  });
+});
+describe('openings in the Floor plan tab', () => {
+  const sen = (id: number, name: string, p: Partial<SecuritySensor> = {}): SecuritySensor => ({ id, name, roomId: 1, online: true, class: 'door', on: false, entityId: 'binary_sensor.' + name.toLowerCase().replace(/\W+/g, '_'), ...p });
+  const sensors = [sen(1, 'Front Door'), sen(2, 'Back Door', { on: true }), sen(3, 'Hall Window', { class: 'window', online: false }), sen(4, 'Hall Motion', { class: 'motion' }), sen(5, 'Zed Window', { class: 'window' })];
+  const base = (): PlanDoc => ({ version: 1, floors: [{ id: 'g', name: 'Ground', svg: 'floorplans/g.svg' }, { id: 'u', name: 'Up', svg: 'floorplans/u.svg' }], rooms: [], devices: [] });
+  const o = (id: string, p: Partial<Opening> = {}): Opening => ({ id, type: 'window', floorId: 'g', x: 1, y: 2, angle: 0, length: 80, ...p });
+
+  it('add, update and delete; the openings key disappears with the last one', () => {
+    let d = addOpening(base(), o('o1')); expect(d.openings).toHaveLength(1);
+    d = updateOpening(d, 'o1', { x: 10, label: 'Bay' }); expect(d.openings![0]).toMatchObject({ x: 10, label: 'Bay' });
+    d = updateOpening(d, 'o1', { label: '' }); expect('label' in d.openings![0]).toBe(false);
+    d = deleteOpening(d, 'o1'); expect('openings' in d).toBe(false);
+  });
+  it('update keeps the length inside the type limits', () => {
+    const d = addOpening(base(), o('o1'));
+    expect(updateOpening(d, 'o1', { length: 5 }).openings![0].length).toBe(24); expect(updateOpening(d, 'o1', { length: 9999 }).openings![0].length).toBe(400);
+    expect(updateOpening(d, 'o1', { length: 9999 }, 2).openings![0].length).toBe(800);
+  });
+  it('update with false removes flip', () => { const d = addOpening(base(), o('o1', { type: 'door-exterior', flip: true })); expect('flip' in updateOpening(d, 'o1', { flip: false }).openings![0]).toBe(false); });
+  it('linking writes the name and the entity id, unlinking clears both', () => {
+    let d = linkSensor(addOpening(base(), o('o1')), 'o1', sensors[0]);
+    expect(d.openings![0]).toMatchObject({ sensor: 'Front Door', sensorEntity: 'binary_sensor.front_door' });
+    d = linkSensor(d, 'o1', { name: 'Old Host Sensor', entityId: undefined }); expect(d.openings![0].sensor).toBe('Old Host Sensor'); expect('sensorEntity' in d.openings![0]).toBe(false);
+    d = linkSensor(d, 'o1', null); expect('sensor' in d.openings![0]).toBe(false);
+  });
+  it('the drop-down lists the current sensor first, then free sensors, then taken ones; motion sensors are left out', () => {
+    let d = addOpening(addOpening(addOpening(base(), o('o1')), o('o2')), o('o3'));
+    d = linkSensor(d, 'o1', sensors[2]); d = linkSensor(d, 'o2', sensors[0]);
+    const c = sensorChoices(d, 'o1', sensors);
+    expect(c.map(x => x.sensor.name)).toEqual(['Hall Window', 'Back Door', 'Zed Window', 'Front Door']);
+    expect(c.map(x => x.group)).toEqual(['current', 'free', 'free', 'taken']);
+    expect(c[0].label).toBe('Hall Window - offline'); expect(c[1].label).toBe('Back Door - OPEN'); expect(c[3].label).toContain('used by Window');
+    expect(sensorChoices(d, 'o3', sensors).every(x => x.group !== 'current')).toBe(true);
+  });
+  it('sensor words', () => { expect(sensorWord(sensors[0])).toBe('closed'); expect(sensorWord(sensors[1])).toBe('OPEN'); expect(sensorWord(sensors[2])).toBe('offline'); expect(sensorWord(sen(9, 'm', { class: 'motion', on: true }))).toBe('active'); });
+  it('rows warn about openings with no sensor and sensors that are not on the bus', () => {
+    let d = addOpening(addOpening(addOpening(base(), o('o1')), o('o2', { floorId: 'u', sensor: 'Gone' })), o('o3', { type: 'door-garage', label: 'Big' }));
+    d = linkSensor(d, 'o3', sensors[1]);
+    const r = openingRows(d, sensors);
+    expect(r.map(x => x.warn)).toEqual(['no sensor', 'sensor not found', '']); expect(r[1].floor).toBe('Up'); expect(r[2]).toMatchObject({ type: 'Garage door', label: 'Big', sensor: 'Back Door', state: 'OPEN' });
+    expect(openingRows(d, null).map(x => x.warn)).toEqual(['no sensor', '', '']);   // no sensor list: nothing to compare with
+  });
+  it('unplaced door and window sensors', () => {
+    const d = linkSensor(addOpening(base(), o('o1')), 'o1', sensors[0]);
+    expect(unplacedDoorSensors(d, sensors).map(s => s.name)).toEqual(['Back Door', 'Hall Window', 'Zed Window']);
+  });
+  it('typed lengths and angles', () => {
+    expect(parseLength('90', 'window')).toBe(90); expect(parseLength('10', 'window')).toBeNull(); expect(parseLength('500', 'window')).toBeNull(); expect(parseLength('abc', 'window')).toBeNull(); expect(parseLength('150', 'door-garage')).toBe(150); expect(parseLength('50', 'window', 2)).toBe(50);
+    expect(parseAngle('-15')).toBe(-15); expect(parseAngle('7.5')).toBe(7.5); expect(parseAngle('x')).toBeNull();
+  });
+  it('wall segments from polylines', () => {
+    expect(wallSegments(['0,0 10,0 10,5', 'bad', '1,1'])).toEqual([[{ x: 0, y: 0 }, { x: 10, y: 0 }], [{ x: 10, y: 0 }, { x: 10, y: 5 }]]);
+  });
+  it('deleting a floor takes its openings along', () => {
+    const d = addOpening(addOpening(base(), o('o1')), o('o2', { floorId: 'u' }));
+    expect(deleteFloor(d, 'u').openings!.map(x => x.id)).toEqual(['o1']); expect(floorContents(d, 'u').openings).toBe(1);
   });
 });

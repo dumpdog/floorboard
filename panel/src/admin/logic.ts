@@ -1,4 +1,7 @@
 // Pure helpers of the admin page (no DOM, no network) so they can be unit tested.
+import { isOpeningSensor, matchSensor, opensSensor, TYPE_LABEL, MIN_LENGTH, MAX_LENGTH } from '../lib/floorplan/openings';
+import type { Opening } from '../lib/floorplan/types';
+import type { SecuritySensor } from '../lib/protocol';
 
 /** Same rule as the host (GlobRules.IsValid): an entity id pattern like light.kitchen_* . */
 const PATTERN = /^[A-Za-z0-9_.*-]{1,120}$/;
@@ -133,7 +136,7 @@ export function healthLevel(h: string): 'ok' | 'warn' | 'bad' {
 
 // ---- floors of floorplan.json (the Floors card of the Floor plan tab; same document shape as docs/FLOORPLAN.md) ----
 
-export type PlanDoc = { version?: number; floors?: PlanFloor[]; rooms?: { floorId?: string; [k: string]: unknown }[]; devices?: { floorId?: string; [k: string]: unknown }[]; [k: string]: unknown };
+export type PlanDoc = { version?: number; floors?: PlanFloor[]; rooms?: { floorId?: string; [k: string]: unknown }[]; devices?: { floorId?: string; [k: string]: unknown }[]; openings?: Opening[]; [k: string]: unknown };
 export type PlanFloor = { id: string; name?: string; svg: string; viewBox?: string; level?: number; short?: string; [k: string]: unknown };
 
 /** The viewBox of an SVG text ("0 0 1000 640"): its viewBox attribute, else "0 0 width height" from numeric width and height. null when neither is usable. */
@@ -194,11 +197,97 @@ export function deleteFloor(doc: PlanDoc, id: string): PlanDoc {
   const out: PlanDoc = { ...doc, floors: floors.filter(f => f.id !== id) };
   if (doc.rooms) out.rooms = doc.rooms.filter(r => !on(r));
   if (doc.devices) out.devices = doc.devices.filter(d => !on(d));
+  if (doc.openings) out.openings = doc.openings.filter(o => !on(o));
   return out;
 }
 
 /** What deleting a floor takes with it, for the confirm text. */
-export function floorContents(doc: PlanDoc, id: string): { rooms: number; devices: number } {
+export function floorContents(doc: PlanDoc, id: string): { rooms: number; devices: number; openings: number } {
   const first = doc.floors?.[0]?.id, on = (x: { floorId?: string }) => (x.floorId || first) === id;
-  return { rooms: (doc.rooms ?? []).filter(on).length, devices: (doc.devices ?? []).filter(on).length };
+  return { rooms: (doc.rooms ?? []).filter(on).length, devices: (doc.devices ?? []).filter(on).length, openings: (doc.openings ?? []).filter(on).length };
+}
+// ---- doors and windows (openings[]) of the Floor plan tab's editor ----
+
+/** Add an opening (the document gets an openings[] when it had none). */
+export function addOpening(doc: PlanDoc, o: Opening): PlanDoc { return { ...doc, openings: [...(doc.openings ?? []), o] }; }
+
+/** Change fields of one opening; undefined values remove an optional field. Length is kept inside the limits of its type. */
+export function updateOpening(doc: PlanDoc, id: string, patch: Partial<Opening>, unit = 1): PlanDoc {
+  return {
+    ...doc, openings: (doc.openings ?? []).map(o => {
+      if (o.id !== id) return o;
+      const n: Opening = { ...o };
+      for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === '' || v === false) delete (n as unknown as Record<string, unknown>)[k]; else (n as unknown as Record<string, unknown>)[k] = v; }
+      n.length = Math.round(Math.min(MAX_LENGTH[n.type] * unit, Math.max(MIN_LENGTH[n.type] * unit, Number.isFinite(n.length) ? n.length : MIN_LENGTH[n.type] * unit)) * 10) / 10;
+      return n;
+    }),
+  };
+}
+
+/** Remove an opening; the document loses its openings[] when it was the last one. */
+export function deleteOpening(doc: PlanDoc, id: string): PlanDoc {
+  const rest = (doc.openings ?? []).filter(o => o.id !== id);
+  const out: PlanDoc = { ...doc }; if (rest.length > 0) out.openings = rest; else delete out.openings;
+  return out;
+}
+
+/** Link an opening to a sensor (name and, when the host reports it, entity id), or unlink it with null. */
+export function linkSensor(doc: PlanDoc, id: string, s: Pick<SecuritySensor, 'name' | 'entityId'> | null): PlanDoc {
+  return updateOpening(doc, id, s ? { sensor: s.name, sensorEntity: s.entityId || undefined } : { sensor: undefined, sensorEntity: undefined });
+}
+
+/** Live state word of a sensor for lists and drop-downs. */
+export const sensorWord = (s: Pick<SecuritySensor, 'online' | 'on' | 'class'>): string => !s.online ? 'offline' : s.on ? (s.class === 'garage_door' || s.class === 'door' || s.class === 'window' || s.class === 'opening' ? 'OPEN' : 'active') : 'closed';
+
+export interface SensorChoice { sensor: SecuritySensor; group: 'current' | 'free' | 'taken'; takenBy?: string; label: string }
+
+/** The drop-down of the opening `openingId`: its own sensor first, then door/window sensors nobody uses yet, then the ones another opening uses. Each with its live state. */
+export function sensorChoices(doc: PlanDoc, openingId: string, sensors: SecuritySensor[]): SensorChoice[] {
+  const ops = doc.openings ?? [], me = ops.find(o => o.id === openingId);
+  const mine = me ? matchSensor(me, sensors) : undefined;
+  const out: SensorChoice[] = [];
+  const rank = { current: 0, free: 1, taken: 2 };
+  for (const s of sensors) {
+    if (!isOpeningSensor(s) && s !== mine) continue;
+    const user = ops.find(o => o.id !== openingId && opensSensor(o, s));
+    const group = s === mine ? 'current' : user ? 'taken' : 'free';
+    out.push({ sensor: s, group, takenBy: user ? (user.label || TYPE_LABEL[user.type]) + ' (' + user.id + ')' : undefined, label: s.name + ' - ' + sensorWord(s) + (user ? ' - used by ' + (user.label || TYPE_LABEL[user.type]) : '') });
+  }
+  return out.sort((a, b) => rank[a.group] - rank[b.group] || a.sensor.name.localeCompare(b.sensor.name));
+}
+
+export interface OpeningRow { id: string; type: string; floor: string; label: string; sensor: string; state: string; warn: '' | 'no sensor' | 'sensor not found' }
+
+/** One row per opening for the list view: what it is, where, which sensor and its live state, and a warning when the link is missing or broken. `sensors` null = the list could not be loaded (no warnings about unknown sensors then). */
+export function openingRows(doc: PlanDoc, sensors: SecuritySensor[] | null): OpeningRow[] {
+  const floorName = (id: string) => (doc.floors ?? []).find(f => f.id === id)?.name ?? id;
+  return (doc.openings ?? []).map(o => {
+    const linked = !!((o.sensor ?? '').trim() || (o.sensorEntity ?? '').trim()), s = sensors ? matchSensor(o, sensors) : undefined;
+    const warn = !linked ? 'no sensor' : sensors && !s ? 'sensor not found' : '';
+    return { id: o.id, type: TYPE_LABEL[o.type], floor: floorName(o.floorId), label: o.label ?? '', sensor: s?.name ?? o.sensor ?? o.sensorEntity ?? '', state: s ? sensorWord(s) : '', warn };
+  });
+}
+
+/** Door and window sensors with no opening yet (the warning badge of the editor). */
+export function unplacedDoorSensors(doc: PlanDoc, sensors: SecuritySensor[]): SecuritySensor[] {
+  return sensors.filter(s => isOpeningSensor(s) && !(doc.openings ?? []).some(o => opensSensor(o, s)));
+}
+
+/** A length typed in the editor: a number inside the type's limits, else null. */
+export function parseLength(text: string, type: Opening['type'], unit = 1): number | null {
+  const t = text.trim(); if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = Number(t); return n >= MIN_LENGTH[type] * unit && n <= MAX_LENGTH[type] * unit ? n : null;
+}
+/** An angle typed in the editor, any number of degrees (negative allowed); null when it is not a number. */
+export function parseAngle(text: string): number | null { const t = text.trim(); return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null; }
+
+/** Wall segments of a plan SVG: the points of every polyline, polygon and line inside #walls (read with a DOMParser by the editor, so this takes the plain data). */
+export function wallSegments(polylines: string[]): [{ x: number; y: number }, { x: number; y: number }][] {
+  const out: [{ x: number; y: number }, { x: number; y: number }][] = [];
+  for (const p of polylines) {
+    const n = p.trim().split(/[\s,]+/).map(Number);
+    if (n.length < 4 || n.length % 2 !== 0 || n.some(v => !Number.isFinite(v))) continue;
+    for (let i = 0; i + 3 < n.length; i += 2) out.push([{ x: n[i], y: n[i + 1] }, { x: n[i + 2], y: n[i + 3] }]);
+  }
+  return out;
 }

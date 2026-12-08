@@ -1,4 +1,5 @@
 import { api, ApiError, getText } from './api';
+import { openingsEditor } from './openings';
 import { clear, field, h, statusLine, toggle } from './dom';
 import {
   addHaPlayer, addPlexamp, formatBytes, formatUptime, healthLevel, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
@@ -312,7 +313,7 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
       const short = h('input', { type: 'text', value: f.short ?? '', maxlength: '3', placeholder: 'auto', 'aria-label': 'Short label of ' + f.id });
       const del = btn('Delete', async () => {
         const c = floorContents(doc, f.id);
-        if (!confirm('Delete the floor ' + (f.name ?? f.id) + ' with its ' + c.rooms + ' room(s) and ' + c.devices + ' placed device(s)? The SVG file stays in the file list.')) return;
+        if (!confirm('Delete the floor ' + (f.name ?? f.id) + ' with its ' + c.rooms + ' room(s), ' + c.devices + ' placed device(s) and ' + c.openings + ' door(s) and window(s)? The SVG file stays in the file list.')) return;
         const cur = readDoc(); if (!cur) return;
         if ((cur.floors ?? []).length < 2) { floorSt.set('The last floor cannot be deleted.', 'bad'); return; }
         writeDoc(deleteFloor(cur, f.id)); floorSt.set(''); if (await saveCurrent()) { floorSt.set('Floor deleted and saved.', 'ok'); renderFloors(); }
@@ -322,6 +323,7 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
         field('Name', name), field('Level', level), field('Short', short), del) };
     });
     floorsEl.append(...rows.map((r) => r.el));
+    void editor.refresh();   // the editor reads the same text, so it follows floor changes and reverts
     floorsEl.append(h('div', { class: 'row wrap' }, btn('Save floors', async () => {
       let cur = readDoc(); if (!cur) return;
       for (const r of rows) {
@@ -332,6 +334,7 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
       writeDoc(cur); if (await saveCurrent()) { floorSt.set('Floors saved. Open panels reload them now.', 'ok'); renderFloors(); }
     }, 'primary'), floorSt.el));
   }
+  const editor = openingsEditor({ readDoc, writeDoc, save: saveCurrent, loadSvg: (file) => getText('floorplans/' + file) });
   const nfFile = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); const nfName = h('input', { type: 'text', placeholder: 'Upstairs' });
   const nfLevel = h('input', { type: 'text', inputmode: 'numeric', placeholder: '1' }); const nfShort = h('input', { type: 'text', maxlength: '3', placeholder: 'auto' }); const nfSt = statusLine();
   const addBtn = btn('Add floor', async () => {
@@ -357,6 +360,8 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
   root.append(
     card('Floors', h('p', { class: 'hint small' }, 'Floors are shown in level order (0 = ground, negative = basement); without levels the order of floors[] is used. The panel shows a level indicator when there is more than one floor, and a swipe up or down on the plan changes floor.'),
       floorsEl),
+    card('Doors and windows', h('p', { class: 'hint small' }, 'Place doors (exterior, interior, garage) and windows on a floor and link each to its security sensor. The Security tab of the panel then shows them with the live state of the sensor. Windows and doors can be resized.'),
+      editor.el),
     card('Add a floor', h('p', { class: 'hint small' }, 'Upload the floor\'s SVG (sanitised, viewBox read from the file), give it a name and a level. Rooms and devices are placed afterwards in the panel\'s edit mode.'),
       field('SVG file', nfFile), field('Name', nfName), field('Level', nfLevel, '0 = ground, -1 = basement, 1 = first floor up. Optional.'), field('Short label', nfShort, 'Shown in the level indicator. Optional: G, B or the level number by default.'),
       h('div', { class: 'row wrap' }, addBtn, nfSt.el)),

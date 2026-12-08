@@ -7,12 +7,24 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 | Overview | version, uptime, source health, counts, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id) |
 | Home Assistant | source (Home Assistant or Crestron Home), address, access token (write-only), **Test connection**, `ha.exclude` rules with a live preview of what they hide |
 | Speakers | the `players.json` list: reorder, rename, remove, add from the Home Assistant media players found, add Plexamp, Plex token (write-only), automatic players |
-| Floor plan | floors (name, level, short label; add a floor from an SVG, with the viewBox read from the file; delete a floor with its rooms and devices), file list, upload an SVG (sanitised), edit `floorplan.json` with validation errors shown, download, delete unused SVGs. Panels reload at once. Placing devices is done in the panel's own edit mode (pencil button, or long-press the level indicator) |
+| Floor plan | floors (name, level, short label; add a floor from an SVG, with the viewBox read from the file; delete a floor with its rooms and devices), file list, upload an SVG (sanitised), edit `floorplan.json` with validation errors shown, download, delete unused SVGs. Panels reload at once. Placing devices is done in the panel's own edit mode (pencil button, or long-press the level indicator). **Doors and windows** are edited here: see below |
 | Security | allow arming / disarming from the panel |
 | Logs | recent host log lines |
 | Admin | change the password, sign out |
 
 The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look but none of its code.
+
+### Doors and windows editor
+
+The Floor plan tab has a "Doors and windows" card that edits `openings[]` (docs/FLOORPLAN.md) on the plan of the selected floor (mouse, touch or pen):
+
+- **Add**: press "+ Exterior door", "+ Interior door", "+ Garage door" or "+ Window", then click or tap the plan. The opening gets a default length and lands selected.
+- **Move**: drag it. With "Snap to walls" on it jumps onto the nearest wall line (within about 18 screen pixels) and takes the wall's angle.
+- **Resize**: drag one of the two blue round ends along the opening (the other end stays put), or type the length. The limits depend on the type and scale with the plan.
+- **Rotate**: drag the green handle (with "Snap angle to 90" on it snaps to 0/90/180/270), use the -90 / -15 / +15 / +90 buttons, or type the angle. **Flip swing side** mirrors a door across the wall.
+- **Sensor**: a drop-down of the door, window, garage door and opening sensors the host knows, each with its live state (refreshed every few seconds), sensors that are not placed yet first. Open a door and watch which entry changes to OPEN to identify it. If the host cannot list sensors a text box takes the sensor name.
+- **List**: every opening with its sensor, live state and a warning badge ("no sensor", "sensor not found"); below it the door/window sensors that are not placed yet.
+- **Save doors and windows** writes the document through the same save as "Save floorplan.json" below (validated by the host, previous file kept as `.bak`; panels reload at once). Until then the changes are only in the text box ("Unsaved changes").
 
 ## What needs a restart
 
@@ -55,6 +67,7 @@ All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok
 | `GET/PUT players`, `GET discover/media-players` | speakers; discovery uses a one-off Home Assistant session with the stored token |
 | `GET entities`, `GET ha/entities?domain=` | what the source maps; raw Home Assistant entity list with an `excluded` flag |
 | `GET floorplans`, `GET floorplans/<file>`, `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `DELETE floorplans/<name>.svg` | floor plans (the SVG that `floorplan.json` uses cannot be deleted) |
+| `GET security/sensors` | the security sensors the source maps, live: `{id, name, entityId, class, room, online, on, changed}` (used by the doors and windows editor) |
 | `GET status`, `GET logs?lines=200`, `POST restart` | host |
 
 Request bodies are capped at 2 MB (SVG upload 1 MB; the store limits are 512 KB per SVG, 256 KB for `floorplan.json`).
