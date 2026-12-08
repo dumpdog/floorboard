@@ -19,3 +19,20 @@ dist/
 .vs/
 *.user
 TestResults/
+
+# mobile app (app/)
+app/node_modules/
+app/dist/
+app/android/.gradle/
+app/android/app/build/
+app/android/build/
+app/android/local.properties
+app/android/keystore.properties
+app/android/app/src/main/assets/public/
+app/android/app/src/main/assets/capacitor*.json
+app/android/capacitor-cordova-android-plugins/
+app/ios/App/Pods/
+app/ios/App/CapApp-SPM/symlinks/
+*.keystore
+*.jks
+local.properties

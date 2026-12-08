@@ -1,0 +1,41 @@
+﻿/* Design tokens copied from panel/src/app.css (:root). tokens.test.ts fails if they drift. */
+:root {
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+  --r-card: 12px; --r-item: 10px; --r-btn: 12px; --r-full: 999px; --r-tile: 8px;
+  --font: Roboto, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-head: var(--font); --font-display: var(--font);
+  --mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+  --fs: 17px; --fs-small: 14px; --fs-head: 18px;
+  --touch: 48px; --side-w: 302px; --edge-w: 76px;
+
+  /* surfaces */
+  --canvas: #1b2024; --side: #1f2326; --bg-top: #2c3439; --bg-bot: #1b2024;
+  --surface: #2a3136; --input: rgba(255,255,255,.10); --sunken: rgba(0,0,0,.28);
+  --popup: rgba(48,50,53,.92); --scrim: rgba(8,10,12,.45);
+  /* text */
+  --ink: #f1f4f6; --muted: #9aa5ad;
+  --border: rgba(255,255,255,.18); --hairline: rgba(255,255,255,.09); --header-bg: rgba(255,255,255,.04); --card-border: transparent;
+  /* accent + state */
+  --accent: #03a9f4; --accent-hover: #29b6f6; --accent-press: #0288d1; --accent-soft: rgba(3,169,244,.24); --on-accent: #03141d;
+  --glow: #4fd8ff; --warm: #ffd89a; --lightglow: #ffe7a3;
+  --ok: #66d99a; --warn: #ffb74d; --danger: #ff8a80;
+  --ok-soft: rgba(102,217,154,.16); --warn-soft: rgba(255,183,77,.16); --danger-soft: rgba(255,138,128,.18); --info-soft: rgba(255,255,255,.08);
+  --btn-hover: rgba(255,255,255,.16); --btn-press: rgba(255,255,255,.26); --disabled-bg: rgba(255,255,255,.05); --disabled-fg: #6f7a82;
+  /* tiles (reference 11) */
+  --tile-off: rgba(255,255,255,.14); --tile-off-ink: rgba(255,255,255,.42); --tile-on: #ffffff; --tile-ink: #1b2024; --tile-sub: #5c666d; --tile-icon: #03a9f4;
+  --nav-active: rgba(255,255,255,.12);
+  /* Liquid Glass (iOS 26 inspired): translucent layers over a coloured ambient background. glass-1 = cards, glass-2 = raised/active, glass-3 = pressed.
+     Only .glass uses backdrop blur; .glass-flat is the same material without it (many small elements). Low-power replaces blur by opaque fills. */
+  --ambient:
+    radial-gradient(900px 620px at 88% -8%, rgba(3,169,244,.26), transparent 62%),
+    radial-gradient(760px 640px at 4% 108%, rgba(124,77,255,.24), transparent 62%),
+    radial-gradient(640px 520px at 62% 96%, rgba(0,200,160,.14), transparent 62%),
+    linear-gradient(180deg, #2c3439, #1b2024);
+  --glass-1: rgba(255,255,255,.07); --glass-2: rgba(255,255,255,.13); --glass-3: rgba(255,255,255,.22);
+  --glass-sheen: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,0) 46%);
+  --glass-filter: blur(26px) saturate(170%);
+  --glass-edge: rgba(255,255,255,.14); --glass-hi: rgba(255,255,255,.30);
+  --glass-shadow: 0 14px 34px rgba(0,0,0,.30);
+  --spring: cubic-bezier(.2, .9, .25, 1.15);
+  color-scheme: dark;
+}

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Floorboard</string>
+    <string name="title_activity_main">Floorboard</string>
+    <string name="package_name">io.github.dumpdog.floorboard</string>
+    <string name="custom_url_scheme">io.github.dumpdog.floorboard</string>
+    <string name="shortcut_setup_short">Server settings</string>
+    <string name="shortcut_setup_long">Change Floorboard server</string>
+</resources>
