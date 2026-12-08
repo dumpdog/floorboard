@@ -31,7 +31,7 @@
   function allRooms() { if (p) store.applyZoneOps(planGroup(zones, p.id, new Set(zones.map((z) => z.m.id)))); }
   let sel = $state('');   // last tapped library row
   let libW = $state(400), mpW = $state(900), mpH = $state(700), artW = $state(460);
-  const narrow = $derived(libW < 470), stack = $derived(mpW < 600 || (mpW < 760 && mpH > mpW));
+  const narrow = $derived(libW < 470), stack = $derived(mpW < 600 || (mpW < 760 && mpH > mpW) || mpH < 420);
 
   // ---- search: debounced 300 ms while typing, Enter searches at once, X clears and goes back
   let q = $state(''); let timer: ReturnType<typeof setTimeout> | null = null;
@@ -112,7 +112,7 @@
   </section>
 {:else}
   <div class="mp" class:stack bind:clientWidth={mpW} bind:clientHeight={mpH}>
-    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${idle ? 560 : Math.max(260, Math.min(440, mpW - 8))}px` : undefined}>
+    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${idle ? 560 : Math.max(260, Math.min(440, mpW - 8, mpH - 8))}px` : undefined}>
       {#if idle}
         <div class="recent glass" data-testid="recent">
           <div class="rh"><span class="rt">{rs?.path === 'recent-added' ? 'Recently added' : 'Recently played'}</span><button class="more-l" onclick={moreRecent}>More<Icon name="chevron" size="sm" /></button></div>

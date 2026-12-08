@@ -10,6 +10,8 @@ Dark glass look with a light theme; touch targets are 44 px or more. **Low-power
 
 `npm run dev` needs a host running on port 8095. The dev server forwards `/ws` and `/api/...` to it, so the panel always uses its own origin. To use another host: `VITE_HOST_URL=http://host:8095 npm run dev`, or put it in `.env.local`. `?ws=ws://host:port/` in the page URL overrides the WebSocket address.
 
+Layouts follow the viewport (`lib/formfactor.ts`): `phone` (portrait, short side < 600), `phone-landscape` (short side < 500), `foldable-open` (both sides >= 600, aspect <= 1.35, short side < 900) and `tablet` (everything else, the 1280x800 design). All but the tablet use the bottom navigation bar; Home shows a Rooms | Plan switch whose choice is kept per form factor in localStorage (`fb_home_view`). Weather options are kept in `fb_weather`. `?form=phone|phone-landscape|foldable-open|tablet` forces a layout.
+
 Other query options: `?theme=light`, `?lowpower=on|off|auto`. Routes are hashes: `#/home` (floor plan), `#/devices`, `#/media`, `#/climate`, `#/status`; `#/room/<id>` opens that room's popup. In dev, `window.__hp` is the store.
 
 Headless bus check: `node tools/ws-probe.mjs ws://localhost:8095/ '{"cmd":"light.on","id":1,"reqId":"x"}'` (Node 22+).

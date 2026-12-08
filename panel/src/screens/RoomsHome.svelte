@@ -1,0 +1,62 @@
+<script lang="ts">
+  // Home as a list of rooms (phones): weather on top, then one card per room with the lights that are on, the temperature and what is playing.
+  import Icon from '../components/Icon.svelte';
+  import WeatherCard from '../components/WeatherCard.svelte';
+  import { store } from '../lib/store.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { fmtTemp, lightsOn, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
+
+  const d = $derived(store.data);
+  const rooms = $derived(d.rooms.map((r) => {
+    const l = lightsOn(d, r.id), t = roomThermostats(d, r.id).filter((x) => x.currentTemp !== null);
+    return { r, ...l, thermo: t[0], np: roomNowPlaying(d, r.id), media: roomMedia(d, r.id).length, n: l.total + roomThermostats(d, r.id).length + roomMedia(d, r.id).length + roomScenes(d, r.id).length };
+  }).filter((x) => x.n > 0));
+</script>
+
+<div class="rh">
+  <WeatherCard />
+  {#if !d.loaded}
+    <div class="card empty">Loading the house from the host...</div>
+  {:else if rooms.length === 0}
+    <div class="card empty">Nothing in the home system yet.</div>
+  {:else}
+    <div class="rooms" data-testid="rooms">
+      {#each rooms as x (x.r.id)}
+        <div class="rc" class:lit={x.on > 0} data-testid="room-card">
+          <button class="open" aria-label="{x.r.name}, {x.total === 0 ? 'no lights' : x.on + ' of ' + x.total + ' lights on'}. Open room" onclick={() => ui.open({ t: 'room', roomId: x.r.id })}>
+            <span class="nm">{x.r.name}</span>
+            <span class="meta">
+              {#if x.total > 0}<span class="m" class:on={x.on > 0}><Icon name="bulb" size="sm" />{x.on > 0 ? x.on + ' of ' + x.total + ' on' : 'Lights off'}</span>{/if}
+              {#if x.media > 0 && !x.np}<span class="m"><Icon name="speaker" size="sm" />Media off</span>{/if}
+              {#if x.thermo}<span class="m"><Icon name="thermo" size="sm" />{fmtTemp(x.thermo.currentTemp, x.thermo.units)}</span>{/if}
+            </span>
+            {#if x.np}<span class="np"><Icon name="media" size="sm" /><span class="npt">{x.np.title}{#if x.np.subtitle && x.np.subtitle !== x.np.title}<i> · {x.np.subtitle}</i>{/if}</span></span>{/if}
+          </button>
+          {#if x.on > 0}
+            <button class="off" aria-label="Turn off all lights in {x.r.name}" disabled={!store.online} onclick={() => store.roomLightsOff(x.r.id)}><Icon name="power" size="sm" /></button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .rh { display: flex; flex-direction: column; gap: var(--s4); }
+  .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--s3); }
+  .rc { position: relative; border-radius: 24px; background: var(--glass-sheen), var(--glass-1); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); }
+  .rc.lit { background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 0 22px -6px var(--lightglow); }
+  .open { width: 100%; min-height: 108px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 52px 12px 16px; border: 0; border-radius: 24px; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: transform .2s var(--spring); }
+  .open:active { transform: scale(.97); }
+  .nm { font-size: 18px; font-weight: 500; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 14px; }
+  .m { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .m.on { color: var(--lightglow); }
+  .np { display: flex; align-items: center; gap: 6px; max-width: 100%; color: var(--ink); font-size: 13px; margin-top: auto; }
+  .np :global(.icon) { color: var(--accent-hover); }
+  .npt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .npt i { font-style: normal; color: var(--muted); }
+  .off { position: absolute; top: 4px; right: 4px; width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; cursor: pointer; color: var(--ink); background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); }
+  .off:active { transform: scale(.92); }
+  .off:disabled { opacity: .4; }
+</style>

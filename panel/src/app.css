@@ -245,20 +245,48 @@ html.lowpower .wave { display: none; }
 /* ---------- smaller windows ---------- */
 @media (max-width: 1100px) { :root { --side-w: 252px; } .clock { font-size: 56px; } .nav-item { min-height: 48px; font-size: 17px; } }
 @media (max-height: 700px) and (min-width: 901px) { .clock { font-size: 48px; } .date { padding-bottom: 12px; } .nav-item { min-height: 44px; } .nowplaying { min-height: 56px; } .side-info { padding-bottom: 80px; gap: 6px; } .side-info .line .v { font-size: 17px; } }
-/* portrait tablets and phones: the sidebar becomes a floating glass tab bar along the bottom (iOS style) */
+/* narrow tablet windows: the sidebar becomes a floating glass tab bar along the bottom (iOS style). Phones and foldables use BottomNav instead. */
 @media (max-width: 900px) {
-  :root { --edge-w: 64px; }
-  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .main { grid-area: 1 / 1; }
-  .side { grid-area: 1 / 1; align-self: end; justify-self: center; margin: 0 0 12px; z-index: 30; border-radius: 34px; padding: 6px; flex-direction: row; width: min(560px, calc(100% - 24px)); }
-  .side .clock, .side .date, .side .side-info, .side .wave, .side .nowplaying { display: none; }
-  .nav { flex-direction: row; flex: 1; gap: 4px; }
-  .nav-item { flex: 1; flex-direction: column-reverse; justify-content: center; gap: 2px; min-height: 56px; padding: 0 6px; font-size: 12px; border-radius: 28px; }
-  .nav-item span { flex: none; }
-  .content { padding-bottom: 96px; padding-left: 16px; }
-  .content.bleed { padding-bottom: 0; }
-  .banner { margin-left: 16px; }
+  html[data-form="tablet"] { --edge-w: 64px; }
+  html[data-form="tablet"] .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  html[data-form="tablet"] .main { grid-area: 1 / 1; }
+  html[data-form="tablet"] .side { grid-area: 1 / 1; align-self: end; justify-self: center; margin: 0 0 12px; z-index: 30; border-radius: 34px; padding: 6px; flex-direction: row; width: min(560px, calc(100% - 24px)); }
+  html[data-form="tablet"] .side .clock, html[data-form="tablet"] .side .date, html[data-form="tablet"] .side .side-info, html[data-form="tablet"] .side .wave, html[data-form="tablet"] .side .nowplaying { display: none; }
+  html[data-form="tablet"] .nav { flex-direction: row; flex: 1; gap: 4px; }
+  html[data-form="tablet"] .nav-item { flex: 1; flex-direction: column-reverse; justify-content: center; gap: 2px; min-height: 56px; padding: 0 6px; font-size: 12px; border-radius: 28px; }
+  html[data-form="tablet"] .nav-item span { flex: none; }
+  html[data-form="tablet"] .content { padding-bottom: 96px; padding-left: 16px; }
+  html[data-form="tablet"] .content.bleed { padding-bottom: 0; }
+  html[data-form="tablet"] .banner { margin-left: 16px; }
 }
+
+
+/* ---------- phones and foldables: bottom navigation bar (data-form is set from the viewport size, lib/formfactor.ts) ---------- */
+.app.bn { --bn-h: 76px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.app.bn > .main { grid-area: 1 / 1; padding-bottom: calc(var(--bn-h) + env(safe-area-inset-bottom, 0px)); }
+.app.bn .content { padding: 4px 16px 16px; gap: var(--s3); overflow-x: hidden; }
+html[data-form^="phone"] .app.bn .sec { width: 100%; }
+.app.bn .mp.stack { padding-bottom: 8px; }
+.app.bn .kv { grid-template-columns: 112px minmax(0, 1fr); }
+html[data-form^="phone"] .app.bn .sec .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) !important; }
+html[data-form^="phone"] .app.bn .sec .tile { width: 100%; }
+.app.bn .content.bleed { padding: 0; }
+.app.bn .content.fit { padding-bottom: 8px; }
+.app.bn .page-head { display: none; }
+.app.bn .banner { margin: 0 16px 8px; }
+.app.bn .edge { position: static; flex-direction: row; gap: 10px; }
+.app.bn .round { width: 48px; height: 48px; }
+html[data-form="phone-landscape"] .app.bn { --bn-h: 60px; }
+html[data-form="phone-landscape"] .app.bn .round { width: 44px; height: 44px; }
+html[data-form="foldable-open"] .app.bn .content { padding-left: 24px; padding-right: 24px; }
+/* popups: full-width bottom sheets on phones */
+html[data-form="phone"] .scrim, html[data-form="phone-landscape"] .scrim { place-items: end center; }
+html[data-form="phone"] .popup, html[data-form="phone-landscape"] .popup { width: 100%; max-width: 100%; max-height: calc(100dvh - 12px); border-radius: 28px 28px 0 0; animation: sheet-in .3s var(--spring); }
+html[data-form="phone-landscape"] .popup { max-width: 720px; }
+html[data-form="phone"] .popup-body, html[data-form="phone-landscape"] .popup-body { padding: var(--s3) var(--s4) calc(var(--s6) + env(safe-area-inset-bottom, 0px)); }
+html[data-form="tablet"] .popup:has([data-testid="weather-card"]) { max-width: 720px; }
+html[data-form="foldable-open"] .popup { max-width: min(720px, calc(100vw - 32px)); }
+@keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 
 /* Minimal overlay-style scrollbars everywhere: no track, no arrows, thin rounded translucent thumb that widens on hover/drag. */
 * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.28) transparent; }
