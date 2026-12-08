@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The contract between the host, the panel and the media players. Version 1.7 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The contract between the host, the panel and the media players. Version 1.8 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -16,9 +16,9 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 ### Messages (host -> panel)
 - Snapshot (on `hello`, and again when the source reconnects):
-  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"players":[...],"floorplanRev":N}` (`thermostats` v1.3; `floorplanRev` v1.2, omitted when the host has no floor plan store)
+  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"players":[...],"floorplanRev":N}` (`thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store)
 - Delta: `{"v":1,"type":"delta","seq":N,"changes":[{"k":"light","id":53430,"prop":"level","value":0.3}, ...]}`
-  `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
+  `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `camera`, `alarm`, `sensor`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
   Player deltas (`k:"player"`) come from the media module, not the model, so they have **no `seq`**: `{"v":1,"type":"delta","changes":[{"k":"player",...}]}`. The panel applies a delta without `seq` immediately and leaves its model `seq` alone (v1.1).
 - Browse result (players, v1.1: sent to every panel, the one with the matching `reqId` uses it): `{"v":1,"type":"browse","reqId":"...","player":"plexamp-1","path":"...","title":"...","items":[...],"total":N,"start":N}`
 - Floor plan changed (v1.2): `{"v":1,"type":"floorplan","rev":N}` to every panel after a successful `floorplan.save` / `floorplan.svg.save`; also the reply to `floorplan.get` (only to the asker, carrying its `reqId`). `rev` starts at 1 on first seed and grows by 1 per save; it survives restarts (`rev.txt`). A panel that holds a different rev than the one in a snapshot or message reloads the plan.
@@ -35,6 +35,18 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   Temperatures are in `units`; `step` is the setpoint increment (F 1, C 0.5). A thermostat has EITHER one `setpoint` (heat or cool only, or a single target) OR a
   `setpointHeat`/`setpointCool` pair; the unused ones are `null`. `mode` and `availableModes` are lower case (`off`, `heat`, `cool`, `auto`, `heat_cool`, ...); `currentTemp` is null when unknown.
   The source keeps its own limits and the heat/cool deadband, so the value shown after a command can differ from the one sent.
+- camera (v1.8) `{id, name, roomId, online, state "idle"|"recording"|"streaming"|"unavailable", stream, snapshotUrl, streamUrl}`
+  From Home Assistant `camera.*` (e.g. UniFi Protect). `stream` is true when the entity supports streaming; `online` is false only for `unavailable`.
+  `snapshotUrl` / `streamUrl` are host routes (`/api/camera/<id>/snapshot`, `/api/camera/<id>/mjpeg`), relative to the host origin; see Camera routes below.
+- alarm (v1.8) `{id, name, roomId, online, state, codeFormat "number"|"text"|null, codeArmRequired, modes, changedBy}`
+  From Home Assistant `alarm_control_panel.*` (e.g. Elk). `state` is one of `disarmed`, `armed_home`, `armed_away`, `armed_night`, `armed_vacation`,
+  `armed_custom_bypass`, `arming`, `pending`, `disarming`, `triggered`, `unavailable` (HA `unknown` is reported as `unavailable`). `modes` lists what the panel can arm, in the order
+  `away`, `home`, `night`, `vacation`, `custom_bypass`, from the HA `supported_features` bits (ARM_HOME 1, ARM_AWAY 2, ARM_NIGHT 4, ARM_CUSTOM_BYPASS 16, ARM_VACATION 32; TRIGGER 8 is ignored).
+  `codeFormat` is HA's `code_format` (`null` = no code needed), `codeArmRequired` is HA's `code_arm_required` (default true), `changedBy` is HA's `changed_by` or `null`.
+  The code typed by the user is never part of any message from the host.
+- sensor (v1.8) `{id, name, roomId, online, class, on}`
+  From `binary_sensor.*` whose device class (state attribute `device_class`, else the entity registry `device_class` / `original_device_class`) is one of `door`, `window`, `garage_door`,
+  `opening`, `motion`, `occupancy`, `presence`, `smoke`, `gas`, `carbon_monoxide`, `moisture`, `tamper`, `vibration`, `safety`, `sound`. `on` is true when HA says `on` (open, motion, alarm).
 - player (a native media player the host controls directly) `{id, name, kind "plexamp"|"ha" (v1.7), online, state "playing"|"paused"|"stopped",
   title, artist, album, artUrl, durationMs, positionMs, positionAt (host epoch ms when positionMs was read), shuffle, repeat
   "off"|"one"|"all", canNext, canPrev, volume 0..1|null}`
@@ -47,6 +59,8 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | cmd | fields |
 |---|---|
 | `hello` | `{client:"<free string naming the panel type, e.g. \"web\">"}`; shown in `/status`, no other meaning |
+| `alarm.arm` | v1.8. `id, mode "away"|"home"|"night"|"vacation"|"custom_bypass" (must be in the alarm's modes), code?` -> HA `alarm_control_panel.alarm_arm_<mode>` with `code` when given. Rejected when `security.allowArm` is false |
+| `alarm.disarm` | v1.8. `id, code?` -> HA `alarm_control_panel.alarm_disarm`. Rejected when `security.allowDisarm` is false |
 | `light.set` | `id, level 0..1` |
 | `light.on` / `light.off` | `id` |
 | `scene.recall` | `id` |
@@ -78,6 +92,12 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 `/api/floorplans/<name>` with **no file extension in the URL**: `floorplan` is floorplan.json (`application/json`), any other `[A-Za-z0-9_-]{1,48}` name is `<name>.svg`
 (`image/svg+xml`); everything else is 404. `?rev=N` busts caches.
 
+### Camera routes (v1.8)
+- `GET /api/camera/<id>/snapshot`: one image (HA `/api/camera_proxy/<entity_id>`, the host adds the bearer token). `Cache-Control: no-store`.
+- `GET /api/camera/<id>/mjpeg`: passthrough of HA `/api/camera_proxy_stream/<entity_id>` (`multipart/x-mixed-replace`), until the client disconnects or the host stops. At most 4 streams at a time, then 503. `Cache-Control: no-store`.
+- 404 for an unknown id, a non-camera id, or a source without cameras (Crestron); 502 when Home Assistant cannot deliver. No login, like the rest of the host: see docs/SECURITY.md.
+- Alarm failures (wrong code, unsupported mode, `allowArm`/`allowDisarm` false, Home Assistant down) come back as `error` with the `reqId` of the command and Home Assistant's own message. The code is never logged, stored, echoed or broadcast.
+
 ## Change log
 - v1: first version.
 - v1.1: art route `/api/art/<playerId>/<hash>`; player deltas carry no `seq` and do not advance the panel seq; browse/error messages from players are broadcast; media `sources[].playerId`.
@@ -87,4 +107,5 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.5: `player.search` (see the command table).
 - v1.6: audio groups. Media rooms carry `groupId`; new commands `media.join`, `media.leave`, `media.groupVolume`.
 - v1.7: Home Assistant media players. Player `kind` may be `"ha"` (additive; panels ignore the kind). State comes from HA state_changed (no polling), art through the usual art route (HA url, token and Plex thumbnail tokens never reach the panel). `player.browse` on an HA player: paths are opaque (`""` = what HA offers for that entity, `c:<token>` = an HA node, `plex-library` and the Plexamp paths = the linked Plex library); browse items carry `itemKey` of the form `<kind>:~<token>` (kind album/artist/playlist/track/item). `player.play` and `player.search` extended for kind `ha` (see the command table). players.json gains `kind:"ha"` entries and an object form with `haAutoPlayers` (docs/MEDIA-HA.md).
+- v1.8: Security tab. Snapshot fields `cameras`, `alarms`, `sensors`; delta kinds `camera`, `alarm`, `sensor`; commands `alarm.arm` and `alarm.disarm`; host routes `/api/camera/<id>/snapshot` and `/mjpeg`; host config `security.allowArm` / `security.allowDisarm`. Details: docs/SECURITY-CONTRACT.md.
 - Later (no wire change): `hello.client` is a free string.

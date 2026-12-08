@@ -34,6 +34,7 @@ Secrets are only read from files, kept in memory and never logged. Keep `secrets
 ```json
 { "port": 8095, "source": "ha",
   "ha": { "url": "http://homeassistant.local:8123", "tokenFile": "/data/secrets/ha-token", "exclude": ["climate.home_assistant_*"] },
+  "security": { "allowArm": true, "allowDisarm": true },
   "crestron": { "host": "", "credentialsFile": "/data/secrets/crestron.json" },
   "playersFile": "/data/players.json", "floorplansDir": "/data/floorplans", "plexTokenFile": "/data/secrets/plex-token" }
 ```
@@ -45,6 +46,7 @@ Secrets are only read from files, kept in memory and never logged. Keep `secrets
 | `ha.url` | Home Assistant base URL (`http://` or `https://`; the websocket is derived from it) |
 | `ha.tokenFile` | file holding a long-lived access token |
 | `ha.exclude` | entity id globs to leave out (`*` wildcard), e.g. `light.test_*`, `climate.home_assistant_*` |
+| `security.allowArm`, `security.allowDisarm` | default `true`. When `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel (see docs/SECURITY.md) |
 | `crestron.host`, `crestron.credentialsFile` | only for source `crestron`; `host` is required then |
 | `playersFile`, `floorplansDir`, `plexTokenFile` | paths inside the data folder |
 
@@ -59,6 +61,7 @@ On Windows the host falls back to `http://localhost:<port>/` when the wildcard p
 3. **Rooms are Home Assistant areas.** Assign every light, scene, media player and climate entity to an area (directly or through its device). Entities without an area are not shown.
 4. What is shown: `light.*` (and `switch.*` entities that act as lights), `scene.*`, `media_player.*` as media rooms, `climate.*` as thermostats. Hidden and disabled entities are skipped.
    Names come from the entity registry name, else the friendly name. Floor plan rooms and devices link to these names (docs/FLOORPLAN.md).
+   The Security tab adds `camera.*`, `alarm_control_panel.*` and `binary_sensor.*` with a security device class (door, window, motion, smoke...); see docs/SECURITY.md.
 5. Use `ha.exclude` for entities you do not want on the panel.
 6. Media players: add them in `players.json` (`kind: "ha"`) or let `haAutoPlayers` pick all Sonos / LinkPlay players, see docs/MEDIA-HA.md.
 

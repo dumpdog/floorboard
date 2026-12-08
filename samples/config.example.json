@@ -6,6 +6,7 @@
     "tokenFile": "/data/secrets/ha-token",
     "exclude": [ "light.*_test" ]
   },
+  "security": { "allowArm": true, "allowDisarm": true },
   "playersFile": "/data/players.json",
   "floorplansDir": "/data/floorplans",
   "plexTokenFile": "/data/secrets/plex-token"

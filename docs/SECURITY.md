@@ -1,0 +1,46 @@
+# Security tab: cameras, alarm and zones
+
+The Security tab shows your cameras, the alarm panel and its door / window / motion zones. Everything comes from Home Assistant; Floorboard adds
+no new device integrations. The bus details are in [STATE-BUS.md](STATE-BUS.md) (v1.8) and [SECURITY-CONTRACT.md](SECURITY-CONTRACT.md).
+
+## Setup in Home Assistant
+
+1. **Cameras**: add the UniFi Protect integration (or any integration that provides `camera.*` entities). Each camera needs a `camera.*` entity that is enabled.
+   UniFi Protect creates several entities per camera (high, medium, low resolution, package camera): hide or `ha.exclude` the ones you do not want, for example `camera.*_low`.
+2. **Alarm**: add the Elk integration (Elk M1) or any integration that provides `alarm_control_panel.*`. Zones that the integration exposes as `binary_sensor.*`
+   with a device class of door, window, motion and so on appear as zones.
+3. **Areas**: put the cameras, the alarm and the zone sensors in Home Assistant areas (directly or through their device), as for lights. Entities without an area
+   are listed under "Unassigned".
+4. Restart the host or wait a few seconds: registry changes are picked up automatically.
+
+## What shows up
+
+| Home Assistant | Floorboard |
+|---|---|
+| `camera.*` | camera: snapshot and live MJPEG through the host |
+| `alarm_control_panel.*` | alarm: state, the arm modes the panel supports, arm / disarm with the keypad code |
+| `binary_sensor.*` with a security device class (door, window, garage_door, opening, motion, occupancy, presence, smoke, gas, carbon_monoxide, moisture, tamper, vibration, safety, sound) | zone sensor |
+
+Disabled and hidden entities are skipped, and `ha.exclude` globs apply (`camera.*_low`, `binary_sensor.*_tamper`).
+The arm modes (away, home, night, vacation, custom bypass) come from what the alarm entity supports.
+
+## Config
+
+```json
+"security": { "allowArm": true, "allowDisarm": true }
+```
+
+Set `allowDisarm` to `false` to make the panel unable to disarm (it can still show state and arm). `allowArm: false` blocks arming too.
+The host refuses the command before it talks to Home Assistant.
+
+## Safety notes
+
+- **The panel has no login.** Anyone who can open the panel's address can see the cameras and press the alarm buttons. Run the host on a LAN-only
+  network or VLAN, or put a reverse proxy with authentication in front of it. Do not expose it to the internet.
+- **Codes go only to Home Assistant.** The code typed on the panel keypad is sent over the state bus to the host and straight into the Home Assistant
+  `call_service`. The host does not log, store, echo or broadcast it, and error messages are scrubbed of it. Use `https` for the panel (reverse proxy) if the
+  network is not trusted, since the bus itself is plain WebSocket.
+- **Camera and token isolation.** The panel only ever sees `/api/camera/<id>/...` URLs. The Home Assistant address and token stay on the host.
+- At most 4 live streams run at once; more are refused with 503. Snapshots and streams are never cached.
+- Consider `allowDisarm: false` for wall panels in shared or public spaces, and keep disarming on the Elk keypad or in the Home Assistant app.
+- The Crestron source has no cameras or alarm: the Security tab is empty and the camera routes answer 404.
