@@ -146,6 +146,10 @@ Cameras and the alarm come from Home Assistant:
   triggered), arm and disarm commands with the user's code typed on the panel keypad (passed to HA, never stored), plus zones from
   `binary_sensor.*` (door, window, motion) in the same areas.
 
+### Weather
+`weather.*` entities from Home Assistant become the bus entity `weather` (STATE-BUS v1.9): current values plus daily (7) and hourly (24) forecasts the host receives through `weather/subscribe_forecast`.
+They need no area, and `ha.exclude` hides them like any other entity. The panel shows them on the phone Home screen and in a sidebar chip with a forecast popup (`panel/src/components/WeatherCard.svelte`, per-device options in `lib/weather.ts`).
+
 ### Style
 - **Visual**: dark glass panels, rounded cards, and the tokens in `panel/src/app.css` (`--glow`, `--warm`, `--lightglow`). Design for 1280x800, touch first, with large hit areas.
 - **Code**: Core is `netstandard2.0` (no newer C# library APIs), while the Host is .NET 8. Keep files focused, and keep comments for behaviour, not history.

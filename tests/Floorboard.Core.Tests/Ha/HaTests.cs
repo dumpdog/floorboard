@@ -16,6 +16,7 @@ namespace Floorboard.Core.Tests.Ha
     {
         public System.Collections.Concurrent.BlockingCollection<string> Inbox = new System.Collections.Concurrent.BlockingCollection<string>();
         public List<JObject> Calls = new List<JObject>();     // call_service commands
+        public List<JObject> Subs = new List<JObject>();      // weather/subscribe_forecast commands
         public List<string> Types = new List<string>();
         public string Token = "tok"; public bool Rejected; public Func<string, JToken> Answer;
         /// <summary>Returns an error message to make a call_service fail like Home Assistant does (success:false), or null to let it pass.</summary>
@@ -26,7 +27,7 @@ namespace Floorboard.Core.Tests.Ha
         {
             var m = JObject.Parse(text); string t = (string)m["type"];
             if (t == "auth") { Inbox.Add((string)m["access_token"] == Token && !Rejected ? "{\"type\":\"auth_ok\"}" : "{\"type\":\"auth_invalid\",\"message\":\"Invalid access token\"}"); return Task.CompletedTask; }
-            lock (Calls) { Types.Add(t); if (t == "call_service") Calls.Add(m); }
+            lock (Calls) { Types.Add(t); if (t == "call_service") Calls.Add(m); if (t == "weather/subscribe_forecast") Subs.Add(m); }
             var fail = t == "call_service" && FailService != null ? FailService(m) : null;
             if (fail != null) { Inbox.Add(new JObject { ["id"] = m["id"], ["type"] = "result", ["success"] = false, ["error"] = new JObject { ["code"] = "service_validation_error", ["message"] = fail } }.ToString()); return Task.CompletedTask; }
             var res = t == "call_service" || t == "subscribe_events" ? JValue.CreateNull() : Answer(t);

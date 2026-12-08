@@ -14,6 +14,7 @@ namespace Floorboard.Core.Ha
         private int _next;
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JToken>> _pending = new ConcurrentDictionary<int, TaskCompletionSource<JToken>>();
         public Action<JObject> OnEvent;
+        private readonly ConcurrentDictionary<int, Action<JObject>> _subs = new ConcurrentDictionary<int, Action<JObject>>();
 
         private HaConnection(IWebSocket ws, TimeSpan timeout) { _ws = ws; _timeout = timeout; }
 
@@ -40,6 +41,12 @@ namespace Floorboard.Core.Ha
             catch { c.Dispose(); throw; }
         }
 
+        /// <summary>Timestamps stay strings (forecast times and last_updated must reach the panel and the ordering check unchanged).</summary>
+        private static JObject ParseNoDates(string json)
+        {
+            using (var r = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(json)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None }) return JObject.Load(r);
+        }
+
         private static string Type(string json) { try { return (string)JObject.Parse(json)["type"]; } catch (Exception) { return ""; } }
 
         /// <summary>Reads until the socket closes. Never throws.</summary>
@@ -51,7 +58,7 @@ namespace Floorboard.Core.Ha
                 {
                     var s = await _ws.ReceiveAsync(ct).ConfigureAwait(false);
                     if (s == null) break;
-                    JObject m; try { m = JObject.Parse(s); } catch (Exception) { continue; }
+                    JObject m; try { m = ParseNoDates(s); } catch (Exception) { continue; }
                     string type = (string)m["type"];
                     if (type == "result")
                     {
@@ -60,16 +67,30 @@ namespace Floorboard.Core.Ha
                         if (m["success"] != null && (bool)m["success"]) tcs.TrySetResult(m["result"] ?? JValue.CreateNull());
                         else tcs.TrySetException(new FloorboardException("Home Assistant: " + ((string)m.SelectToken("error.message") ?? "command failed")));
                     }
-                    else if (type == "event") { var h = OnEvent; if (h != null) { try { h(m); } catch (Exception) { } } }
+                    else if (type == "event")
+                    {
+                        Action<JObject> sub; if (m["id"] != null && _subs.TryGetValue((int)m["id"], out sub)) { try { sub(m); } catch (Exception) { } continue; }
+                        var h = OnEvent; if (h != null) { try { h(m); } catch (Exception) { } }
+                    }
                 }
             }
             catch (Exception) { }
             finally { foreach (var kv in _pending) { TaskCompletionSource<JToken> t; if (_pending.TryRemove(kv.Key, out t)) t.TrySetException(new IOException("Home Assistant connection closed")); } }
         }
 
-        public async Task<JToken> CallAsync(JObject cmd, CancellationToken ct)
+        /// <summary>Sends a subscribing command; its events (matched by id, registered before the send) go to <paramref name="onEvent"/>, not to <see cref="OnEvent"/>.</summary>
+        public async Task SubscribeAsync(JObject cmd, Action<JObject> onEvent, CancellationToken ct)
         {
-            int id = Interlocked.Increment(ref _next); cmd["id"] = id;
+            int id = Interlocked.Increment(ref _next); _subs[id] = onEvent;
+            try { await CallAsync(cmd, ct, id).ConfigureAwait(false); }
+            catch { Action<JObject> x; _subs.TryRemove(id, out x); throw; }
+        }
+
+        public Task<JToken> CallAsync(JObject cmd, CancellationToken ct) { return CallAsync(cmd, ct, Interlocked.Increment(ref _next)); }
+
+        private async Task<JToken> CallAsync(JObject cmd, CancellationToken ct, int id)
+        {
+            cmd["id"] = id;
             var tcs = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[id] = tcs;
             try { await _ws.SendAsync(cmd.ToString(Newtonsoft.Json.Formatting.None), ct).ConfigureAwait(false); }

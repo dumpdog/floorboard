@@ -43,6 +43,10 @@ namespace Floorboard.Core.Ha
         private readonly List<JObject> _buffer = new List<JObject>();
         private bool _loaded; private volatile HaConnection _conn; private int _reloadPending;
         private List<Regex> _inc, _exc;
+        // weather forecasts pushed by weather/subscribe_forecast: entity id -> (daily, hourly); subscriptions are per connection
+        private readonly Dictionary<string, JArray> _daily = new Dictionary<string, JArray>(StringComparer.Ordinal), _hourly = new Dictionary<string, JArray>(StringComparer.Ordinal);
+        private readonly HashSet<string> _forecastSubs = new HashSet<string>(StringComparer.Ordinal);
+        private const int WeatherDaily = 1, WeatherHourly = 2, MaxDaily = 7, MaxHourly = 24;
 
         public HaSource(HaOptions o)
         {
@@ -78,6 +82,7 @@ namespace Floorboard.Core.Ha
                         var reader = conn.ReadLoopAsync(ct);
                         foreach (var et in new[] { "state_changed", "entity_registry_updated", "device_registry_updated", "area_registry_updated" })
                             await conn.CallAsync(new JObject { ["type"] = "subscribe_events", ["event_type"] = et }, ct).ConfigureAwait(false);
+                        lock (_gate) { _forecastSubs.Clear(); _daily.Clear(); _hourly.Clear(); }
                         await LoadAsync(conn, ct).ConfigureAwait(false);
                         reached = true; IsUp = true; LastError = "";
                         _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
@@ -103,6 +108,42 @@ namespace Floorboard.Core.Ha
             var ents = await c.CallAsync(new JObject { ["type"] = "config/entity_registry/list" }, ct).ConfigureAwait(false);
             JToken cfg = null; try { cfg = await c.CallAsync(new JObject { ["type"] = "get_config" }, ct).ConfigureAwait(false); } catch (FloorboardException) { }
             Apply(states as JArray, areas as JArray, devs as JArray, ents as JArray, cfg as JObject);
+            await SubscribeForecastsAsync(c, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>Subscribes (once per connection) to the daily and hourly forecast of every exposed weather entity that supports them. A failure only means no forecast for that entity.</summary>
+        private async Task SubscribeForecastsAsync(HaConnection c, CancellationToken ct)
+        {
+            var todo = new List<KeyValuePair<string, string>>();
+            lock (_gate)
+                foreach (var kv in _states)
+                {
+                    if (Domain(kv.Key) != "weather" || KindOf(kv.Key, kv.Value) == null) continue;
+                    int f = (int)(Dbl(Attr(kv.Value, "supported_features")) ?? 0);
+                    if ((f & WeatherDaily) != 0 && _forecastSubs.Add(kv.Key + "|daily")) todo.Add(new KeyValuePair<string, string>(kv.Key, "daily"));
+                    if ((f & WeatherHourly) != 0 && _forecastSubs.Add(kv.Key + "|hourly")) todo.Add(new KeyValuePair<string, string>(kv.Key, "hourly"));
+                }
+            foreach (var t in todo)
+            {
+                string eid = t.Key, type = t.Value;
+                try
+                {
+                    await c.SubscribeAsync(new JObject { ["type"] = "weather/subscribe_forecast", ["entity_id"] = eid, ["forecast_type"] = type }, m => OnForecast(eid, type, m), ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { _log("WARN ha forecast " + eid + " " + type + ": " + ex.Message); lock (_gate) _forecastSubs.Remove(eid + "|" + type); }
+            }
+        }
+
+        private void OnForecast(string eid, string type, JObject m)
+        {
+            var ev = m["event"] as JObject; var fc = ev == null ? null : ev["forecast"] as JArray;
+            lock (_gate)
+            {
+                var store = type == "daily" ? _daily : _hourly;
+                if (fc == null) store.Remove(eid); else store[eid] = fc;
+                if (_loaded && _states.ContainsKey(eid)) Refresh(eid);
+            }
         }
 
         /// <summary>Replace all caches with the given payloads, replay buffered events and rebuild the model. Public for tests and for hosts that feed HA data themselves.</summary>
@@ -203,6 +244,7 @@ namespace Floorboard.Core.Ha
                 case "media_player": kind = "media"; break;
                 case "camera": kind = "camera"; break;
                 case "alarm_control_panel": kind = "alarm"; break;
+                case "weather": kind = "weather"; break;
                 case "binary_sensor": if (SensorClassOf(eid, st) == null) return null; kind = "sensor"; break;
                 default: return null;
             }
@@ -253,6 +295,7 @@ namespace Floorboard.Core.Ha
                 case "camera":
                     return new Camera { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, State = state == "recording" || state == "streaming" ? state : unavailable ? "unavailable" : "idle", Stream = ((int)(Dbl(Attr(st, "supported_features")) ?? 0) & CameraStream) != 0 };
                 case "alarm": return BuildAlarm(id, eid, st, name, state);
+                case "weather": return BuildWeather(id, eid, st, name, state);
                 case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on" };
             }
             return null;
@@ -268,6 +311,39 @@ namespace Floorboard.Core.Ha
             var modes = Attr(st, "hvac_modes") as JArray; if (modes != null) t.AvailableModes = modes.Select(m => Str(m)).Where(m => m != "").ToList();
             t.Mode = state == "unavailable" || state == "unknown" ? "" : state;
             return t;
+        }
+
+        private static double? R1(double? v) { return v.HasValue ? Math.Round(v.Value, 1) : (double?)null; }
+
+        private static IDictionary<string, object> ForecastItem(JObject f, bool daily)
+        {
+            var d = new Dictionary<string, object> { { "time", Str(f["datetime"]) }, { "condition", Str(f["condition"]) } };
+            if (daily)
+            {
+                d["high"] = R1(Dbl(f["temperature"])); d["low"] = R1(Dbl(f["templow"]));
+                d["precipitation"] = R1(Dbl(f["precipitation"])); d["precipitationProbability"] = Dbl(f["precipitation_probability"]);
+            }
+            else { d["temperature"] = R1(Dbl(f["temperature"])); d["precipitationProbability"] = Dbl(f["precipitation_probability"]); }
+            return d;
+        }
+
+        private List<IDictionary<string, object>> Forecast(Dictionary<string, JArray> store, string eid, bool daily, int cap)
+        {
+            JArray a; var res = new List<IDictionary<string, object>>();
+            if (store.TryGetValue(eid, out a)) foreach (var f in a.OfType<JObject>().Take(cap)) res.Add(ForecastItem(f, daily));
+            return res;
+        }
+
+        private Entity BuildWeather(int id, string eid, JObject st, string name, string state)
+        {
+            string unit = Str(Attr(st, "temperature_unit"));
+            return new Weather
+            {
+                Id = id, Name = name, Condition = state, Temperature = R1(Dbl(Attr(st, "temperature"))), Unit = unit != "" ? unit : "\u00b0" + _tempUnit,
+                Humidity = Dbl(Attr(st, "humidity")), WindSpeed = R1(Dbl(Attr(st, "wind_speed"))), WindUnit = Str(Attr(st, "wind_speed_unit")),
+                Pressure = R1(Dbl(Attr(st, "pressure"))), PressureUnit = Str(Attr(st, "pressure_unit")),
+                Daily = Forecast(_daily, eid, true, MaxDaily), Hourly = Forecast(_hourly, eid, false, MaxHourly),
+            };
         }
 
         private static readonly HashSet<string> AlarmStates = new HashSet<string>(StringComparer.Ordinal)
@@ -317,14 +393,14 @@ namespace Floorboard.Core.Ha
             foreach (var k in _states.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("ent:" + k);
             foreach (var a in _areaNames.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("area:" + a);
             var rooms = new Dictionary<int, Room>(); var lights = new List<Entity>(); var scenes = new List<Entity>(); var th = new List<Entity>(); var media = new List<Entity>();
-            var cams = new List<Entity>(); var alarms = new List<Entity>(); var sensors = new List<Entity>();
+            var cams = new List<Entity>(); var alarms = new List<Entity>(); var sensors = new List<Entity>(); var weather = new List<Entity>();
             foreach (var kv in _states.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 var e = Build(kv.Key, kv.Value); if (e == null) continue;
-                if (e is Light) lights.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else if (e is Camera) cams.Add(e); else if (e is AlarmPanel) alarms.Add(e); else if (e is SecuritySensor) sensors.Add(e); else th.Add(e);
-                EnsureRoom(rooms, kv.Key);
+                if (e is Light) lights.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else if (e is Camera) cams.Add(e); else if (e is AlarmPanel) alarms.Add(e); else if (e is SecuritySensor) sensors.Add(e); else if (e is Weather) weather.Add(e); else th.Add(e);
+                if (!(e is Weather)) EnsureRoom(rooms, kv.Key);
             }
-            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media"); Sync(cams, "camera"); Sync(alarms, "alarm"); Sync(sensors, "sensor");
+            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media"); Sync(cams, "camera"); Sync(alarms, "alarm"); Sync(sensors, "sensor"); Sync(weather, "weather");
         }
 
         private void EnsureRoom(Dictionary<int, Room> rooms, string eid)
@@ -336,7 +412,7 @@ namespace Floorboard.Core.Ha
         private void Sync(List<Entity> list, string kind)
         {
             if (list.Count > 0) { _model.Replace(list); return; }
-            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : kind == "camera" ? _model.Cameras : kind == "alarm" ? _model.Alarms : kind == "sensor" ? _model.Sensors : (IEnumerable<Entity>)_model.Thermostats;
+            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : kind == "camera" ? _model.Cameras : kind == "alarm" ? _model.Alarms : kind == "sensor" ? _model.Sensors : kind == "weather" ? (IEnumerable<Entity>)_model.Weather : (IEnumerable<Entity>)_model.Thermostats;
             foreach (var e in old.ToList()) _model.Remove(e);
         }
 
@@ -347,11 +423,12 @@ namespace Floorboard.Core.Ha
             if (!_states.TryGetValue(eid, out st))
             {
                 string dom = Domain(eid);
-                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : dom == "camera" ? new Camera { Id = id } : dom == "alarm_control_panel" ? new AlarmPanel { Id = id } : dom == "binary_sensor" ? new SecuritySensor { Id = id } : null;
+                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : dom == "camera" ? new Camera { Id = id } : dom == "alarm_control_panel" ? new AlarmPanel { Id = id } : dom == "binary_sensor" ? new SecuritySensor { Id = id } : dom == "weather" ? new Weather { Id = id } : null;
                 if (stub != null) _model.Remove(stub);
                 return;
             }
             var e = Build(eid, st); if (e == null) return;
+            if (e is Weather) { _model.Upsert(e); return; }
             int rid = RoomOf(eid);
             if (_model.GetRoom(rid) == null) { var rooms = new Dictionary<int, Room>(); EnsureRoom(rooms, eid); _model.Upsert(rooms[rid]); }
             _model.Upsert(e);

@@ -120,6 +120,24 @@ namespace Floorboard.Core
         }
     }
 
+    /// <summary>Weather (STATE-BUS v1.9), from Home Assistant weather.*. Needs no area: there is no room id. Forecasts are whole-array props.</summary>
+    public sealed class Weather : Entity
+    {
+        public string Name = ""; public string Condition = ""; public double? Temperature; public string Unit = "";
+        public double? Humidity, WindSpeed, Pressure; public string WindUnit = "", PressureUnit = "";
+        public List<IDictionary<string, object>> Daily = new List<IDictionary<string, object>>(), Hourly = new List<IDictionary<string, object>>();
+        public override string Kind { get { return "weather"; } }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "condition", Condition }, { "temperature", Temperature }, { "unit", Unit }, { "humidity", Humidity },
+                { "windSpeed", WindSpeed }, { "windUnit", WindUnit }, { "pressure", Pressure }, { "pressureUnit", PressureUnit },
+                { "daily", Daily.Cast<object>().ToList() }, { "hourly", Hourly.Cast<object>().ToList() },
+            };
+        }
+    }
+
     /// <summary>
     /// The normalised house. All writes return the deltas that really changed (and raise <see cref="Changed"/> with a sequence number);
     /// writing identical data raises nothing. Handlers run under the model lock: keep them short (enqueue, do not do I/O).
@@ -131,7 +149,7 @@ namespace Floorboard.Core
         {
             { "room", new Dictionary<int, Entity>() }, { "light", new Dictionary<int, Entity>() },
             { "scene", new Dictionary<int, Entity>() }, { "media", new Dictionary<int, Entity>() }, { "thermostat", new Dictionary<int, Entity>() },
-            { "camera", new Dictionary<int, Entity>() }, { "alarm", new Dictionary<int, Entity>() }, { "sensor", new Dictionary<int, Entity>() },
+            { "camera", new Dictionary<int, Entity>() }, { "alarm", new Dictionary<int, Entity>() }, { "sensor", new Dictionary<int, Entity>() }, { "weather", new Dictionary<int, Entity>() },
         };
         private long _seq;
 
@@ -214,6 +232,7 @@ namespace Floorboard.Core
         public List<Camera> Cameras { get { lock (_gate) return _t["camera"].Values.Cast<Camera>().OrderBy(x => x.Id).ToList(); } }
         public List<AlarmPanel> Alarms { get { lock (_gate) return _t["alarm"].Values.Cast<AlarmPanel>().OrderBy(x => x.Id).ToList(); } }
         public List<SecuritySensor> Sensors { get { lock (_gate) return _t["sensor"].Values.Cast<SecuritySensor>().OrderBy(x => x.Id).ToList(); } }
+        public List<Weather> Weather { get { lock (_gate) return _t["weather"].Values.Cast<Weather>().OrderBy(x => x.Id).ToList(); } }
         public Room GetRoom(int id) { lock (_gate) { Entity e; return _t["room"].TryGetValue(id, out e) ? (Room)e : null; } }
     }
 }

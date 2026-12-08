@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The contract between the host, the panel and the media players. Version 1.8 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The contract between the host, the panel and the media players. Version 1.9 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -16,9 +16,9 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 ### Messages (host -> panel)
 - Snapshot (on `hello`, and again when the source reconnects):
-  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"players":[...],"floorplanRev":N}` (`thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store)
+  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"weather":[...],"players":[...],"floorplanRev":N}` (`thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8 and `weather` v1.9, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store)
 - Delta: `{"v":1,"type":"delta","seq":N,"changes":[{"k":"light","id":53430,"prop":"level","value":0.3}, ...]}`
-  `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `camera`, `alarm`, `sensor`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
+  `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `camera`, `alarm`, `sensor`, `weather`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
   Player deltas (`k:"player"`) come from the media module, not the model, so they have **no `seq`**: `{"v":1,"type":"delta","changes":[{"k":"player",...}]}`. The panel applies a delta without `seq` immediately and leaves its model `seq` alone (v1.1).
 - Browse result (players, v1.1: sent to every panel, the one with the matching `reqId` uses it): `{"v":1,"type":"browse","reqId":"...","player":"plexamp-1","path":"...","title":"...","items":[...],"total":N,"start":N}`
 - Floor plan changed (v1.2): `{"v":1,"type":"floorplan","rev":N}` to every panel after a successful `floorplan.save` / `floorplan.svg.save`; also the reply to `floorplan.get` (only to the asker, carrying its `reqId`). `rev` starts at 1 on first seed and grows by 1 per save; it survives restarts (`rev.txt`). A panel that holds a different rev than the one in a snapshot or message reloads the plan.
@@ -47,6 +47,13 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 - sensor (v1.8) `{id, name, roomId, online, class, on}`
   From `binary_sensor.*` whose device class (state attribute `device_class`, else the entity registry `device_class` / `original_device_class`) is one of `door`, `window`, `garage_door`,
   `opening`, `motion`, `occupancy`, `presence`, `smoke`, `gas`, `carbon_monoxide`, `moisture`, `tamper`, `vibration`, `safety`, `sound`. `on` is true when HA says `on` (open, motion, alarm).
+- weather (v1.9) `{id, name, condition, temperature, unit, humidity, windSpeed, windUnit, pressure, pressureUnit, daily:[...], hourly:[...]}`
+  From Home Assistant `weather.*` (e.g. Met.no); no `roomId`, no area needed; `ha.exclude` applies. `condition` is the HA state (`sunny`, `clear-night`, `partlycloudy`, `cloudy`, `rainy`, `pouring`, `snowy`,
+  `snowy-rainy`, `fog`, `hail`, `lightning`, `lightning-rainy`, `windy`, `windy-variant`, `exceptional`, or `unavailable`/`unknown`). `unit` is the temperature unit exactly as HA reports it (`"°C"`, `"°F"`;
+  the HA unit system when the entity has none); `windUnit` / `pressureUnit` likewise (`"km/h"`, `"hPa"`...). Any of `temperature`, `humidity`, `windSpeed`, `pressure` may be `null`; values are rounded to 0.1.
+  `daily` (at most 7) items `{time (ISO string from HA), condition, high, low, precipitation, precipitationProbability}`; `hourly` (at most 24) items `{time, condition, temperature, precipitationProbability}`; fields HA does not give are `null`.
+  The host subscribes to `weather/subscribe_forecast` (daily and hourly, when the entity's `supported_features` has bit 1 / 2) and keeps the latest forecast; `daily` and `hourly` travel as whole-array props,
+  the current values as normal deltas. An entity without forecast support has empty arrays.
 - player (a native media player the host controls directly) `{id, name, kind "plexamp"|"ha" (v1.7), online, state "playing"|"paused"|"stopped",
   title, artist, album, artUrl, durationMs, positionMs, positionAt (host epoch ms when positionMs was read), shuffle, repeat
   "off"|"one"|"all", canNext, canPrev, volume 0..1|null}`
@@ -108,4 +115,5 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.6: audio groups. Media rooms carry `groupId`; new commands `media.join`, `media.leave`, `media.groupVolume`.
 - v1.7: Home Assistant media players. Player `kind` may be `"ha"` (additive; panels ignore the kind). State comes from HA state_changed (no polling), art through the usual art route (HA url, token and Plex thumbnail tokens never reach the panel). `player.browse` on an HA player: paths are opaque (`""` = what HA offers for that entity, `c:<token>` = an HA node, `plex-library` and the Plexamp paths = the linked Plex library); browse items carry `itemKey` of the form `<kind>:~<token>` (kind album/artist/playlist/track/item). `player.play` and `player.search` extended for kind `ha` (see the command table). players.json gains `kind:"ha"` entries and an object form with `haAutoPlayers` (docs/MEDIA-HA.md).
 - v1.8: Security tab. Snapshot fields `cameras`, `alarms`, `sensors`; delta kinds `camera`, `alarm`, `sensor`; commands `alarm.arm` and `alarm.disarm`; host routes `/api/camera/<id>/snapshot` and `/mjpeg`; host config `security.allowArm` / `security.allowDisarm`. Details: docs/SECURITY-CONTRACT.md.
+- v1.9: weather. Snapshot field `weather` (always present, may be empty), delta kind `weather`; no new commands. Panel layouts for phones and foldables are panel-only changes.
 - Later (no wire change): `hello.client` is a free string.
