@@ -76,3 +76,7 @@ cd panel && npm install && npm run dev
 
 The panel has no login. Run it on a trusted LAN only, or behind a reverse proxy with authentication.
 Tokens are read only from files in `data/secrets/`, and are never logged or sent to the panel.
+
+## License
+
+[MIT](LICENSE)
