@@ -16,6 +16,8 @@ namespace Floorboard.Host
         public System.Collections.Generic.List<string> HaExclude = new System.Collections.Generic.List<string>();
         /// <summary>security.allowArm / security.allowDisarm: when false the panel cannot arm / disarm the alarm.</summary>
         public bool AllowArm = true, AllowDisarm = true;
+        /// <summary>admin.enabled: serve the admin web GUI at /admin (default true). See docs/ADMIN.md.</summary>
+        public bool AdminEnabled = true;
         public string CrestronHost = "", CrestronCredentialsFile;
         public string PlayersFile, FloorplansDir, PlexTokenFile;
 
@@ -42,6 +44,7 @@ namespace Floorboard.Host
                 ["ha"] = new JObject { ["url"] = HaUrl, ["tokenFile"] = HaTokenFile },
                 ["security"] = new JObject { ["allowArm"] = AllowArm, ["allowDisarm"] = AllowDisarm },
                 ["crestron"] = new JObject { ["host"] = CrestronHost, ["credentialsFile"] = CrestronCredentialsFile },
+                ["admin"] = new JObject { ["enabled"] = AdminEnabled },
                 ["playersFile"] = PlayersFile, ["floorplansDir"] = FloorplansDir, ["plexTokenFile"] = PlexTokenFile,
             };
         }
@@ -60,6 +63,7 @@ namespace Floorboard.Host
             c.Port = (int?)j["port"] ?? c.Port; c.Source = ((string)j["source"] ?? c.Source).ToLowerInvariant();
             var ha = j["ha"] as JObject; if (ha != null) { c.HaUrl = (string)ha["url"] ?? c.HaUrl; c.HaTokenFile = (string)ha["tokenFile"] ?? c.HaTokenFile; var ex = ha["exclude"] as JArray; if (ex != null) foreach (var e in ex) c.HaExclude.Add((string)e); }
             var sec = j["security"] as JObject; if (sec != null) { c.AllowArm = (bool?)sec["allowArm"] ?? c.AllowArm; c.AllowDisarm = (bool?)sec["allowDisarm"] ?? c.AllowDisarm; }
+            var adm = j["admin"] as JObject; if (adm != null) c.AdminEnabled = (bool?)adm["enabled"] ?? c.AdminEnabled;
             var cr = j["crestron"] as JObject; if (cr != null) { c.CrestronHost = (string)cr["host"] ?? c.CrestronHost; c.CrestronCredentialsFile = (string)cr["credentialsFile"] ?? c.CrestronCredentialsFile; }
             c.PlayersFile = (string)j["playersFile"] ?? c.PlayersFile; c.FloorplansDir = (string)j["floorplansDir"] ?? c.FloorplansDir; c.PlexTokenFile = (string)j["plexTokenFile"] ?? c.PlexTokenFile;
             return c;

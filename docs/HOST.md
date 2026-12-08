@@ -10,6 +10,7 @@
 | `/api/art/<player>/<hash>` | album art through the player hub |
 | `GET /status` | plain text: version, uptime, source, source health, model counts, bus clients, players, floor plan rev |
 | `GET /healthz` | `200 ok` |
+| `/admin`, `/api/admin/*` | the admin web GUI and its JSON API (password protected, can be disabled): docs/ADMIN.md |
 
 The host gets the state of the house from a **source**: Home Assistant (default) or, optionally, Crestron Home (see the last section). Media players (Home Assistant `media_player`s such as Sonos
 or WiiM, and Plexamp) are configured separately in `players.json`: docs/MEDIA-HA.md, docs/MEDIA-PLEXAMP.md.
@@ -24,6 +25,7 @@ players.json          optional, see samples/players.example.json
 floorplans/            seeded from the embedded sample when floorplan.json is missing
 secrets/ha-token       Home Assistant long-lived access token (one line)
 secrets/plex-token     Plex token (one line), only for Plex library, browse and art
+secrets/admin.json     salted password hash of the admin GUI (created by the first visit to /admin)
 secrets/crestron.json  {"user":"...","password":"..."}  only for source "crestron"
 ```
 
@@ -48,6 +50,7 @@ Secrets are only read from files, kept in memory and never logged. Keep `secrets
 | `ha.exclude` | entity id globs to leave out (`*` wildcard), e.g. `light.test_*`, `climate.home_assistant_*` |
 | `security.allowArm`, `security.allowDisarm` | default `true`. When `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel (see docs/SECURITY.md) |
 | `crestron.host`, `crestron.credentialsFile` | only for source `crestron`; `host` is required then |
+| `admin.enabled` | default `true`. `false` removes `/admin` and `/api/admin` (both answer 404). See docs/ADMIN.md |
 | `playersFile`, `floorplansDir`, `plexTokenFile` | paths inside the data folder |
 
 Other settings: `FLOORBOARD_WWW` (default `/app/www`) and `--www`, `TZ`. SIGTERM shuts down cleanly. A sample is in `samples/config.example.json`.

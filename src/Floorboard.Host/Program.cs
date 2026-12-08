@@ -9,6 +9,7 @@ using Floorboard.Core;
 using Floorboard.Core.Bus;
 using Floorboard.Core.Floorplan;
 using Floorboard.Core.Media;
+using Floorboard.Host.Admin;
 
 namespace Floorboard.Host
 {
@@ -19,7 +20,12 @@ namespace Floorboard.Host
         static readonly DateTime Start = DateTime.UtcNow;
 
         static string Opt(string[] a, string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
-        static void Log(string s) { Console.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + s); }
+        /// <summary>Recent log lines for the admin GUI. Known secret values are replaced before a line is printed or kept.</summary>
+        static readonly LogRing Ring = new LogRing();
+        static volatile bool restartRequested;
+        /// <summary>Exit code of an admin "restart": non-zero so both restart: on-failure and unless-stopped bring the container back.</summary>
+        const int RestartExitCode = 75;
+        static void Log(string s) { var line = Redactor.Apply(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + s); Console.WriteLine(line); Ring.Add(line); }
 
         static async Task<int> Main(string[] a)
         {
@@ -44,6 +50,8 @@ namespace Floorboard.Host
 
                     // 2. players (token from plexTokenFile, memory only)
                     string token = Config.ReadSecret(cfg.PlexTokenFile);
+            Redactor.Register(token); Redactor.Register(Config.ReadSecret(cfg.HaTokenFile));
+            try { var cj = Config.ReadSecret(cfg.CrestronCredentialsFile); if (cj != null) Redactor.Register((string)Newtonsoft.Json.Linq.JObject.Parse(cj)["password"]); } catch (Exception) { }
                     Log("INFO plex token: " + (token == null ? "none (library, browse and art need it)" : "present (not shown)"));
                     string playersJson = "[]";
                     try { if (File.Exists(cfg.PlayersFile)) playersJson = File.ReadAllText(cfg.PlayersFile); else Log("WARN no players file at " + cfg.PlayersFile + ": no players"); } catch (Exception ex) { Log("ERR players file: " + ex.Message); }
@@ -62,7 +70,21 @@ namespace Floorboard.Host
                         hook.Attach(bus); bus.Start(); hook.Start();
                         bus.ReadyChanged += r => { if (r) src.OnModelReady(hook); };
                         var cams = src.Engine as ICameraAccess;
-                        var server = new HostServer(bus, fps, hook, www, cfg.Port, () => Status(cfg, src, bus, hook, fps), Log, cams == null ? null : new CameraProxy(cams));
+                        AdminApi admin = null;
+                        if (cfg.AdminEnabled)
+                        {
+                            admin = new AdminApi(new AdminContext
+                            {
+                                Cfg = cfg, Version = Version, Started = Start, Log = Log, Logs = Ring, Floorplans = fps,
+                                Account = new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json")), Sessions = new SessionStore(), Limiter = new RateLimiter(), Secrets = new SecretStore(cfg),
+                                Model = () => src.Engine.Model, SourceName = () => src.Name, SourceHealth = src.Health, StatusText = () => Status(cfg, src, bus, hook, fps), PlayerCount = () => hook.Configs.Count,
+                                FloorplanChanged = rev => bus.Broadcast(CommandDispatcher.FloorplanMsg(rev, null)),
+                                Restart = () => { restartRequested = true; cts.Cancel(); },
+                            });
+                            Log("INFO admin GUI at /admin (" + (new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json")).IsSet ? "password set" : "no password yet: the first visitor sets it") + ")");
+                        }
+                        else Log("INFO admin GUI disabled (admin.enabled is false)");
+                        var server = new HostServer(bus, fps, hook, www, cfg.Port, () => Status(cfg, src, bus, hook, fps), Log, cams == null ? null : new CameraProxy(cams), admin);
                         var srcTask = Task.Run(() => src.RunAsync(cts.Token));
                         try { await server.RunAsync(cts.Token); }
                         catch (Exception ex) { Log("ERR server: " + ex.Message); cts.Cancel(); }
@@ -72,8 +94,8 @@ namespace Floorboard.Host
                     }
                 }
             }
-            Log("INFO stopped");
-            return 0;
+            Log("INFO stopped" + (restartRequested ? " (restart requested from the admin GUI)" : ""));
+            return restartRequested ? RestartExitCode : 0;
         }
 
         static string Status(Config cfg, ISourceBundle src, PanelBus bus, PlayerHubHook hook, FloorplanStore fps)

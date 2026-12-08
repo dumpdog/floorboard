@@ -146,6 +146,32 @@ namespace Floorboard.Core.Floorplan
             }
         }
 
+        /// <summary>SVG file names ("ground.svg") that the current floorplan.json uses as a floor background.</summary>
+        public HashSet<string> ReferencedSvgs()
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                var o = JObject.Parse(Encoding.UTF8.GetString(Read(JsonName) ?? new byte[0]));
+                foreach (var f in o["floors"] as JArray ?? new JArray()) { var svg = S(f["svg"]); if (svg != "") set.Add(svg.Substring(svg.LastIndexOf('/') + 1)); }
+            }
+            catch (Exception) { }
+            return set;
+        }
+
+        /// <summary>Delete a stored SVG (not floorplan.json, and not one the current floorplan.json still references). Bumps <see cref="Rev"/>.</summary>
+        public FloorplanResult DeleteSvg(string name)
+        {
+            if (name == null || !Name.IsMatch(name) || !name.EndsWith(".svg", StringComparison.Ordinal)) return FloorplanResult.Fail("invalid svg name");
+            lock (_lock)
+            {
+                if (!File.Exists(P(name))) return FloorplanResult.Fail("no such file");
+                if (ReferencedSvgs().Contains(name)) return FloorplanResult.Fail(name + " is used by a floor in floorplan.json: change the floor first");
+                try { File.Delete(P(name)); _rev++; WriteRev(); Saves++; _log("INFO " + name + " deleted, rev " + _rev); return new FloorplanResult { Ok = true, Rev = _rev }; }
+                catch (Exception ex) { return FloorplanResult.Fail("could not delete " + name + ": " + ex.Message); }
+            }
+        }
+
         // ------------------------------------------------------------------ validation
 
         /// <summary>Null when the document is acceptable, else a readable reason (schema basics only: shape, types, limits).</summary>
