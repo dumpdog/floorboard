@@ -1,0 +1,65 @@
+# Admin web GUI
+
+Set up and change Floorboard from a browser instead of editing files over SSH. Open `http://<host>:8095/admin`.
+
+| Tab | What you can do |
+|---|---|
+| Overview | version, uptime, source health, counts, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id) |
+| Home Assistant | source (Home Assistant or Crestron Home), address, access token (write-only), **Test connection**, `ha.exclude` rules with a live preview of what they hide |
+| Speakers | the `players.json` list: reorder, rename, remove, add from the Home Assistant media players found, add Plexamp, Plex token (write-only), automatic players |
+| Floor plan | file list, upload an SVG (sanitised), edit `floorplan.json` with validation errors shown, download, delete unused SVGs. Panels reload at once. Placing devices is done in the panel's own edit mode (long-press a floor tab) |
+| Security | allow arming / disarming from the panel |
+| Logs | recent host log lines |
+| Admin | change the password, sign out |
+
+The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look but none of its code.
+
+## What needs a restart
+
+| Change | Effect |
+|---|---|
+| Floor plan JSON and SVG uploads or deletes | **live**: the store bumps its revision and every connected panel is told to reload |
+| `config.json` settings (source, HA address, excludes, arm/disarm, Crestron host) | restart |
+| Secrets (HA token, Plex token, Crestron login) | restart |
+| `players.json` | restart |
+
+A banner in the page shows when a restart is pending. **Restart** (banner, or Overview) makes the host exit with code 75 after answering. This is not an in-process
+restart: Docker's restart policy brings it back (`unless-stopped`, `always` and `on-failure` all restart on a non-zero exit; the shipped compose file and Unraid
+template use `unless-stopped`). Run outside Docker, the process simply ends and has to be started again by hand. The page waits and reloads itself.
+
+## Security model
+
+The panel itself has no login; the admin page does.
+
+- **First run**: with no `<data>/secrets/admin.json`, the first visit to `/admin` shows "Set admin password" (at least 8 characters). Whoever reaches the page first sets it, so do this on first start, on your own network. After that setup is refused.
+- **Password storage**: PBKDF2-HMAC-SHA256, 210,000 iterations, random 16 byte salt, in `secrets/admin.json` (mode 0600 where the OS has modes). The password is never stored or logged.
+- **Sessions**: random 32 byte token in a cookie that is `HttpOnly`, `SameSite=Strict`, and `Secure` when the request came over https (or `X-Forwarded-Proto: https`). Sessions live in memory (a restart signs everyone out) and expire after 12 hours idle. Changing the password ends all other sessions.
+- **Brute force**: 5 failed sign-ins per minute per client address, then HTTP 429 with `Retry-After`. Behind a reverse proxy all clients share the proxy's address, so the limit is then shared.
+- **CSRF**: every call other than GET needs the header `X-Floorboard-Admin: 1`, and an `Origin` header, when the browser sends one, must match the `Host`. Responses are `no-store`; the page is served with a strict Content-Security-Policy and `frame-ancestors 'none'`.
+- **Secrets are write-only**: `PUT secret/ha-token`, `secret/plex-token`, `secret/crestron`. `GET secrets` returns only `{name, present, updated}`. Values are written atomically to the files named in `config.json` (HA token file, Plex token file, Crestron credentials file), never returned, and known secret values are replaced by `<secret>` in the log before it is printed or kept.
+- **Writes** of `config.json`, `players.json` and `floorplan.json` are atomic (temp file, then swap) and keep the previous file as `.bak`. Port and paths are shown but cannot be changed here.
+- **Transport**: the host speaks plain http. Anyone on the network path could read the password, so keep the page on a trusted LAN, or put it behind a reverse proxy with https.
+- **Disable it**: `"admin": { "enabled": false }` in `config.json` (then `/admin` and `/api/admin` answer 404).
+- **Reset a forgotten password**: stop the host, delete `secrets/admin.json` in the data folder, start it. The next visit to `/admin` sets a new password.
+
+## API
+
+All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok":false,"error":"...","errors":[...]}`.
+
+| Route | |
+|---|---|
+| `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth |
+| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude`, `security.allowArm/allowDisarm`, `crestron.host` (partial bodies allowed); port and paths are read-only |
+| `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets |
+| `POST test/ha {url, token?}` | connects, authenticates, returns HA version and counts (the stored token is used when `token` is omitted) |
+| `GET/PUT players`, `GET discover/media-players` | speakers; discovery uses a one-off Home Assistant session with the stored token |
+| `GET entities`, `GET ha/entities?domain=` | what the source maps; raw Home Assistant entity list with an `excluded` flag |
+| `GET floorplans`, `GET floorplans/<file>`, `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `DELETE floorplans/<name>.svg` | floor plans (the SVG that `floorplan.json` uses cannot be deleted) |
+| `GET status`, `GET logs?lines=200`, `POST restart` | host |
+
+Request bodies are capped at 2 MB (SVG upload 1 MB; the store limits are 512 KB per SVG, 256 KB for `floorplan.json`).
+
+## Development
+
+`cd panel && npm run dev` serves the panel and `/admin/` (the dev server proxies `/api` to a running host, see `VITE_HOST_URL`). Logic worth testing lives in `panel/src/admin/logic.ts`;
+the host side is `src/Floorboard.Host/Admin/` with tests in `tests/Floorboard.Host.Tests`.

@@ -38,6 +38,8 @@ Tablet / browser --HTTP + WebSocket--> Floorboard host (Docker) --WebSocket API-
 Rooms come from Home Assistant **areas**, and devices are matched by entity name. The first start
 uses a sample floor plan: see [docs/FLOORPLAN.md](docs/FLOORPLAN.md) to draw your own.
 
+After the first start open `http://<host>:8095/admin`, set the admin password and finish the setup in the browser (Home Assistant address and token, speakers, floor plan): see [docs/ADMIN.md](docs/ADMIN.md).
+
 Unraid users: see the template and deploy script in [`deploy/`](deploy) and [docs/HOST.md](docs/HOST.md#unraid).
 
 ## Repository layout
@@ -66,6 +68,7 @@ cd panel && npm install && npm run dev
 
 ## Documentation
 
+- [docs/ADMIN.md](docs/ADMIN.md): the admin web page (`/admin`): set up and change Floorboard from a browser
 - [docs/HOST.md](docs/HOST.md): configuration, data folder, Docker, Unraid, Home Assistant setup
 - [docs/STATE-BUS.md](docs/STATE-BUS.md): the panel and host protocol
 - [docs/FLOORPLAN.md](docs/FLOORPLAN.md): floor plan format and editing
