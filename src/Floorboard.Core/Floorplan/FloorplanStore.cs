@@ -28,6 +28,8 @@ namespace Floorboard.Core.Floorplan
         public const int MaxJsonBytes = 256 * 1024;
         public const int MaxSvgBytes = 512 * 1024;
         public const int MaxFloors = 20, MaxRooms = 500, MaxDevices = 1000;
+        /// <summary>Range of floors[].level (0 = ground, negative = basement).</summary>
+        public const int MinLevel = -9, MaxLevel = 99;
         private static readonly string[] Kinds = { "light", "shade", "media", "thermostat", "lock", "scene" };
         /// <summary>A file name that may be served or written: no path separators, no leading dot, .json or .svg only.</summary>
         private static readonly Regex Name = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}\.(json|svg)$", RegexOptions.Compiled);
@@ -196,6 +198,10 @@ namespace Floorboard.Core.Floorplan
                 string file = svg.Substring(svg.LastIndexOf('/') + 1);
                 if (!(svg == file || svg == "floorplans/" + file) || !Name.IsMatch(file) || !file.EndsWith(".svg", StringComparison.Ordinal)) return "floors[" + i + "].svg must be a plain file name like floorplans/ground.svg";
                 if (vb != "" && !Regex.IsMatch(vb, @"^\s*-?\d+(\.\d+)?([\s,]+-?\d+(\.\d+)?){3}\s*$")) return "floors[" + i + "].viewBox must be four numbers";
+                var lv = f["level"];
+                if (lv != null && lv.Type != JTokenType.Null && (lv.Type != JTokenType.Integer || (long)lv < MinLevel || (long)lv > MaxLevel)) return "floors[" + i + "].level must be a whole number from " + MinLevel + " to " + MaxLevel + " (0 = ground, negative = basement)";
+                var sh = f["short"];
+                if (sh != null && sh.Type != JTokenType.Null && (sh.Type != JTokenType.String || ((string)sh).Length < 1 || ((string)sh).Length > 3 || ((string)sh).Any(char.IsControl))) return "floors[" + i + "].short must be 1 to 3 characters";
             }
             var rooms = o["rooms"];
             if (rooms != null && rooms.Type != JTokenType.Null)

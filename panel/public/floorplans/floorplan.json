@@ -1,7 +1,7 @@
 {
   "version": 1,
   "floors": [
-    { "id": "ground", "name": "Ground floor", "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" }
+    { "id": "ground", "name": "Ground floor", "level": 0, "svg": "floorplans/sample-house.svg", "viewBox": "0 0 1000 640" }
   ],
   "rooms": [
     { "floorId": "ground", "svgId": "room-living-room", "roomName": "Living Room" },
