@@ -3,6 +3,7 @@ import { clear, field, h, statusLine, toggle } from './dom';
 import {
   addHaPlayer, addPlexamp, formatBytes, formatUptime, healthLevel, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
   previewExcludes, removePlayer, safeSvgName, validatePassword, validateUrl, type EntityRow, type Player,
+  addFloor, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc,
 } from './logic';
 
 const err = (e: unknown): string => e instanceof ApiError ? (e.errors.length ? e.message + ': ' + e.errors.join('; ') : e.message) : String((e as Error).message || e);
@@ -285,24 +286,90 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
     return true;
   };
   const validate = btn('Validate', async () => { jsonSt.set(''); if (await check()) jsonSt.set('Valid.', 'ok'); });
-  const saveJson = btn('Save floorplan.json', async () => {
+  async function saveCurrent(): Promise<boolean> {
     try {
-      if (!(await check())) return;
+      if (!(await check())) return false;
       const r = await api('PUT', 'floorplans/floorplan.json', undefined, ta.value); loaded = ta.value; jsonSt.set(`Saved, revision ${r.rev}. Open panels reload it now.`, 'ok'); await refresh();
-    } catch (e) { errBox.textContent = err(e); jsonSt.set('Not saved.', 'bad'); }
+      return true;
+    } catch (e) { errBox.textContent = err(e); jsonSt.set('Not saved.', 'bad'); return false; }
+  }
+  const saveJson = btn('Save floorplan.json', async () => { if (await saveCurrent()) renderFloors(); }, 'primary');
+  const revert = btn('Revert to stored', async () => { await loadJson(); renderFloors(); jsonSt.set('Reloaded the stored file.'); });
+
+
+  // ---- floors: name, level, short label, add (SVG upload) and delete; saved through the same PUT as the JSON below ----
+  const floorsEl = h('div', { class: 'stack' }); const floorSt = statusLine();
+  const readDoc = (): PlanDoc | null => { try { const d = JSON.parse(ta.value) as PlanDoc; return d && Array.isArray(d.floors) ? d : null; } catch { return null; } };
+  const writeDoc = (d: PlanDoc) => { ta.value = JSON.stringify(d, null, 2); };
+  const small = (cls: string, kids: (Node | string)[]) => h('div', { class: cls }, ...kids);
+  function renderFloors() {
+    clear(floorsEl);
+    const doc = readDoc();
+    if (!doc) { floorsEl.append(h('p', { class: 'hint small' }, 'floorplan.json below is not valid yet. Fix it there first.')); return; }
+    const rows = (doc.floors ?? []).map((f) => {
+      const name = h('input', { type: 'text', value: f.name ?? f.id, 'aria-label': 'Name of ' + f.id });
+      const level = h('input', { type: 'text', value: f.level === undefined ? '' : String(f.level), inputmode: 'numeric', placeholder: 'none', 'aria-label': 'Level of ' + f.id });
+      const short = h('input', { type: 'text', value: f.short ?? '', maxlength: '3', placeholder: 'auto', 'aria-label': 'Short label of ' + f.id });
+      const del = btn('Delete', async () => {
+        const c = floorContents(doc, f.id);
+        if (!confirm('Delete the floor ' + (f.name ?? f.id) + ' with its ' + c.rooms + ' room(s) and ' + c.devices + ' placed device(s)? The SVG file stays in the file list.')) return;
+        const cur = readDoc(); if (!cur) return;
+        if ((cur.floors ?? []).length < 2) { floorSt.set('The last floor cannot be deleted.', 'bad'); return; }
+        writeDoc(deleteFloor(cur, f.id)); floorSt.set(''); if (await saveCurrent()) { floorSt.set('Floor deleted and saved.', 'ok'); renderFloors(); }
+      }, 'danger');
+      return { id: f.id, name, level, short, el: h('div', { class: 'player' },
+        small('grow', [h('div', { class: 'mono' }, f.id, h('span', { class: 'pill tight' }, f.svg)), h('div', { class: 'small muted' }, f.viewBox ?? '')]),
+        field('Name', name), field('Level', level), field('Short', short), del) };
+    });
+    floorsEl.append(...rows.map((r) => r.el));
+    floorsEl.append(h('div', { class: 'row wrap' }, btn('Save floors', async () => {
+      let cur = readDoc(); if (!cur) return;
+      for (const r of rows) {
+        const lv = parseLevel(r.level.value);
+        if (lv === null) { floorSt.set('Level must be a whole number from -9 to 99 (0 = ground, -1 = basement), or empty.', 'bad'); return; }
+        cur = updateFloor(cur, r.id, { name: r.name.value, level: lv, short: r.short.value });
+      }
+      writeDoc(cur); if (await saveCurrent()) { floorSt.set('Floors saved. Open panels reload them now.', 'ok'); renderFloors(); }
+    }, 'primary'), floorSt.el));
+  }
+  const nfFile = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); const nfName = h('input', { type: 'text', placeholder: 'Upstairs' });
+  const nfLevel = h('input', { type: 'text', inputmode: 'numeric', placeholder: '1' }); const nfShort = h('input', { type: 'text', maxlength: '3', placeholder: 'auto' }); const nfSt = statusLine();
+  const addBtn = btn('Add floor', async () => {
+    const f = nfFile.files && nfFile.files[0]; const name = nfName.value.trim();
+    if (!f) { nfSt.set('Choose the floor\'s SVG file first.', 'bad'); return; }
+    if (!name) { nfSt.set('Give the floor a name.', 'bad'); return; }
+    if (f.size > 512 * 1024) { nfSt.set('That file is larger than 512 KB.', 'bad'); return; }
+    const level = parseLevel(nfLevel.value); if (level === null) { nfSt.set('Level must be a whole number from -9 to 99, or empty.', 'bad'); return; }
+    const doc = readDoc(); if (!doc) { nfSt.set('floorplan.json below is not valid yet. Fix it there first.', 'bad'); return; }
+    try {
+      const text = await f.text(); const vb = svgViewBox(text);
+      if (!vb) { nfSt.set('The SVG has no viewBox (or width and height). Add one in your drawing program and export again.', 'bad'); return; }
+      const id = floorId(name, (doc.floors ?? []).map((x) => x.id));
+      const files = new Set(((await api('GET', 'floorplans')).files as { name: string }[]).map((x) => x.name));
+      let file = id + '.svg'; for (let n = 2; files.has(file); n++) file = id + '-' + n + '.svg';
+      await api('POST', 'floorplans/svg', { name: file, svg: text });
+      writeDoc(addFloor(doc, { id, name, svg: file, viewBox: vb, level, short: nfShort.value }));
+      if (await saveCurrent()) { nfSt.set('Added ' + name + ' (viewBox ' + vb + '). Place its rooms and devices in the panel\'s edit mode.', 'ok'); nfFile.value = ''; nfName.value = ''; nfLevel.value = ''; nfShort.value = ''; renderFloors(); }
+      else nfSt.set('The SVG was uploaded but floorplan.json was not saved: see the message under floorplan.json.', 'bad');
+    } catch (e) { nfSt.set(err(e), 'bad'); }
   }, 'primary');
-  const revert = btn('Revert to stored', async () => { await loadJson(); jsonSt.set('Reloaded the stored file.'); });
 
   root.append(
+    card('Floors', h('p', { class: 'hint small' }, 'Floors are shown in level order (0 = ground, negative = basement); without levels the order of floors[] is used. The panel shows a level indicator when there is more than one floor, and a swipe up or down on the plan changes floor.'),
+      floorsEl),
+    card('Add a floor', h('p', { class: 'hint small' }, 'Upload the floor\'s SVG (sanitised, viewBox read from the file), give it a name and a level. Rooms and devices are placed afterwards in the panel\'s edit mode.'),
+      field('SVG file', nfFile), field('Name', nfName), field('Level', nfLevel, '0 = ground, -1 = basement, 1 = first floor up. Optional.'), field('Short label', nfShort, 'Shown in the level indicator. Optional: G, B or the level number by default.'),
+      h('div', { class: 'row wrap' }, addBtn, nfSt.el)),
     card('Files', info, filesEl),
     card('Upload an SVG', h('p', { class: 'hint small' }, 'Scripts, event handlers and external links are removed on upload. A floor in floorplan.json points at it with "svg": "floorplans/<name>".'),
       field('SVG file', file), field('Stored as', nameIn), h('div', { class: 'row wrap' }, upload, upSt.el)),
     card('floorplan.json', h('p', { class: 'hint small' }, 'Floors, rooms and device positions (docs/FLOORPLAN.md). The host validates it before it replaces the stored file and keeps floorplan.json.bak.'),
       ta, errBox, h('div', { class: 'row wrap' }, validate, saveJson, revert, btn('Download', () => download('floorplan.json', ta.value, 'application/json')), jsonSt.el)),
-    card('Place devices on the plan', h('p', { class: 'hint small' }, 'Dragging devices and assigning rooms is done in the panel itself. Open the panel, go to Home and long-press a floor tab for about a second to turn edit mode on, then Save in the panel.'),
+    card('Place devices on the plan', h('p', { class: 'hint small' }, 'Dragging devices and assigning rooms is done in the panel itself. Open the panel, go to Home and press the pencil button (or long-press the level indicator for about a second) to turn edit mode on, switch to the floor you want with the indicator or a swipe, then Save in the panel.'),
       h('div', { class: 'row' }, h('a', { class: 'btn', href: '/', target: '_blank', rel: 'noopener' }, "Open the panel's edit mode"))),
   );
   await Promise.all([refresh(), loadJson()]);
+  renderFloors();
   void shell;
 }
 

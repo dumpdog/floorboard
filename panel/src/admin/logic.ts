@@ -130,3 +130,75 @@ export function healthLevel(h: string): 'ok' | 'warn' | 'bad' {
   if (/\bUP\b|\bOK\b|CONNECTED/.test(t)) return 'ok';
   return 'warn';
 }
+
+// ---- floors of floorplan.json (the Floors card of the Floor plan tab; same document shape as docs/FLOORPLAN.md) ----
+
+export type PlanDoc = { version?: number; floors?: PlanFloor[]; rooms?: { floorId?: string; [k: string]: unknown }[]; devices?: { floorId?: string; [k: string]: unknown }[]; [k: string]: unknown };
+export type PlanFloor = { id: string; name?: string; svg: string; viewBox?: string; level?: number; short?: string; [k: string]: unknown };
+
+/** The viewBox of an SVG text ("0 0 1000 640"): its viewBox attribute, else "0 0 width height" from numeric width and height. null when neither is usable. */
+export function svgViewBox(svg: string): string | null {
+  const root = /<svg\b[^>]*>/i.exec(svg)?.[0]; if (!root) return null;
+  const attr = (n: string) => new RegExp(`\\s${n}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i').exec(root);
+  const vb = attr('viewBox'), v = vb && (vb[2] ?? vb[3]);
+  if (v) {
+    const n = v.trim().split(/[\s,]+/).map(Number);
+    if (n.length === 4 && n.every(Number.isFinite) && n[2] > 0 && n[3] > 0) return n.map(x => Math.round(x * 100) / 100).join(' ');
+  }
+  const num = (n: string) => { const m = attr(n), s = m && (m[2] ?? m[3]); return s && /^\s*[\d.]+(px)?\s*$/.test(s) ? parseFloat(s) : NaN; };
+  const w = num('width'), h = num('height');
+  return w > 0 && h > 0 ? `0 0 ${Math.round(w * 100) / 100} ${Math.round(h * 100) / 100}` : null;
+}
+
+/** Whole number from a text field, '' = none (undefined), anything else = null (invalid). The host accepts -9 to 99. */
+export function parseLevel(text: string): number | undefined | null {
+  const t = text.trim(); if (t === '') return undefined;
+  if (!/^-?\d+$/.test(t)) return null;
+  const n = Number(t); return n >= -9 && n <= 99 ? n : null;
+}
+
+/** A floor id from its name ("Upstairs" -> "upstairs"), unique among `taken`. */
+export function floorId(name: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map(x => x.toLowerCase()));
+  const root = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'floor';
+  let id = root; for (let n = 2; used.has(id); n++) id = `${root}-${n}`;
+  return id;
+}
+
+/** Add a floor (rooms and devices come later, from the panel's edit mode). `svg` is the stored file name like "upstairs.svg". */
+export function addFloor(doc: PlanDoc, f: { id: string; name: string; svg: string; viewBox: string; level?: number; short?: string }): PlanDoc {
+  const fl: PlanFloor = { id: f.id, name: f.name, svg: 'floorplans/' + f.svg.replace(/^floorplans\//, ''), viewBox: f.viewBox };
+  if (f.level !== undefined) fl.level = f.level;
+  if (f.short) fl.short = f.short.trim().slice(0, 3);
+  return { ...doc, floors: [...(doc.floors ?? []), fl] };
+}
+
+/** Change name, level and short label of a floor; an empty level or short removes the field. */
+export function updateFloor(doc: PlanDoc, id: string, p: { name?: string; level?: number | undefined; short?: string }): PlanDoc {
+  return {
+    ...doc, floors: (doc.floors ?? []).map(f => {
+      if (f.id !== id) return f;
+      const n: PlanFloor = { ...f };
+      if (p.name !== undefined && p.name.trim()) n.name = p.name.trim();
+      if ('level' in p) { if (p.level === undefined) delete n.level; else n.level = p.level; }
+      if (p.short !== undefined) { const s = p.short.trim().slice(0, 3); if (s) n.short = s; else delete n.short; }
+      return n;
+    }),
+  };
+}
+
+/** Delete a floor with its rooms and devices. A room or device without floorId belongs to the first floor. The last floor cannot be deleted. */
+export function deleteFloor(doc: PlanDoc, id: string): PlanDoc {
+  const floors = doc.floors ?? []; if (floors.length < 2 || !floors.some(f => f.id === id)) return doc;
+  const first = floors[0].id, on = (x: { floorId?: string }) => (x.floorId || first) === id;
+  const out: PlanDoc = { ...doc, floors: floors.filter(f => f.id !== id) };
+  if (doc.rooms) out.rooms = doc.rooms.filter(r => !on(r));
+  if (doc.devices) out.devices = doc.devices.filter(d => !on(d));
+  return out;
+}
+
+/** What deleting a floor takes with it, for the confirm text. */
+export function floorContents(doc: PlanDoc, id: string): { rooms: number; devices: number } {
+  const first = doc.floors?.[0]?.id, on = (x: { floorId?: string }) => (x.floorId || first) === id;
+  return { rooms: (doc.rooms ?? []).filter(on).length, devices: (doc.devices ?? []).filter(on).length };
+}

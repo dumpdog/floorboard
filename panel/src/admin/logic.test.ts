@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHaPlayer, addPlexamp, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl } from './logic';
+import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl } from './logic';
 
 describe('exclude patterns', () => {
   it('matches like the host: case-insensitive, * wildcard, whole id', () => {
@@ -117,5 +117,51 @@ describe('display helpers', () => {
     expect(healthLevel('HA DOWN (timeout)')).toBe('bad');
     expect(healthLevel('EMPTY (no token)')).toBe('bad');
     expect(healthLevel('something else')).toBe('warn');
+  });
+});
+
+describe('floors of floorplan.json', () => {
+  const doc = (): PlanDoc => ({
+    version: 1,
+    floors: [{ id: 'ground', name: 'Ground', svg: 'floorplans/g.svg', viewBox: '0 0 10 10' }, { id: 'up', name: 'Up', svg: 'floorplans/u.svg', viewBox: '0 0 10 10', level: 1 }],
+    rooms: [{ svgId: 'a', roomName: 'A' }, { floorId: 'up', svgId: 'b', roomName: 'B' }],
+    devices: [{ kind: 'light', name: 'L1', x: 1, y: 2, floorId: 'ground' }, { kind: 'light', name: 'L2', x: 1, y: 2, floorId: 'up' }, { kind: 'light', name: 'L3', x: 1, y: 2 }],
+  });
+  it('reads the viewBox from the SVG, else from width and height', () => {
+    expect(svgViewBox('<svg xmlns="x" viewBox="0 0 1000 640" width="1" height="1"><g/></svg>')).toBe('0 0 1000 640');
+    expect(svgViewBox("<?xml version='1.0'?><svg viewBox='10,20,300.5,200'>")).toBe('10 20 300.5 200');
+    expect(svgViewBox('<svg width="800px" height="600"></svg>')).toBe('0 0 800 600');
+    expect(svgViewBox('<svg width="100%" height="50%"></svg>')).toBeNull();
+    expect(svgViewBox('<svg viewBox="0 0 0 10"></svg>')).toBeNull();
+    expect(svgViewBox('not an svg')).toBeNull();
+  });
+  it('parses the level field', () => {
+    expect(parseLevel('')).toBeUndefined(); expect(parseLevel(' 2 ')).toBe(2); expect(parseLevel('-1')).toBe(-1); expect(parseLevel('0')).toBe(0);
+    expect(parseLevel('1.5')).toBeNull(); expect(parseLevel('abc')).toBeNull(); expect(parseLevel('100')).toBeNull(); expect(parseLevel('-10')).toBeNull();
+  });
+  it('makes unique floor ids from the name', () => {
+    expect(floorId('Upstairs', [])).toBe('upstairs'); expect(floorId('Ground floor!', ['ground-floor'])).toBe('ground-floor-2'); expect(floorId('###', [])).toBe('floor');
+  });
+  it('adds a floor with level and a short label cut to 3 characters', () => {
+    const d = addFloor(doc(), { id: 'base', name: 'Basement', svg: 'base.svg', viewBox: '0 0 5 5', level: -1, short: 'Bsmt' });
+    expect(d.floors?.[2]).toEqual({ id: 'base', name: 'Basement', svg: 'floorplans/base.svg', viewBox: '0 0 5 5', level: -1, short: 'Bsm' });
+    expect(addFloor(doc(), { id: 'x', name: 'X', svg: 'x.svg', viewBox: '0 0 1 1' }).floors?.[2]).not.toHaveProperty('level');
+  });
+  it('renames and changes level; an empty level or short removes the field', () => {
+    let d = updateFloor(doc(), 'up', { name: ' Upper ', level: 2, short: '2F' });
+    expect(d.floors?.[1]).toMatchObject({ name: 'Upper', level: 2, short: '2F' });
+    d = updateFloor(d, 'up', { level: undefined, short: '' });
+    expect(d.floors?.[1]).not.toHaveProperty('level'); expect(d.floors?.[1]).not.toHaveProperty('short');
+    expect(updateFloor(doc(), 'up', { name: '  ' }).floors?.[1].name).toBe('Up');
+  });
+  it('deletes a floor with its rooms and devices; no floorId means the first floor', () => {
+    const d = deleteFloor(doc(), 'up');
+    expect(d.floors?.map((f) => f.id)).toEqual(['ground']); expect(d.rooms).toHaveLength(1); expect(d.devices?.map((x) => x.name)).toEqual(['L1', 'L3']);
+    const g = deleteFloor(doc(), 'ground');
+    expect(g.floors?.map((f) => f.id)).toEqual(['up']); expect(g.rooms?.map((r) => r.svgId)).toEqual(['b']); expect(g.devices?.map((x) => x.name)).toEqual(['L2']);
+    expect(floorContents(doc(), 'ground')).toEqual({ rooms: 1, devices: 2 });
+  });
+  it('never deletes the last floor or an unknown one', () => {
+    const one = deleteFloor(doc(), 'up'); expect(deleteFloor(one, 'ground')).toBe(one); const d = doc(); expect(deleteFloor(d, 'zz')).toBe(d);
   });
 });
