@@ -7,6 +7,7 @@ import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
 import type { Transport } from './transport';
 
+import { armCommand, disarmCommand, SecurityRequests } from './security';
 import { parseHash, type Route } from './route';
 import { SaveTracker } from './floorplan/remote';
 
@@ -45,14 +46,28 @@ class Store {
     return done;
   }
 
+  readonly secReq = new SecurityRequests();
+  private reqSeq = 0;
+  /** Arm an alarm panel. Resolves when the alarm state changes or the host stays silent; rejects with the host's message (wrong code, unsupported mode). The code is sent once and not kept. */
+  alarmArm(id: number, mode: string, code?: string): Promise<void> { return this.securityRequest(id, (reqId) => armCommand(id, mode, code, reqId)); }
+  alarmDisarm(id: number, code?: string): Promise<void> { return this.securityRequest(id, (reqId) => disarmCommand(id, code, reqId)); }
+  private securityRequest(alarmId: number, make: (reqId: string) => CommandInput): Promise<void> {
+    if (!this.online) return Promise.reject(new Error('Not connected to the host'));
+    const reqId = 'sec' + Date.now().toString(36) + (++this.reqSeq);
+    const done = this.secReq.begin(reqId, alarmId);
+    this.send(make(reqId));
+    return done;
+  }
+
   start(transport: Transport = new WsTransport()): void {
     this.transport = transport;
     this.transportLabel = transport.label;
     this.bus = new BusClient(transport, this.data, {
       online: (o) => { this.online = o; },
-      message: () => { this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
+      message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
       floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
       error: (m, reqId) => {
+        if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
         this.errors = [new Date().toLocaleTimeString() + ' ' + m, ...this.errors].slice(0, 8);
         if (!this.browser.onError(m, reqId) && !this.recent.onError(m, reqId)) this.bus?.hello(true);   // browse/play errors are shown on the Media page, they say nothing about the model

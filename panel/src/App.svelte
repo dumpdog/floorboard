@@ -7,6 +7,7 @@
   import MediaPage from './screens/MediaPage.svelte';
   import StatusPage from './screens/StatusPage.svelte';
   import Climate from './screens/Climate.svelte';
+  import Security from './screens/Security.svelte';
   import FloorPlan from './screens/FloorPlan.svelte';
   import { store } from './lib/store.svelte';
   import { ui } from './lib/ui.svelte';
@@ -35,6 +36,7 @@
       {:else if route.page === 'devices'}<Devices />
       {:else if route.page === 'media'}<MediaPage />
       {:else if route.page === 'climate'}<Climate />
+      {:else if route.page === 'security'}<Security />
       {:else}<StatusPage />{/if}
     </main>
   </div>

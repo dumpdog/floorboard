@@ -1,22 +1,24 @@
-import type { Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, Snapshot, Thermostat } from './protocol';
+import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, Thermostat } from './protocol';
 
 export interface ModelData {
   loaded: boolean;
   seq: number;
   rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
+  cameras: Camera[]; alarms: Alarm[]; sensors: SecuritySensor[];
 }
 
 export function emptyModel(): ModelData {
-  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [] };
+  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [] };
 }
 
 export function applySnapshot(m: ModelData, s: Snapshot): void {
   m.rooms = s.rooms ?? []; m.lights = s.lights ?? []; m.scenes = s.scenes ?? []; m.media = s.media ?? []; m.thermostats = s.thermostats ?? []; m.players = s.players ?? [];
+  m.cameras = s.cameras ?? []; m.alarms = s.alarms ?? []; m.sensors = s.sensors ?? [];   // absent on hosts older than v1.8
   m.seq = s.seq; m.loaded = true;
 }
 
-const tables: Record<Kind, 'rooms' | 'lights' | 'scenes' | 'media' | 'thermostats' | 'players'> = {
-  room: 'rooms', light: 'lights', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players',
+const tables: Record<Kind, 'rooms' | 'lights' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors'> = {
+  room: 'rooms', light: 'lights', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors',
 };
 
 export type DeltaResult = 'ok' | 'stale' | 'gap' | 'unknown' | 'notloaded';

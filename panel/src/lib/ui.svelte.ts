@@ -8,6 +8,8 @@ export type Popup =
   | { t: 'scenes' }
   | { t: 'albums'; player: string }
   | { t: 'zones'; player: string }
+  | { t: 'keypad'; alarmId: number; action: 'arm' | 'disarm'; mode?: string }
+  | { t: 'camera'; id: number }
   | null;
 
 /** UI state that is not part of the house model: the open popup and the low-power setting. */

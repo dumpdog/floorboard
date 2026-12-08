@@ -22,10 +22,23 @@ export interface Player {
   shuffle: boolean; repeat: 'off' | 'one' | 'all'; canNext: boolean; canPrev: boolean; volume: number | null;
 }
 
-export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player';
+/** STATE-BUS v1.8 (docs/SECURITY-CONTRACT.md). */
+export type AlarmState = 'disarmed' | 'armed_home' | 'armed_away' | 'armed_night' | 'armed_vacation' | 'armed_custom_bypass' | 'arming' | 'pending' | 'disarming' | 'triggered' | 'unavailable';
+export type AlarmMode = 'away' | 'home' | 'night' | 'vacation' | 'custom_bypass';
+export interface Camera {
+  id: number; name: string; roomId: number; online: boolean; state: string;
+  stream: boolean; snapshotUrl: string; streamUrl: string;
+}
+export interface Alarm {
+  id: number; name: string; roomId: number; online: boolean; state: AlarmState | string;
+  codeFormat: 'number' | 'text' | null; codeArmRequired: boolean; modes: string[]; changedBy: string | null;
+}
+export interface SecuritySensor { id: number; name: string; roomId: number; online: boolean; class: string; on: boolean }
+
+export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor';
 export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; floorplanRev?: number }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; floorplanRev?: number }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
@@ -55,6 +68,8 @@ export type Command =
   | { cmd: 'player.search'; player: string; reqId: string; query: string; count?: number }
   | { cmd: 'player.play'; player: string; reqId: string; itemKey: string; shuffle?: boolean }
   | { cmd: 'player.volume'; player: string; volume: number }
+  | { cmd: 'alarm.arm'; id: number; mode: string; code?: string }
+  | { cmd: 'alarm.disarm'; id: number; code?: string }
   | { cmd: 'floorplan.get' }
   | { cmd: 'floorplan.save'; json: string }
   | { cmd: 'floorplan.svg.save'; name: string; svg: string };

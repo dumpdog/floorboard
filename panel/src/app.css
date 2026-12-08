@@ -112,6 +112,9 @@ html.lowpower .amb { display: none; }
 .nav-item { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 0 18px 0 20px; border-radius: 26px; border: 0; background: none; color: var(--ink); cursor: pointer; font-size: 18px; font-weight: 300; text-align: left; }
 .nav-item span { flex: 1; }
 .nav-item .icon { opacity: .85; }
+.secdot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
+.secdot.triggered { background: var(--danger); }
+.secdot.busy { background: var(--warn); }
 .nav-item { transition: transform .22s var(--spring), background-color .2s; }
 .nav-item:active { background: var(--glass-2); transform: scale(.97); }
 .nav-item.active { background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 6px 16px rgba(0,0,0,.18); font-weight: 600; }

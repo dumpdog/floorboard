@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { fmtTemp } from '../lib/model';
+  import { securityLevel } from '../lib/security';
 
   const d = $derived(store.data);
   const route = $derived(store.route);
@@ -14,7 +15,9 @@
     { page: 'devices', label: 'Devices', icon: 'grid' },
     { page: 'media', label: 'Media', icon: 'media' },
     ...(d.thermostats.length > 0 ? [{ page: 'climate', label: 'Climate', icon: 'thermo' }] : []),
-  ] as { page: 'home' | 'devices' | 'media' | 'climate'; label: string; icon: string }[]);
+    { page: 'security', label: 'Security', icon: 'shield' },
+  ] as { page: 'home' | 'devices' | 'media' | 'climate' | 'security'; label: string; icon: string }[]);
+  const secLevel = $derived(securityLevel(d.alarms));
   const np = $derived(d.players.find((p) => p.online && p.state === 'playing' && p.title) ?? d.players.find((p) => p.online && p.state === 'paused' && p.title));
   const temps = $derived(d.thermostats.filter((t) => t.currentTemp !== null).slice(0, 4));
 </script>
@@ -24,7 +27,7 @@
   <div class="date">{date}</div>
   <nav class="nav" aria-label="Pages">
     {#each items as it (it.page)}
-      <button class="nav-item" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => store.go({ page: it.page })}><span>{it.label}</span><Icon name={it.icon} /></button>
+      <button class="nav-item" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => store.go({ page: it.page })}><span>{it.label}</span>{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}<Icon name={it.icon} /></button>
     {/each}
   </nav>
   {#if np && active !== 'media'}

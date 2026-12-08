@@ -9,6 +9,8 @@
   import ScenesPopup from './ScenesPopup.svelte';
   import AlbumsPopup from './AlbumsPopup.svelte';
   import ZonesPopup from './ZonesPopup.svelte';
+  import KeypadPopup from './KeypadPopup.svelte';
+  import CameraPopup from './CameraPopup.svelte';
 
   const p = $derived(ui.popup);
   const d = $derived(store.data);
@@ -17,6 +19,8 @@
     : p.t === 'light' ? (d.lights.find((l) => l.id === p.id)?.name ?? 'Light')
     : p.t === 'thermostat' ? (d.thermostats.find((t) => t.id === p.id)?.name ?? 'Climate')
     : p.t === 'media' ? (d.media.find((m) => m.id === p.id)?.name ?? 'Media')
+    : p.t === 'keypad' ? (d.alarms.find((a) => a.id === p.alarmId)?.name ?? 'Alarm')
+    : p.t === 'camera' ? (d.cameras.find((c) => c.id === p.id)?.name ?? 'Camera')
     : p.t === 'scenes' ? 'Scenes' : p.t === 'zones' ? 'Audio zones' : 'Library');
   function key(e: KeyboardEvent) { if (e.key === 'Escape') ui.close(); }
 </script>
@@ -32,6 +36,8 @@
           {:else if p.t === 'light'}<LightPopup id={p.id} />
           {:else if p.t === 'thermostat'}<ThermoPopup id={p.id} />
           {:else if p.t === 'media'}<MediaPopup id={p.id} />
+          {:else if p.t === 'keypad'}<KeypadPopup alarmId={p.alarmId} action={p.action} mode={p.mode} />
+          {:else if p.t === 'camera'}<CameraPopup id={p.id} />
           {:else if p.t === 'zones'}<ZonesPopup player={p.player} />
           {:else}<ScenesPopup />{/if}
         </div>
