@@ -61,6 +61,15 @@ Ids in the model are ints. `HaIds` hashes `entity_id`/`area_id` into stable posi
 6. **Panel**: add types in `protocol.ts`/`model.ts`, apply deltas in the store, and add the UI. Add vitest tests for any logic.
 7. **Live check**: if you have a real HA, do a read-only check, then a single gentle control test.
 
+## Mobile app (app/)
+
+Capacitor shell, no copy of the panel: the bundled setup screen (`app/src`) finds the host (`/healthz` probe over the /24, or a typed address), saves it with Preferences and navigates the WebView to the host's panel. Rules:
+
+- Keep app logic in shared TypeScript (`app/src/lib`, unit-tested with `npx vitest run` in `app/`); platform code is only the `LocalNetwork` plugin (Java in `android/`, Swift in `ios/`) and manifest/plist config.
+- Plain http is accepted only for local hosts (`url.ts`); do not widen it, and do not put a real address in the repo (use documentation addresses in tests and docs).
+- `app/src/tokens.css` copies the `:root` tokens from `panel/src/app.css`; a test fails if they drift, so update both.
+- Build and run: [app/README.md](app/README.md). iOS: [app/IOS.md](app/IOS.md). Never commit a keystore.
+
 ## Job 1: building a floor plan
 
 The goal is an SVG of the home plus a `floorplan.json` that places devices. What works best is an iterative loop with the owner. Don't

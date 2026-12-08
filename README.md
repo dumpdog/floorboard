@@ -47,6 +47,7 @@ Unraid users: see the template and deploy script in [`deploy/`](deploy) and [doc
 | Path | What |
 |---|---|
 | `panel/` | The touch panel (Svelte 5, Vite, TypeScript) |
+| `app/` | Mobile app shell (Capacitor, Android and iOS) |
 | `src/Floorboard.Core` | Home model, state bus, Home Assistant source, media players, floor plan store (netstandard2.0) |
 | `src/Floorboard.Host` | The .NET 8 host: HTTP, WebSocket, static panel, config |
 | `src/Floorboard.Sources.CrestronHome` | Optional alternative data source |
@@ -65,6 +66,10 @@ dotnet run --project src/Floorboard.Host -- --data ./data
 # panel (needs Node 22): proxies to the host on :8095
 cd panel && npm install && npm run dev
 ```
+
+## Mobile app
+
+An Android app (iOS prepared) lives in [pp/](app): a small Capacitor shell that finds your host on the LAN, remembers it and loads the host's own panel, so the UI always matches the server version. See [app/README.md](app/README.md) and [app/IOS.md](app/IOS.md).
 
 ## Documentation
 
