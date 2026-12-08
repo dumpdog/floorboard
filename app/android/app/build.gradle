@@ -10,11 +10,12 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 android {
     namespace = "io.github.dumpdog.floorboard"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { resValues = true }
     defaultConfig {
         applicationId "io.github.dumpdog.floorboard"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "0.1.0-alpha"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -37,8 +38,16 @@ android {
             }
         }
     }
+    // App name: "Floorboard Alpha"; the debug build (debuggable, WebView remote debugging on) is "Floorboard Alpha Debug".
     buildTypes {
+        debug {
+            versionNameSuffix "-debug"
+            resValue "string", "app_name", "Floorboard Alpha Debug"
+            resValue "string", "title_activity_main", "Floorboard Alpha Debug"
+        }
         release {
+            resValue "string", "app_name", "Floorboard Alpha"
+            resValue "string", "title_activity_main", "Floorboard Alpha"
             signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

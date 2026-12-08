@@ -30,6 +30,11 @@ public class MainActivity extends BridgeActivity {
         // Lets the host's own panel offer "Change server": window.FloorboardApp.openSetup()
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface public void openSetup() { runOnUiThread(MainActivity.this::showSetup); }
+            /** true for the debug build (WebView remote debugging on, debuggable): the app shows "Debug" in its name. */
+            @JavascriptInterface public boolean isDebug() { return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
+            @JavascriptInterface public String version() {
+                try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+            }
         }, "FloorboardApp");
     }
 

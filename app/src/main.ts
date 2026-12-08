@@ -7,6 +7,12 @@ import { checkHost } from './lib/validate';
 import { planProbe, runProbe, parseSubnet } from './lib/subnet';
 import { loadHost, saveHost, forgetHost, loadKeepAwake, saveKeepAwake } from './lib/storage';
 
+// "Floorboard Alpha", plus "Debug" when the native debug build says so (window.FloorboardApp comes from MainActivity on Android)
+const fbNative = (window as unknown as { FloorboardApp?: { isDebug?: () => boolean; version?: () => string } }).FloorboardApp;
+const IS_DEBUG = !!fbNative?.isDebug?.();
+const APP_NAME = 'Floorboard Alpha' + (IS_DEBUG ? ' Debug' : '');
+const APP_VERSION = fbNative?.version?.() || '0.1.0-alpha';
+
 const root = document.getElementById('app')!;
 const MARK = `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="10" fill="#2a3136" stroke="#03a9f4" stroke-width="2"/><path d="M12 12h14v10H12zM30 12h6v10h-6zM12 26h8v10h-8zM24 26h12v10H24z" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/><circle cx="31" cy="31" r="2.4" fill="#ffd89a"/></svg>`;
 
@@ -40,7 +46,7 @@ const hideSplash = async () => { if (isNative()) try { await SplashScreen.hide()
 async function setup(saved: string | null, notice: string) {
   const keep = await loadKeepAwake(kv);
   root.innerHTML = `<div class="wrap">
-    <div class="brand">${MARK}<div><h1>Floorboard</h1><p class="sub">Connect to your Floorboard host</p></div></div>
+    <div class="brand">${MARK}<div><h1>${APP_NAME}</h1><p class="sub">Connect to your Floorboard host</p></div></div>
     ${notice ? `<div class="card"><p class="msg err" id="notice" role="alert">${esc(notice)}</p></div>` : ''}
     <section class="card"><h2>Find on this network</h2>
       <div class="row"><button id="scan" class="primary">Search</button><span class="msg" id="scanmsg">Looks for a host on port 8095.</span></div>
@@ -52,7 +58,7 @@ async function setup(saved: string | null, notice: string) {
       <div class="row">${saved ? '<button id="retry">Retry saved host</button><button id="forget">Forget</button>' : ''}</div></section>
     <section class="card"><h2>Settings</h2>
       <label class="toggle"><span>Keep screen on<br><span class="msg">For a tablet or foldable used as a wall panel</span></span><input id="keep" type="checkbox" ${keep ? 'checked' : ''}/></label></section>
-    <p class="foot">Floorboard app 0.1.0 &middot; the panel itself comes from your host</p></div>`;
+    <p class="foot">${APP_NAME} ${APP_VERSION} &middot; the panel itself comes from your host</p></div>`;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
   const addrmsg = $('addrmsg')!;
   const say = (el: HTMLElement, text: string, cls = '') => { el.textContent = text; el.className = 'msg ' + cls; };

@@ -3,7 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // The app is a thin native shell: the bundled setup screen (dist/) finds the host, then navigates the WebView to the host's own panel.
 const config: CapacitorConfig = {
   appId: 'io.github.dumpdog.floorboard',
-  appName: 'Floorboard',
+  appName: 'Floorboard Alpha',
   webDir: 'dist',
   backgroundColor: '#1b2024',
   server: {
