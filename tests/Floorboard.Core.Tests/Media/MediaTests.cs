@@ -89,6 +89,8 @@ namespace Floorboard.Core.Tests.Media
             }
             public Task Poll() { return P.PollOnceAsync(CancellationToken.None); }
             public List<PlayerDelta> Take() { Thread.Sleep(60); lock (Deltas) { var l = Deltas.ToList(); Deltas.Clear(); return l; } }
+            /// <summary>Waits (up to 5 s) until a delta matching <paramref name="p"/> has arrived: Changed is raised on the thread pool, so a slow machine can deliver late.</summary>
+            public void WaitFor(Func<PlayerDelta, bool> p) { var end = DateTime.UtcNow.AddSeconds(5); while (DateTime.UtcNow < end) { lock (Deltas) if (Deltas.Any(p)) return; Thread.Sleep(10); } }
         }
 
         // ---------------------------------------------------------------- timeline
@@ -179,7 +181,7 @@ namespace Floorboard.Core.Tests.Media
         [Fact]
         public async Task Going_offline_publishes_online_false_once()
         {
-            var r = new Rig(); r.Net.Timeline = MFx.Read("timeline-playing.xml"); await r.Poll(); r.Take();
+            var r = new Rig(); r.Net.Timeline = MFx.Read("timeline-playing.xml"); await r.Poll(); r.WaitFor(x => x.Prop == "online"); r.Take();
             r.Net.AmpDown = true; r.P.Start(); await Task.Delay(300); r.P.Stop();
             var d = r.Take();
             Assert.Single(d, x => x.Prop == "online"); Assert.Equal(false, d.First(x => x.Prop == "online").Value);
