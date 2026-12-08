@@ -83,6 +83,18 @@ namespace Floorboard.Core.Bus
                             if (mute) await _engine.MuteAsync(m.Id, ct).ConfigureAwait(false); else await _engine.UnmuteAsync(m.Id, ct).ConfigureAwait(false);
                             break;
                         }
+                    case "alarm.arm":
+                        {
+                            var sec = _engine as ISecurityControl; if (sec == null) throw new BusException("this source has no alarm");
+                            var a = Alarm(Id(o)); string mode = Str(o["mode"]);
+                            if (!a.Modes.Contains(mode)) throw new BusException("alarm " + a.Id + " does not support mode " + (mode == "" ? "(none)" : mode));
+                            await sec.ArmAsync(a.Id, mode, Code(o), ct).ConfigureAwait(false); break;
+                        }
+                    case "alarm.disarm":
+                        {
+                            var sec = _engine as ISecurityControl; if (sec == null) throw new BusException("this source has no alarm");
+                            var a = Alarm(Id(o)); await sec.DisarmAsync(a.Id, Code(o), ct).ConfigureAwait(false); break;
+                        }
                     case "climate.setpoint":
                         {
                             if (_climate == null) throw new BusException("climate is not available");
@@ -158,6 +170,18 @@ namespace Floorboard.Core.Bus
         {
             var t = o[name]; if (t == null || t.Type != JTokenType.Boolean) throw new BusException("missing or invalid " + name);
             return (bool)t;
+        }
+
+        private AlarmPanel Alarm(int id) { var a = _engine.Model.Alarms.FirstOrDefault(x => x.Id == id); if (a == null) throw new BusException("unknown alarm " + id); return a; }
+
+        /// <summary>The optional code: a string (or a number), at most 32 chars. Never put it into a message.</summary>
+        private static string Code(JObject o)
+        {
+            var t = o["code"]; if (t == null || t.Type == JTokenType.Null) return null;
+            if (t.Type != JTokenType.String && t.Type != JTokenType.Integer) throw new BusException("invalid code");
+            string c = t.Type == JTokenType.String ? (string)t : t.ToString();
+            if (c.Length > 32) throw new BusException("invalid code");
+            return c == "" ? null : c;
         }
 
         private Light Light(int id) { var l = _engine.Model.GetLight(id); if (l == null) throw new BusException("unknown light " + id); return l; }

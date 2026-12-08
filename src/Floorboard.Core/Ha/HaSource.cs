@@ -23,10 +23,14 @@ namespace Floorboard.Core.Ha
     /// light.* and light-like switch.* -> lights, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
     /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
     /// </summary>
-    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl
+    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, ISecurityControl, ICameraAccess
     {
         public const int UnassignedRoomId = 1;
         private const int FeatVolumeSet = 4, FeatVolumeMute = 8, FeatTurnOn = 128, FeatTurnOff = 256;
+        private const int AlarmHome = 1, AlarmAway = 2, AlarmNight = 4, AlarmCustomBypass = 16, AlarmVacation = 32, CameraStream = 2;
+        private static readonly HashSet<string> SensorClasses = new HashSet<string>(StringComparer.Ordinal)
+        { "door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "gas", "carbon_monoxide", "moisture", "tamper", "vibration", "safety", "sound" };
+        private static readonly string[] ArmModes = { "away", "home", "night", "vacation", "custom_bypass" };
 
         public static HaSource Create(HaOptions options) { return new HaSource(options); }
 
@@ -76,7 +80,7 @@ namespace Floorboard.Core.Ha
                             await conn.CallAsync(new JObject { ["type"] = "subscribe_events", ["event_type"] = et }, ct).ConfigureAwait(false);
                         await LoadAsync(conn, ct).ConfigureAwait(false);
                         reached = true; IsUp = true; LastError = "";
-                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms");
+                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
                         await reader.ConfigureAwait(false);
                     }
                 }
@@ -197,6 +201,9 @@ namespace Floorboard.Core.Ha
                 case "script": if (!_o.IncludeScripts) return null; kind = "scene"; break;
                 case "climate": kind = "thermostat"; break;
                 case "media_player": kind = "media"; break;
+                case "camera": kind = "camera"; break;
+                case "alarm_control_panel": kind = "alarm"; break;
+                case "binary_sensor": if (SensorClassOf(eid, st) == null) return null; kind = "sensor"; break;
                 default: return null;
             }
             JObject reg;
@@ -204,6 +211,14 @@ namespace Floorboard.Core.Ha
             if (_inc.Count > 0 && !_inc.Any(r => r.IsMatch(eid))) return null;
             if (_exc.Any(r => r.IsMatch(eid))) return null;
             return kind;
+        }
+
+        /// <summary>The security device class of a binary_sensor (state attribute, else registry device_class / original_device_class), or null when it is not a kept class.</summary>
+        private string SensorClassOf(string eid, JObject st)
+        {
+            string c = Str(Attr(st, "device_class")); JObject reg;
+            if (c == "" && _entReg.TryGetValue(eid, out reg)) { c = Str(reg["device_class"]); if (c == "") c = Str(reg["original_device_class"]); }
+            return SensorClasses.Contains(c) ? c : null;
         }
 
         private string AreaOf(string eid)
@@ -235,6 +250,10 @@ namespace Floorboard.Core.Ha
                 case "scene": return new Scene { Id = id, Name = name, Type = "", RoomId = RoomOf(eid), Active = false };
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);
+                case "camera":
+                    return new Camera { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, State = state == "recording" || state == "streaming" ? state : unavailable ? "unavailable" : "idle", Stream = ((int)(Dbl(Attr(st, "supported_features")) ?? 0) & CameraStream) != 0 };
+                case "alarm": return BuildAlarm(id, eid, st, name, state);
+                case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on" };
             }
             return null;
         }
@@ -249,6 +268,25 @@ namespace Floorboard.Core.Ha
             var modes = Attr(st, "hvac_modes") as JArray; if (modes != null) t.AvailableModes = modes.Select(m => Str(m)).Where(m => m != "").ToList();
             t.Mode = state == "unavailable" || state == "unknown" ? "" : state;
             return t;
+        }
+
+        private static readonly HashSet<string> AlarmStates = new HashSet<string>(StringComparer.Ordinal)
+        { "disarmed", "armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "arming", "pending", "disarming", "triggered" };
+
+        private Entity BuildAlarm(int id, string eid, JObject st, string name, string state)
+        {
+            int f = (int)(Dbl(Attr(st, "supported_features")) ?? 0);
+            var modes = new List<string>();
+            if ((f & AlarmAway) != 0) modes.Add("away"); if ((f & AlarmHome) != 0) modes.Add("home"); if ((f & AlarmNight) != 0) modes.Add("night");
+            if ((f & AlarmVacation) != 0) modes.Add("vacation"); if ((f & AlarmCustomBypass) != 0) modes.Add("custom_bypass");
+            string cf = Str(Attr(st, "code_format")); var req = Attr(st, "code_arm_required"); string by = Str(Attr(st, "changed_by"));
+            bool known = AlarmStates.Contains(state);
+            return new AlarmPanel
+            {
+                Id = id, Name = name, RoomId = RoomOf(eid), Online = known, State = known ? state : "unavailable",
+                CodeFormat = cf == "number" || cf == "text" ? cf : null, CodeArmRequired = req == null || req.Type != JTokenType.Boolean || (bool)req,
+                Modes = modes, ChangedBy = by == "" ? null : by,
+            };
         }
 
         private Entity BuildMedia(int id, string eid, JObject st, string name, string state)
@@ -279,13 +317,14 @@ namespace Floorboard.Core.Ha
             foreach (var k in _states.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("ent:" + k);
             foreach (var a in _areaNames.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("area:" + a);
             var rooms = new Dictionary<int, Room>(); var lights = new List<Entity>(); var scenes = new List<Entity>(); var th = new List<Entity>(); var media = new List<Entity>();
+            var cams = new List<Entity>(); var alarms = new List<Entity>(); var sensors = new List<Entity>();
             foreach (var kv in _states.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 var e = Build(kv.Key, kv.Value); if (e == null) continue;
-                if (e is Light) lights.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else th.Add(e);
+                if (e is Light) lights.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else if (e is Camera) cams.Add(e); else if (e is AlarmPanel) alarms.Add(e); else if (e is SecuritySensor) sensors.Add(e); else th.Add(e);
                 EnsureRoom(rooms, kv.Key);
             }
-            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media");
+            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media"); Sync(cams, "camera"); Sync(alarms, "alarm"); Sync(sensors, "sensor");
         }
 
         private void EnsureRoom(Dictionary<int, Room> rooms, string eid)
@@ -297,7 +336,7 @@ namespace Floorboard.Core.Ha
         private void Sync(List<Entity> list, string kind)
         {
             if (list.Count > 0) { _model.Replace(list); return; }
-            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : _model.Thermostats;
+            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : kind == "camera" ? _model.Cameras : kind == "alarm" ? _model.Alarms : kind == "sensor" ? _model.Sensors : (IEnumerable<Entity>)_model.Thermostats;
             foreach (var e in old.ToList()) _model.Remove(e);
         }
 
@@ -308,7 +347,7 @@ namespace Floorboard.Core.Ha
             if (!_states.TryGetValue(eid, out st))
             {
                 string dom = Domain(eid);
-                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : null;
+                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : dom == "camera" ? new Camera { Id = id } : dom == "alarm_control_panel" ? new AlarmPanel { Id = id } : dom == "binary_sensor" ? new SecuritySensor { Id = id } : null;
                 if (stub != null) _model.Remove(stub);
                 return;
             }
@@ -383,6 +422,67 @@ namespace Floorboard.Core.Ha
         }
         public Task SetModeAsync(int id, string mode, CancellationToken ct = default(CancellationToken))
         { return CallServiceAsync("climate", "set_hvac_mode", EntityOf(id, "climate"), new JObject { ["hvac_mode"] = mode }, ct); }
+
+        // security: the code goes to Home Assistant and nowhere else (not into logs, exceptions, status or broadcasts)
+
+        public async Task ArmAsync(int id, string mode, string code, CancellationToken ct = default(CancellationToken))
+        {
+            if (!_o.AllowArm) throw new FloorboardException("arming from the panel is disabled (security.allowArm is false)");
+            string e = EntityOf(id, "alarm_control_panel"); var a = _model.Alarms.FirstOrDefault(x => x.Id == id);
+            if (!ArmModes.Contains(mode ?? "") || a == null || !a.Modes.Contains(mode)) throw new FloorboardException("the alarm does not support mode " + mode);
+            await AlarmServiceAsync("alarm_arm_" + mode, e, code, ct).ConfigureAwait(false);
+        }
+
+        public async Task DisarmAsync(int id, string code, CancellationToken ct = default(CancellationToken))
+        {
+            if (!_o.AllowDisarm) throw new FloorboardException("disarming from the panel is disabled (security.allowDisarm is false)");
+            await AlarmServiceAsync("alarm_disarm", EntityOf(id, "alarm_control_panel"), code, ct).ConfigureAwait(false);
+        }
+
+        private async Task AlarmServiceAsync(string service, string entityId, string code, CancellationToken ct)
+        {
+            var data = new JObject(); bool hasCode = !string.IsNullOrEmpty(code); if (hasCode) data["code"] = code;
+            try { await CallServiceAsync("alarm_control_panel", service, entityId, data, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {   // keep HA's message (wrong code...) but make sure the code itself cannot travel with it
+                string m = ex.Message ?? "failed"; if (hasCode) m = m.Replace(code, "***");
+                throw new FloorboardException(m);
+            }
+        }
+
+        // cameras: snapshot and MJPEG are fetched here so the token never leaves this object
+
+        public bool TryResolveCamera(int id, out string entityId)
+        {
+            entityId = null; string k;
+            if (!_ids.TryKey(id, out k) || !k.StartsWith("ent:camera.", StringComparison.Ordinal)) return false;
+            if (!_model.Cameras.Any(c => c.Id == id)) return false;
+            entityId = k.Substring(4); return true;
+        }
+
+        public Task<CameraResponse> OpenCameraAsync(string entityId, bool stream, CancellationToken ct)
+        {
+            string path = (stream ? "/api/camera_proxy_stream/" : "/api/camera_proxy/") + Uri.EscapeDataString(entityId);
+            if (_o.CameraOpen != null) return _o.CameraOpen(path, stream, ct);
+            return OpenHttpAsync(path, stream, ct);
+        }
+
+        private async Task<CameraResponse> OpenHttpAsync(string path, bool stream, CancellationToken ct)
+        {
+            var uri = new Uri(_o.Url.TrimEnd('/') + path);
+            SelfSignedTrust.Trust(uri.Host);
+            var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(uri);
+            req.Method = "GET"; req.KeepAlive = false; req.Timeout = 15000; req.ReadWriteTimeout = stream ? 30000 : 15000;
+            req.Headers["Authorization"] = "Bearer " + _o.Token;
+            using (ct.Register(() => { try { req.Abort(); } catch (Exception) { } }))
+            {
+                System.Net.HttpWebResponse resp;
+                try { resp = (System.Net.HttpWebResponse)await req.GetResponseAsync().ConfigureAwait(false); }
+                catch (System.Net.WebException we) when (we.Response is System.Net.HttpWebResponse) { resp = (System.Net.HttpWebResponse)we.Response; }
+                return new CameraResponse { Status = (int)resp.StatusCode, ContentType = resp.ContentType ?? "", Body = resp.GetResponseStream(), OnDispose = () => resp.Close() };
+            }
+        }
 
         // groups: HA group_members, first member is the leader
 

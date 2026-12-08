@@ -18,6 +18,8 @@ namespace Floorboard.Core.Tests.Ha
         public List<JObject> Calls = new List<JObject>();     // call_service commands
         public List<string> Types = new List<string>();
         public string Token = "tok"; public bool Rejected; public Func<string, JToken> Answer;
+        /// <summary>Returns an error message to make a call_service fail like Home Assistant does (success:false), or null to let it pass.</summary>
+        public Func<JObject, string> FailService;
         public Task ConnectAsync(string host, int port, bool tls, bool allowSelfSigned, string path, CancellationToken ct) { Host = host + ":" + port + path; Inbox.Add("{\"type\":\"auth_required\"}"); return Task.CompletedTask; }
         public string Host;
         public Task SendAsync(string text, CancellationToken ct)
@@ -25,6 +27,8 @@ namespace Floorboard.Core.Tests.Ha
             var m = JObject.Parse(text); string t = (string)m["type"];
             if (t == "auth") { Inbox.Add((string)m["access_token"] == Token && !Rejected ? "{\"type\":\"auth_ok\"}" : "{\"type\":\"auth_invalid\",\"message\":\"Invalid access token\"}"); return Task.CompletedTask; }
             lock (Calls) { Types.Add(t); if (t == "call_service") Calls.Add(m); }
+            var fail = t == "call_service" && FailService != null ? FailService(m) : null;
+            if (fail != null) { Inbox.Add(new JObject { ["id"] = m["id"], ["type"] = "result", ["success"] = false, ["error"] = new JObject { ["code"] = "service_validation_error", ["message"] = fail } }.ToString()); return Task.CompletedTask; }
             var res = t == "call_service" || t == "subscribe_events" ? JValue.CreateNull() : Answer(t);
             Inbox.Add(new JObject { ["id"] = m["id"], ["type"] = "result", ["success"] = true, ["result"] = res }.ToString());
             return Task.CompletedTask;

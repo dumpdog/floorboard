@@ -76,6 +76,50 @@ namespace Floorboard.Core
         }
     }
 
+    /// <summary>Security camera (STATE-BUS v1.8). The URLs are host routes; the panel never sees Home Assistant.</summary>
+    public sealed class Camera : Entity
+    {
+        public string Name = ""; public int RoomId; public bool Online = true; public string State = "idle"; public bool Stream;
+        public override string Kind { get { return "camera"; } }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "state", State }, { "stream", Stream },
+                { "snapshotUrl", CameraRoute.Snapshot(Id) }, { "streamUrl", CameraRoute.Stream(Id) },
+            };
+        }
+    }
+
+    /// <summary>Alarm panel (STATE-BUS v1.8). The user's code is never part of the model.</summary>
+    public sealed class AlarmPanel : Entity
+    {
+        public string Name = ""; public int RoomId; public bool Online = true; public string State = "unavailable";
+        /// <summary>"number", "text" or null (no code needed).</summary>
+        public string CodeFormat; public bool CodeArmRequired = true;
+        public List<string> Modes = new List<string>(); public string ChangedBy;
+        public override string Kind { get { return "alarm"; } }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "state", State }, { "codeFormat", CodeFormat },
+                { "codeArmRequired", CodeArmRequired }, { "modes", new List<string>(Modes) }, { "changedBy", ChangedBy },
+            };
+        }
+    }
+
+    /// <summary>Zone sensor (door, window, motion, smoke...). STATE-BUS v1.8.</summary>
+    public sealed class SecuritySensor : Entity
+    {
+        public string Name = ""; public int RoomId; public bool Online = true; public string Class = ""; public bool On;
+        public override string Kind { get { return "sensor"; } }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "class", Class }, { "on", On } };
+        }
+    }
+
     /// <summary>
     /// The normalised house. All writes return the deltas that really changed (and raise <see cref="Changed"/> with a sequence number);
     /// writing identical data raises nothing. Handlers run under the model lock: keep them short (enqueue, do not do I/O).
@@ -87,6 +131,7 @@ namespace Floorboard.Core
         {
             { "room", new Dictionary<int, Entity>() }, { "light", new Dictionary<int, Entity>() },
             { "scene", new Dictionary<int, Entity>() }, { "media", new Dictionary<int, Entity>() }, { "thermostat", new Dictionary<int, Entity>() },
+            { "camera", new Dictionary<int, Entity>() }, { "alarm", new Dictionary<int, Entity>() }, { "sensor", new Dictionary<int, Entity>() },
         };
         private long _seq;
 
@@ -166,6 +211,9 @@ namespace Floorboard.Core
         public List<Scene> Scenes { get { lock (_gate) return _t["scene"].Values.Cast<Scene>().OrderBy(x => x.Id).ToList(); } }
         public List<MediaRoom> Media { get { lock (_gate) return _t["media"].Values.Cast<MediaRoom>().OrderBy(x => x.Id).ToList(); } }
         public List<Floorboard.Core.Climate.Thermostat> Thermostats { get { lock (_gate) return _t["thermostat"].Values.Cast<Floorboard.Core.Climate.Thermostat>().OrderBy(x => x.Id).ToList(); } }
+        public List<Camera> Cameras { get { lock (_gate) return _t["camera"].Values.Cast<Camera>().OrderBy(x => x.Id).ToList(); } }
+        public List<AlarmPanel> Alarms { get { lock (_gate) return _t["alarm"].Values.Cast<AlarmPanel>().OrderBy(x => x.Id).ToList(); } }
+        public List<SecuritySensor> Sensors { get { lock (_gate) return _t["sensor"].Values.Cast<SecuritySensor>().OrderBy(x => x.Id).ToList(); } }
         public Room GetRoom(int id) { lock (_gate) { Entity e; return _t["room"].TryGetValue(id, out e) ? (Room)e : null; } }
     }
 }

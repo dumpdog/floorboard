@@ -7,6 +7,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Floorboard.Core;
 using Floorboard.Core.Bus;
 using Floorboard.Core.Floorplan;
 using Floorboard.Core.Media;
@@ -42,13 +43,13 @@ namespace Floorboard.Host
         /// <summary>Floor plan routes: /api/floorplans/&lt;name&gt; (current).</summary>
         private static readonly string[] FloorplanPrefixes = { "/api/floorplans/" };
 
-        private readonly PanelBus _bus; private readonly FloorplanStore _fp; private readonly PlayerHubHook _hook;
+        private readonly PanelBus _bus; private readonly FloorplanStore _fp; private readonly PlayerHubHook _hook; private readonly CameraProxy _cameras; private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly string _www; private readonly int _port; private readonly Func<string> _status; private readonly Action<string> _log;
         private int _n;
         public long Requests, NotFound;
 
-        public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log)
-        { _bus = bus; _fp = fp; _hook = hook; _www = wwwDir; _port = port; _status = status; _log = log; }
+        public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log, CameraProxy cameras = null)
+        { _cameras = cameras; _bus = bus; _fp = fp; _hook = hook; _www = wwwDir; _port = port; _status = status; _log = log; }
 
         public async Task RunAsync(CancellationToken ct)
         {
@@ -56,7 +57,7 @@ namespace Floorboard.Host
             try { l.Start(); _log("INFO listening on http://0.0.0.0:" + _port + "/ (panel from " + _www + ")"); }
             catch (HttpListenerException) when (Environment.OSVersion.Platform == PlatformID.Win32NT)   // Windows needs admin for the wildcard: local development only
             { l.Close(); l = new HttpListener(); l.Prefixes.Add("http://localhost:" + _port + "/"); l.Start(); _log("WARN wildcard prefix needs admin on Windows: listening on http://localhost:" + _port + "/ only"); }
-            using (ct.Register(() => { try { l.Close(); } catch (Exception) { } }))
+            using (ct.Register(() => { try { _stop.Cancel(); l.Close(); } catch (Exception) { } }))
             {
                 while (!ct.IsCancellationRequested)
                 {
@@ -99,6 +100,7 @@ namespace Floorboard.Host
                 if (path == "/healthz") { await Text(r, "ok"); return; }
                 if (path == "/status") { await Text(r, _status()); return; }
                 foreach (var fp in FloorplanPrefixes) if (path.StartsWith(fp, StringComparison.Ordinal)) { await ServeFloorplan(r, path.Substring(fp.Length)); return; }
+                if (path.StartsWith(CameraRoute.Prefix, StringComparison.Ordinal)) { await ServeCamera(ctx, path); return; }
                 if (path.StartsWith("/api/art/", StringComparison.Ordinal)) { await ServeArt(r, path); return; }
                 await ServeStatic(ctx, path);
             }
@@ -118,6 +120,22 @@ namespace Floorboard.Host
             if (f != null) { try { data = File.ReadAllBytes(f.Path); } catch (Exception) { } }
             if (data == null) { Interlocked.Increment(ref NotFound); r.StatusCode = 404; r.Close(); return; }
             await Send(r, 200, f.ContentType, data, "no-cache");
+        }
+
+        /// <summary>/api/camera/&lt;id&gt;/snapshot and /mjpeg, proxied to the source (the HA url and token stay on the host). Sources without cameras answer 404.</summary>
+        private async Task ServeCamera(HttpListenerContext ctx, string path)
+        {
+            var r = ctx.Response; int id; bool stream;
+            if (_cameras == null || ctx.Request.HttpMethod != "GET" || !CameraRoute.TryParse(path, out id, out stream)) { Interlocked.Increment(ref NotFound); r.StatusCode = 404; r.Close(); return; }
+            int status = await _cameras.ServeAsync(id, stream, type =>
+            {
+                r.StatusCode = 200; r.ContentType = string.IsNullOrEmpty(type) ? (stream ? "multipart/x-mixed-replace" : "image/jpeg") : type;
+                r.AddHeader("Cache-Control", "no-store"); r.SendChunked = true;
+                return r.OutputStream;
+            }, _stop.Token);
+            if (status == 200) { try { r.Close(); } catch (Exception) { try { r.Abort(); } catch (Exception) { } } return; }
+            if (status == 404) Interlocked.Increment(ref NotFound);
+            r.StatusCode = status; r.AddHeader("Cache-Control", "no-store"); r.Close();
         }
 
         private async Task ServeArt(HttpListenerResponse r, string path)

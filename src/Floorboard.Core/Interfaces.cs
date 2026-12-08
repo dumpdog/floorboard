@@ -38,6 +38,16 @@ namespace Floorboard.Core
         Task GroupVolumeAsync(string groupId, double volume01, CancellationToken ct);
     }
 
+    /// <summary>Optional: a source with an alarm panel (Home Assistant alarm_control_panel). alarm.arm / alarm.disarm are routed here; without it they are rejected.
+    /// The code is passed straight to the source and must never be logged, stored or echoed.</summary>
+    public interface ISecurityControl
+    {
+        /// <param name="mode">away, home, night, vacation or custom_bypass (already validated against the panel's modes).</param>
+        /// <param name="code">The user's code, or null when none was typed.</param>
+        Task ArmAsync(int id, string mode, string code, CancellationToken ct);
+        Task DisarmAsync(int id, string code, CancellationToken ct);
+    }
+
     public sealed class FloorboardException : Exception
     {
         public int Status;

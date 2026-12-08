@@ -39,6 +39,9 @@ namespace Floorboard.Core
                 ["scenes"] = new JArray(m.Scenes.Select(Obj)),
                 ["media"] = new JArray(m.Media.Select(Obj)),
                 ["thermostats"] = new JArray(m.Thermostats.Select(Obj)),
+                ["cameras"] = new JArray(m.Cameras.Select(Obj)),
+                ["alarms"] = new JArray(m.Alarms.Select(Obj)),
+                ["sensors"] = new JArray(m.Sensors.Select(Obj)),
                 ["players"] = string.IsNullOrEmpty(players) ? new JArray() : JArray.Parse(players),
             };
             if (floorplanRev.HasValue) o["floorplanRev"] = floorplanRev.Value;
@@ -65,6 +68,9 @@ namespace Floorboard.Core
                 case "scenes": a = new JArray(m.Scenes.Select(Obj)); break;
                 case "media": a = new JArray(m.Media.Select(Obj)); break;
                 case "thermostats": a = new JArray(m.Thermostats.Select(Obj)); break;
+                case "cameras": a = new JArray(m.Cameras.Select(Obj)); break;
+                case "alarms": a = new JArray(m.Alarms.Select(Obj)); break;
+                case "sensors": a = new JArray(m.Sensors.Select(Obj)); break;
                 default: return null;
             }
             return a.ToString(Formatting.Indented);

@@ -61,7 +61,8 @@ namespace Floorboard.Host
                     {
                         hook.Attach(bus); bus.Start(); hook.Start();
                         bus.ReadyChanged += r => { if (r) src.OnModelReady(hook); };
-                        var server = new HostServer(bus, fps, hook, www, cfg.Port, () => Status(cfg, src, bus, hook, fps), Log);
+                        var cams = src.Engine as ICameraAccess;
+                        var server = new HostServer(bus, fps, hook, www, cfg.Port, () => Status(cfg, src, bus, hook, fps), Log, cams == null ? null : new CameraProxy(cams));
                         var srcTask = Task.Run(() => src.RunAsync(cts.Token));
                         try { await server.RunAsync(cts.Token); }
                         catch (Exception ex) { Log("ERR server: " + ex.Message); cts.Cancel(); }
@@ -81,7 +82,7 @@ namespace Floorboard.Host
             sb.AppendLine("Floorboard Host " + Version + " (core " + typeof(HomeModel).Assembly.GetName().Version.ToString(3) + ") uptime " + up.ToString(@"d\.hh\:mm\:ss"));
             sb.AppendLine("source: " + src.Name);
             sb.AppendLine("source health: " + src.Health());
-            sb.AppendLine("model: rooms " + m.Rooms.Count + ", lights " + m.Lights.Count + ", scenes " + m.Scenes.Count + ", media rooms " + m.Media.Count + ", thermostats " + m.Thermostats.Count + ", seq " + m.Seq);
+            sb.AppendLine("model: rooms " + m.Rooms.Count + ", lights " + m.Lights.Count + ", scenes " + m.Scenes.Count + ", media rooms " + m.Media.Count + ", thermostats " + m.Thermostats.Count + ", cameras " + m.Cameras.Count + ", alarms " + m.Alarms.Count + ", sensors " + m.Sensors.Count + ", seq " + m.Seq);
             sb.AppendLine("state bus: clients " + bus.ClientCount + ", messages " + bus.MessagesSent + ", frames " + bus.FramesSent + ", commands " + bus.CommandsReceived + " (" + bus.CommandErrors + " rejected)" + (bus.ClientCount > 0 ? ", " + string.Join("; ", bus.ClientSummary()) : ""));
             sb.AppendLine("players: " + hook.Configs.Count + " configured (" + string.Join(", ", hook.Configs.Select(p => p.Id)) + "), art served " + hook.ArtServed);
             sb.AppendLine("floorplans: rev " + fps.Rev + ", files " + string.Join(",", fps.Files()) + ", saves " + fps.Saves + ", rejected " + fps.Rejected);

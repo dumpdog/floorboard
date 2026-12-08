@@ -25,6 +25,10 @@ namespace Floorboard.Core.Ha
         public TimeSpan ReconnectMin = TimeSpan.FromSeconds(1), ReconnectMax = TimeSpan.FromSeconds(30);
         /// <summary>Delay before a registry change triggers a full re-read.</summary>
         public TimeSpan ReloadDelay = TimeSpan.FromSeconds(2);
+        /// <summary>Security (STATE-BUS v1.8): when false, alarm.arm / alarm.disarm are refused before anything is sent to Home Assistant.</summary>
+        public bool AllowArm = true, AllowDisarm = true;
+        /// <summary>Test seam for camera fetches (path relative to HA, stream or snapshot). Default: HttpWebRequest with the bearer token.</summary>
+        public Func<string, bool, System.Threading.CancellationToken, System.Threading.Tasks.Task<CameraResponse>> CameraOpen;
         public TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
     }
 }

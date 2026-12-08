@@ -24,7 +24,7 @@ namespace Floorboard.Host
         private HaWiring(Config c, string token, Action<string> log)
         {
             _url = c.HaUrl;
-            _ha = HaSource.Create(new HaOptions { Url = c.HaUrl, Token = token, Log = log, Exclude = new System.Collections.Generic.List<string>(c.HaExclude) });
+            _ha = HaSource.Create(new HaOptions { Url = c.HaUrl, Token = token, Log = log, Exclude = new System.Collections.Generic.List<string>(c.HaExclude), AllowArm = c.AllowArm, AllowDisarm = c.AllowDisarm });
         }
 
         public HaSource Source { get { return _ha; } }
