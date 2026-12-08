@@ -64,6 +64,14 @@ namespace Floorboard.Core.Ha
 
         // ------------------------------------------------------------------ connection
 
+        /// <summary>UniFi Protect and similar add the stream channel to the name ("Front Door High resolution channel"): drop it.</summary>
+        public static string CameraName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return n;
+            var t = System.Text.RegularExpressions.Regex.Replace(n, @"\s*[-(]?\s*(high|medium|low|package)\s+(resolution\s+)?(channel|camera)\)?\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+            return t.Length == 0 ? n : t;
+        }
+
         public async Task RunAsync(CancellationToken ct)
         {
             var backoff = _o.ReconnectMin;
@@ -293,7 +301,7 @@ namespace Floorboard.Core.Ha
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);
                 case "camera":
-                    return new Camera { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, State = state == "recording" || state == "streaming" ? state : unavailable ? "unavailable" : "idle", Stream = ((int)(Dbl(Attr(st, "supported_features")) ?? 0) & CameraStream) != 0 };
+                    return new Camera { Id = id, Name = CameraName(name), RoomId = RoomOf(eid), Online = !unavailable, State = state == "recording" || state == "streaming" ? state : unavailable ? "unavailable" : "idle", Stream = ((int)(Dbl(Attr(st, "supported_features")) ?? 0) & CameraStream) != 0 };
                 case "alarm": return BuildAlarm(id, eid, st, name, state);
                 case "weather": return BuildWeather(id, eid, st, name, state);
                 case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on" };

@@ -374,5 +374,13 @@ namespace Floorboard.Core.Tests.Security
                 Assert.Equal(404, await p.ServeAsync(r.House.Id, false, t => new MemoryStream(), CancellationToken.None));
             }
         }
+    
+        [Theory]
+        [InlineData("Front Door High resolution channel", "Front Door")]
+        [InlineData("Dog Cam - Bedroom Low resolution channel", "Dog Cam - Bedroom")]
+        [InlineData("Porch Package Camera", "Porch")]
+        [InlineData("Driveway", "Driveway")]
+        [InlineData("High resolution channel", "High resolution channel")]
+        public void Camera_names_drop_the_channel(string raw, string want) { Assert.Equal(want, Floorboard.Core.Ha.HaSource.CameraName(raw)); }
     }
 }
