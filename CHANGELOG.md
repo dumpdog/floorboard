@@ -6,6 +6,15 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 Everything after the Floorboard Alpha 0.1.0 app release (commit `337d2e6`).
 
+**Panel layouts and fixes** (no bus change)
+- Phone bottom bar is one scrollable row (snap, faded edges, active page scrolled into view); no more "More" menu. Room at the end for Safari's floating buttons on iPhone and iPad.
+- Devices page: tiles can no longer grow past their cell or overlap (long names clamp to two lines and break), the pressed look no longer sticks after a scroll.
+- Sidebar: the now-playing and weather cards share one style and width with a fixed gap.
+- Media page: clean cover art with title, artist and seek bar on a gradient at its foot; the transport buttons sit below the art.
+- Tablet layouts **Top bar** and **Bottom bar** (Status page, `?layout=`): navigation bar, room controls in side panels, weather or music when no room is selected.
+- Favourites (`fb_favourites`): scenes, lights, room all-off and media rooms as chips in the bars, the Scenes popup and the phone Home page.
+- New mock host `panel/tools/mock-home-host.mjs` (full invented house with media, weather and thermostats).
+
 **Floors** (floor plan format, no bus version change)
 - `floorplan.json` floors may carry an optional `level` (-9 to 99, 0 = ground) and a short label, validated by the host.
 - Panel: level indicator on the plan, swipe, Shift + wheel, Page Up / Page Down or arrow keys to change floor, the last floor is remembered, `#/home?floor=<id>` deep link, Rooms list grouped by floor.

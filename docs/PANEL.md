@@ -15,7 +15,25 @@ The layout is chosen from the window size in CSS pixels (`panel/src/lib/formfact
 | `phone-landscape` | short side under 500 px, landscape | bottom bar | Rooms list, with a Rooms / Plan switch |
 | `foldable-open` | both sides at least 600 px, short side under 900 px, aspect ratio at most 1.35 (an unfolded foldable) | bottom bar | floor plan, with a Rooms / Plan switch |
 
-`?form=phone`, `?form=phone-landscape`, `?form=foldable-open` or `?form=tablet` in the page address forces a layout (for testing). The bottom bar shows up to five pages and puts the rest under **More**.
+`?form=phone`, `?form=phone-landscape`, `?form=foldable-open` or `?form=tablet` in the page address forces a layout (for testing). The bottom bar of phones and foldables never squeezes or wraps: when the pages do not all fit it scrolls sideways (snap, faded edges, the current page scrolled into view). In Safari on iPhone and iPad it leaves room at the right end so the last page can scroll out from under Safari's floating buttons. The tablet has its own choice of [tablet layouts](#tablet-layouts).
+
+## Tablet layouts
+
+Only the `tablet` layout has a choice (set it on the **Status** page, card **Tablet layout**; kept per device):
+
+| Layout | Navigation | Home |
+|---|---|---|
+| **Sidebar** (default) | sidebar on the left with clock, now playing and weather (one card style, same width as the pages) | plan; a tapped room opens the room popup |
+| **Top bar** | a glass bar along the top: clock, pages, favourites, Scenes and Status buttons | plan between two side panels |
+| **Bottom bar** | the same bar along the bottom (in Safari on iPad it leaves room for Safari's floating buttons) | plan between two side panels |
+
+**Side panels (Top bar and Bottom bar).** Tap a room on the plan: its controls show in the panels instead of a popup. On a wide screen (1180 px or more) the thermostat and media sit in a panel on the left and the light sliders and scenes on the right; on a narrower one everything is in one right panel. Tap the room again, or the cross, to deselect. The chevron button hides the panel (a round button brings it back); the plan stays the main view. With **no room selected** the right panel shows the weather and / or the active music, set under **Side panel when no room is selected**: Auto (music while something plays, else weather), Weather, Media, Both, Nothing. Other pages (Devices, Media, Climate, Security) use the full width. The links `#/room/<id>` select the room.
+
+`?layout=sidebar`, `?layout=top` or `?layout=bottom` forces a layout for one page load (it beats the stored choice). Phones and foldables ignore it; foldables keep their own bottom bar.
+
+## Favourites
+
+Quick actions you pin: a **scene**, a **light** (tap toggles), a room's **all lights off**, or a **media room** (play / pause of its player, else its power). They show as chips in the top or bottom bar, in the Scenes popup (the round star button, titled "Scenes and favourites", with an **Edit favourites** button) and on the phone Home page under the weather card. Add them from the favourites list (Status page, or Edit favourites), by holding a scene (Devices page, Scenes popup) or from the light's slider popup (hold a light on Devices). The list has up and down buttons to reorder; at most 12. A favourite whose item no longer exists is hidden and stays in the list. The star button keeps opening the Scenes popup, so scenes stay reachable on every layout.
 
 ## Pages
 
@@ -59,7 +77,7 @@ On phones, and on a foldable when you pick **Rooms**, Home is a list: the weathe
 
 ## Weather
 
-Weather comes from Home Assistant `weather` entities. It shows as a chip in the tablet sidebar (tap it for the forecast popup) and as a card at the top of the Rooms list. The gear button on the card opens the options of this device:
+Weather comes from Home Assistant `weather` entities. It shows as a chip in the tablet sidebar (or as a card in the side panel of the bar layouts) (tap it for the forecast popup) and as a card at the top of the Rooms list. The gear button on the card opens the options of this device:
 
 | Option | Values |
 |---|---|
@@ -96,6 +114,7 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | Address option | Effect |
 |---|---|
 | `?form=...` | force a layout (above) |
+| `?layout=sidebar` / `top` / `bottom` | force the tablet layout for this page load |
 | `?theme=light` | start in the light theme (the Status page choice is remembered) |
 | `?lowpower=on`, `off`, `auto` | set low-power mode for this page load (overrides the stored choice) |
 | `?ws=ws://host:port/` | connect to another host's state bus (development) |
@@ -105,6 +124,8 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | `hp_theme` | `dark` or `light` |
 | `hp_lowpower` | `auto`, `on` or `off` |
 | `fb_home_view` | the Rooms or Plan choice per layout, for example `{"phone":"plan"}` |
+| `fb_tablet` | tablet layout and side panel choice: `{"layout":"top","sidePanel":"auto"}` |
+| `fb_favourites` | favourite quick actions in order: `[{"k":"scene","id":12},{"k":"light","id":7}]` (`k`: `scene`, `light`, `roomoff`, `media`) |
 | `fb_weather` | weather options: `{"entity":"<name>","show":"both"}` |
 | `hp_floorplan` | the unsaved floor plan draft from edit mode |
 | `hp_floor` | the last floor viewed, per plan |

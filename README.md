@@ -12,7 +12,7 @@ library and playing it on a speaker.
 - **Media**: now playing, transport, volume, grouping, Sonos Favorites, and the Plex library on any speaker.
 - **Security**: alarm keypad with arm and disarm, camera snapshots and live view, door and window sensors drawn on the floor plan with live state.
 - **Weather**: current conditions with hourly and daily forecast from any Home Assistant `weather` entity.
-- **Phones, tablets, foldables**: the layout follows the screen; an Android app finds your host on the network.
+- **Phones, tablets, foldables**: the layout follows the screen (tablets: sidebar, top bar or bottom bar with side panels and favourites); an Android app finds your host on the network.
 - **Admin page**: set up the connection, speakers, floor plans, doors and windows from a browser, with a password.
 - **One container**: a small .NET 8 host serves the panel and talks to Home Assistant over its
   WebSocket API. Any tablet or browser on your network can open it, with no app to install.

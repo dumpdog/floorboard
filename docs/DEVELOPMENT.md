@@ -38,7 +38,7 @@ The host serves the built panel from `--www` (build it with `npm run build` in `
 | `VITE_HOST_URL=http://192.0.2.10:8095 npm run dev` (or `panel/.env.local`) | proxy target for `/api` and `/ws` (default `http://localhost:8095`) |
 | `?ws=ws://192.0.2.10:8095/` in the page address | state bus address, bypassing the proxy |
 
-In a dev build, `window.__hp` (store), `window.__ui` and `window.__fp` (floor plan) are available in the browser console. Other page options (`?form=`, `?theme=`, `?lowpower=`) are in [PANEL.md](PANEL.md#addresses-and-settings-kept-in-the-browser).
+In a dev build, `window.__hp` (store), `window.__ui` and `window.__fp` (floor plan) are available in the browser console. Other page options (`?form=`, `?layout=`, `?theme=`, `?lowpower=`) are in [PANEL.md](PANEL.md#addresses-and-settings-kept-in-the-browser).
 
 ## Scripts and tests
 
@@ -63,6 +63,7 @@ Small Node scripts in `panel/tools/` (no dependencies, Node 22) serve invented d
 |---|---|---|
 | `mock-security-host.mjs` | `node tools/mock-security-host.mjs [port] [fixtureDir] [armed]` | rooms, placeholder cameras (`/api/camera/<id>/snapshot`, `/mjpeg`), one alarm (`alarm.arm` / `alarm.disarm` accept the code `1234`), door, window, motion, smoke and leak sensors. With a fixture folder it also serves a floor plan with doors and windows, a small stand-in for the admin API (no login) so the admin Floor plan editor can be tried, and `POST /mock/toggle/<sensor id>` to open or close a sensor live. `armed` starts the alarm armed away |
 | `mock-floors-host.mjs` | `node tools/mock-floors-host.mjs [port] [fixtureDir]` | three floors (default fixture `three-floors`) with rooms and lights; handles `light.*` and `floorplan.save` (kept in memory) |
+| `mock-home-host.mjs` | `node tools/mock-home-host.mjs [port] [fixtureDir]` | the three-floors house plus many lights (some with very long names), scenes, media rooms, two thermostats, a playing player with generated cover art, weather and an alarm; for layout work |
 | `ws-probe.mjs` | `node tools/ws-probe.mjs [ws://host:8095/] ['{"cmd":"light.on","id":1}' ...]` | not a server: connects to a real or mock bus, sends `hello` and the commands, prints the messages for a few seconds |
 
 Fixtures (`panel/tools/fixtures/`): `openings` (a plan with doors and windows plus `mock.json` with rooms and sensors, for the security mock) and `three-floors` (basement, ground floor, upstairs). A fixture folder holds `floorplan.json` and its SVGs.
