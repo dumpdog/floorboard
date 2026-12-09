@@ -326,3 +326,6 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,.28)
   .tile, .bi, .round, .chip, .fav { transition: background-color .15s, color .15s !important; }
   .tile:active, .tile.pressed, .bi:active, .round:active, .chip:active, .fav:active { transform: none !important; }
 }
+
+/* Installed web app (Add to Home Screen): the page runs under a translucent status bar, so the sidebar layout keeps clear of it. The phone and bar layouts already pad by the inset. */
+@media (display-mode: standalone) { html[data-layout="sidebar"][data-form="tablet"] #app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; } }
