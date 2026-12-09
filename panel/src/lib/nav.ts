@@ -30,3 +30,8 @@ export function scrollTargetFor(itemLeft: number, itemWidth: number, viewWidth: 
 export function scrollEdges(scrollLeft: number, viewWidth: number, scrollWidth: number): { start: boolean; end: boolean } {
   return { start: scrollLeft > 2, end: scrollLeft + viewWidth < scrollWidth - 2 };
 }
+
+/** True when a horizontal row's content is wider than its box, i.e. it has to scroll (sub-pixel rounding is ignored). */
+export function rowOverflows(viewWidth: number, scrollWidth: number): boolean {
+  return scrollWidth - viewWidth > 1;
+}

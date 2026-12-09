@@ -6,7 +6,7 @@
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { securityLevel } from '../lib/security';
-  import { navItems, scrollEdges, scrollTargetFor } from '../lib/nav';
+  import { navItems, rowOverflows, scrollEdges, scrollTargetFor } from '../lib/nav';
 
   const d = $derived(store.data);
   const route = $derived(store.route);
@@ -15,7 +15,8 @@
   const secLevel = $derived(securityLevel(d.alarms));
   let row: HTMLDivElement | undefined = $state();
   let edges = $state({ start: false, end: false });
-  const update = () => { if (row) edges = scrollEdges(row.scrollLeft, row.clientWidth, row.scrollWidth); };
+  let scrolls = $state(false);   // true only when the items do not fit and the row has to scroll
+  const update = () => { if (row) { edges = scrollEdges(row.scrollLeft, row.clientWidth, row.scrollWidth); scrolls = rowOverflows(row.clientWidth, row.scrollWidth - (row.querySelector<HTMLElement>('.endpad')?.offsetWidth ?? 0)); } };
   function reveal(smooth: boolean) {
     const el = row?.querySelector<HTMLElement>('.bi.active');
     if (!row || !el) return;
@@ -38,17 +39,17 @@
         <span class="bl">{it.label}</span>
       </button>
     {/each}
-    <span class="endpad" aria-hidden="true"></span>
+    {#if scrolls}<span class="endpad" aria-hidden="true"></span>{/if}
   </div>
 </nav>
 <style>
   .bnav { position: absolute; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); z-index: 30; border-radius: 30px; overflow: hidden; }
-  /* One row that never wraps or squeezes: items are flex: 1 0 auto with a fixed minimum, so they share spare room but never get narrower than 72 px. */
+  /* One row like a normal tab bar: items are flex: 1 0 64px, so when they fit they share the bar evenly (no empty tail); when they do not, they keep 64 px and the row scrolls. */
   .row { display: flex; gap: 2px; padding: 4px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 28px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-x; --fl: 0px; --fr: 0px;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
   .row::-webkit-scrollbar { display: none; }
   .row.fs { --fl: 26px; } .row.fe { --fr: 26px; }
-  .bi { position: relative; flex: 1 0 72px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 26px; background: none; color: var(--muted); cursor: pointer; padding: 0 6px; scroll-snap-align: center; transition: transform .22s var(--spring), background-color .2s; }
+  .bi { position: relative; flex: 1 0 64px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 26px; background: none; color: var(--muted); cursor: pointer; padding: 0 6px; scroll-snap-align: center; transition: transform .22s var(--spring), background-color .2s; }
   .bi:active { background: var(--glass-2); transform: scale(.96); }
   .bi.active { color: var(--ink); background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 6px 16px rgba(0,0,0,.18); }
   .bi.active .ic { color: var(--accent-hover); }
@@ -56,7 +57,7 @@
   .bl { font-size: 12px; line-height: 1.1; white-space: nowrap; }
   .bi.active .bl { font-weight: 600; }
   .secdot { position: absolute; top: -2px; right: -5px; }
-  /* Safari on iPhone and iPad floats its own round buttons over the bottom right corner; this room lets the last item scroll out from under them. */
+  /* Safari on iPhone and iPad floats its own round buttons over the bottom right corner; only when the row scrolls does it get room at its end, so the last item can scroll out from under them. */
   .endpad { flex: none; width: 0; }
   :global(html.ios) .endpad { width: 60px; }
   @media (orientation: landscape) and (max-height: 520px) { .bi { min-height: 48px; flex-direction: row; gap: 8px; justify-content: center; flex-basis: 120px; } .bl { font-size: 14px; } .bnav { bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); } }
