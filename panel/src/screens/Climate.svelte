@@ -25,6 +25,6 @@
   @media (max-width: 700px) { .cards { --cw: min(100%, 360px); justify-content: center; } }
   .card { padding: var(--s4) var(--s4) var(--s5); align-items: stretch; background: rgba(255,255,255,.05); min-width: 0; }
   .cw { container-type: inline-size; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; }
-  .room { min-height: 1.3em; text-align: center; }
+  .room { min-height: 1.3em; text-align: center; margin-top: var(--s3); font-size: 14px; }
   .dw { --dial-w: min(300px, 100cqi); flex: 1; width: 100%; min-height: 0; }
 </style>
