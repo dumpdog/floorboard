@@ -68,7 +68,7 @@
   onDestroy(() => { if (labelTimer) clearTimeout(labelTimer); });
   function onroom(shapeId: string, room: { roomId: number | null } | undefined) {
     if (editing) { selShape = shapeId; selDev = null; return; }
-    if (room?.roomId != null) ui.open({ t: 'room', roomId: room.roomId });
+    if (room?.roomId != null) ui.openRoom(room.roomId);
   }
   function ondevice(index: number) {
     const dev = m?.devices.find((x) => x.index === index);

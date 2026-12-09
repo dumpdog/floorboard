@@ -1,5 +1,7 @@
 import { formFactor, type FormFactor } from './formfactor';
 import { HOME_VIEW_KEY, parseHomeViews, resolveHomeView, storeHomeView, type HomeView } from './homeview';
+import { DEFAULT_TABLET, TABLET_KEY, parseLayout, parseTabletPrefs, resolveLayout, type SidePanelMode, type TabletLayout, type TabletPrefs } from './layout';
+import { isIosBrowser } from './platform';
 import { parseSetting, resolveLowPower, type LowPowerSetting } from './lowpower';
 
 export type Popup =
@@ -13,6 +15,7 @@ export type Popup =
   | { t: 'keypad'; alarmId: number; action: 'arm' | 'disarm'; mode?: string }
   | { t: 'camera'; id: number }
   | { t: 'weather' }
+  | { t: 'favourites' }
   | null;
 
 /** UI state that is not part of the house model: the open popup and the low-power setting. */
@@ -33,8 +36,29 @@ class Ui {
   }
   setSize(w: number, h: number): void {
     this.form = this.forced ?? formFactor(w, h);
-    if (typeof document !== 'undefined') document.documentElement.dataset.form = this.form;
+    if (typeof document !== 'undefined') { document.documentElement.dataset.form = this.form; document.documentElement.dataset.layout = this.layout; }
   }
+
+  /** Stored tablet choices of this device (`fb_tablet`) and the `?layout=` override of this page load. */
+  tablet = $state<TabletPrefs>({ ...DEFAULT_TABLET });
+  private layoutParam: string | null = null;
+  /** Where the navigation sits: only the tablet form factor has a choice, every other one reports 'sidebar' (not applicable). */
+  get layout(): TabletLayout { return resolveLayout(this.form, this.layoutParam, this.tablet.layout); }
+  /** True for the top bar and bottom bar layouts: navigation in a bar, room controls in side panels. */
+  get barLayout(): boolean { return this.layout !== 'sidebar'; }
+  get layoutForced(): boolean { return this.form === 'tablet' && parseLayout(this.layoutParam) !== null; }
+  setTablet(patch: Partial<{ layout: TabletLayout; sidePanel: SidePanelMode }>): void {
+    this.tablet = { ...this.tablet, ...patch };
+    try { localStorage.setItem(TABLET_KEY, JSON.stringify(this.tablet)); } catch { /* ignore */ }
+    if (typeof document !== 'undefined') document.documentElement.dataset.layout = this.layout;
+  }
+  /** Room chosen on the plan in the bar layouts: its controls show in the side panels instead of a popup. */
+  selectedRoom = $state<number | null>(null);
+  /** The side panels are folded away (session only). */
+  panelCollapsed = $state(false);
+  selectRoom(id: number | null): void { this.selectedRoom = id; if (id !== null) this.panelCollapsed = false; }
+  /** What a tap on a room does: select it (bar layouts, on the plan) or open the popup. */
+  openRoom(roomId: number): void { if (this.barLayout) this.selectRoom(this.selectedRoom === roomId ? null : roomId); else this.open({ t: 'room', roomId }); }
   /** Called when the popup closes (the router uses it to leave a #/room deep link). */
   onclose: (() => void) | null = null;
 
@@ -44,13 +68,19 @@ class Ui {
     try {
       const q = new URLSearchParams(location.search).get('lowpower');
       this.lowPowerSetting = parseSetting(q ?? localStorage.getItem('hp_lowpower'));
+      this.layoutParam = new URLSearchParams(location.search).get('layout');
       const f = new URLSearchParams(location.search).get('form');
       if (f === 'phone' || f === 'phone-landscape' || f === 'foldable-open' || f === 'tablet') this.forced = f;
       this.homeViews = parseHomeViews(localStorage.getItem(HOME_VIEW_KEY));
+      this.tablet = parseTabletPrefs(localStorage.getItem(TABLET_KEY));
     } catch { /* storage may be blocked */ }
     if (typeof window !== 'undefined') {
       const size = () => this.setSize(window.innerWidth, window.innerHeight);
       size(); window.addEventListener('resize', size); window.addEventListener('orientationchange', size);
+    }
+    if (typeof navigator !== 'undefined' && typeof document !== 'undefined') {
+      const nav = navigator as Navigator & { standalone?: boolean };
+      document.documentElement.classList.toggle('ios', isIosBrowser(nav.userAgent, nav.maxTouchPoints ?? 0, !!nav.standalone || (typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches)));
     }
     this.apply();
   }

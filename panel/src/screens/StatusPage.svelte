@@ -2,6 +2,11 @@
   import Icon from '../components/Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
+  import FavouritesEditor from '../components/FavouritesEditor.svelte';
+  import { favourites } from '../lib/favourites.svelte';
+  import type { SidePanelMode, TabletLayout } from '../lib/layout';
+  const LAYOUTS: [TabletLayout, string][] = [['sidebar', 'Sidebar'], ['top', 'Top bar'], ['bottom', 'Bottom bar']];
+  const PANELS: [SidePanelMode, string][] = [['auto', 'Auto'], ['weather', 'Weather'], ['media', 'Media'], ['both', 'Both'], ['none', 'Nothing']];
 
   const d = $derived(store.data);
   const ago = $derived(store.lastMessageAt ? Math.max(0, Math.round((store.tick - store.lastMessageAt) / 1000)) + ' s ago' : 'never');
@@ -33,6 +38,25 @@
       <button class="chip" class:active={ui.lowPowerSetting === v} onclick={() => ui.setLowPower(v)}>{label}</button>
     {/each}
   </div>
+</section>
+
+<section class="card" data-testid="layout-card">
+  <div class="card-title">Tablet layout</div>
+  <div class="hint small">For tablet-size screens (this screen: {ui.form}). Sidebar keeps the navigation on the left. Top bar and Bottom bar put it in a bar with your favourites, and show a selected room's controls next to the plan instead of in a popup. Kept on this device.{ui.layoutForced ? ' The address has ?layout=, which wins for this page load.' : ''}</div>
+  <div class="seg" role="group" aria-label="Tablet layout">
+    {#each LAYOUTS as [v, label] (v)}<button class="chip" class:active={ui.tablet.layout === v} aria-pressed={ui.tablet.layout === v} onclick={() => ui.setTablet({ layout: v })}>{label}</button>{/each}
+  </div>
+  <div class="card-title">Side panel when no room is selected</div>
+  <div class="hint small">Auto shows the music while something plays, else the weather.</div>
+  <div class="seg" role="group" aria-label="Side panel when no room is selected">
+    {#each PANELS as [v, label] (v)}<button class="chip" class:active={ui.tablet.sidePanel === v} aria-pressed={ui.tablet.sidePanel === v} onclick={() => ui.setTablet({ sidePanel: v })}>{label}</button>{/each}
+  </div>
+</section>
+
+<section class="card" data-testid="favourites-card">
+  <div class="card-title">Favourites</div>
+  <div class="hint small">Quick actions for the bar of the tablet layouts and the Home page on phones. Kept on this device ({favourites.list.length} chosen).</div>
+  <FavouritesEditor />
 </section>
 
 <section class="card">

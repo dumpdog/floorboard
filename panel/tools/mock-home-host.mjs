@@ -1,0 +1,114 @@
+// Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
+// Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
+// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, scene.recall,
+// player.transport, media.power and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const port = Number(process.argv[2] || 8095);
+const fixture = path.resolve(process.argv[3] || path.join(here, 'fixtures', 'three-floors'));
+const names = ['Living Room', 'Kitchen', 'Office', 'Bedroom', 'Bathroom', 'Loft', 'Guest Room', 'Study', 'Rec Room', 'Laundry', 'Garden Shed'];
+const rooms = names.map((name, i) => ({ id: i + 1, name }));
+const roomId = (n) => rooms.find((r) => r.name === n).id;
+const lightDefs = [['Living Room Lights', 'Living Room', 1], ['Kitchen Pendant', 'Kitchen', 0], ['Office Lamp', 'Office', 0], ['Bedroom Lamp', 'Bedroom', 0], ['Bathroom Light', 'Bathroom', 0],
+  ['Loft Lamp', 'Loft', 1], ['Guest Room Light', 'Guest Room', 0], ['Study Lamp', 'Study', 0], ['Rec Room Lights', 'Rec Room', 0], ['Laundry Light', 'Laundry', 0], ['Shed Light', 'Garden Shed', 0]];
+const extraLights = [['Plug-In Outlet Switch', 'Living Room', 0], ['Dining Table Light', 'Living Room', 1], ['Floor Lamp', 'Living Room', 0], ['lightcore1_000FFF9DE227 Ceiling Fixture', 'Living Room', 0],
+  ['Under Cabinet', 'Kitchen', 1], ['Island Pendants', 'Kitchen', 1], ['Sink Spot', 'Kitchen', 0], ['Hallway Strip', 'Kitchen', 0], ['Desk Strip', 'Office', 1], ['Bookshelf', 'Office', 0], ['Bedside Left', 'Bedroom', 0], ['Bedside Right', 'Bedroom', 1], ['Mirror', 'Bathroom', 0]];
+const lights = [...lightDefs, ...extraLights].map(([name, room, on], i) => ({ id: 100 + i, name, roomId: roomId(room), level: on ? 0.8 : 0, on: !!on, online: true }));
+const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0 }));
+const srcs = [{ id: 1, name: 'Living Room Plexamp', playerId: 'plex-1' }, { id: 2, name: 'Radio' }];
+const media = [['Living Room Speaker', 'Living Room'], ['Kitchen Speaker', 'Kitchen']].map(([name, room], i) => ({ id: 400 + i, roomId: roomId(room), name, power: i === 0 ? 'on' : 'off', sourceId: i === 0 ? 1 : 0, volume: 0.35, muted: false, volumeControl: 'discrete', canMute: true, sources: srcs, groupId: '' }));
+const thermostats = [['Living Room Thermostat', 'Living Room', 21.5], ['Bedroom Thermostat', 'Bedroom', 19.5]].map(([name, room, t], i) => ({ id: 500 + i, name, roomId: roomId(room), currentTemp: t, setpoint: 21, setpointHeat: null, setpointCool: null, mode: 'heat', availableModes: ['off', 'heat', 'cool', 'auto'], units: 'C', step: 0.5, online: true }));
+const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 }];
+const weather = [{ id: 600, name: 'Home', condition: 'partlycloudy', temperature: 18.4, unit: 'C', humidity: 62, windSpeed: 14, windUnit: 'km/h', pressure: 1014, pressureUnit: 'hPa',
+  daily: Array.from({ length: 6 }, (_, i) => ({ time: new Date(Date.now() + i * 86400000).toISOString(), condition: ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'sunny'][i], high: 20 - i, low: 11 - i, precipitation: null, precipitationProbability: i === 2 ? 70 : 10 })),
+  hourly: Array.from({ length: 24 }, (_, i) => ({ time: new Date(Date.now() + i * 3600000).toISOString(), condition: i < 8 ? 'partlycloudy' : 'cloudy', temperature: 18 - Math.round(i / 4), precipitationProbability: 10 })) }];
+const alarms = [{ id: 700, name: 'House', roomId: roomId('Living Room'), online: true, state: 'disarmed', codeFormat: 'number', codeArmRequired: true, modes: ['away', 'home', 'night'], changedBy: null }];
+let seq = 1, rev = 1;
+let planJson = fs.readFileSync(path.join(fixture, 'floorplan.json'), 'utf8');
+const clients = new Set();
+
+const frame = (obj) => `HP1|${Math.floor(Math.random() * 1e6)}|1|1|${JSON.stringify(obj)}`;
+function wsSend(sock, text) {
+  const b = Buffer.from(text); let h;
+  if (b.length < 126) h = Buffer.from([0x81, b.length]);
+  else if (b.length < 65536) { h = Buffer.alloc(4); h[0] = 0x81; h[1] = 126; h.writeUInt16BE(b.length, 2); }
+  else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(b.length), 2); }
+  sock.write(Buffer.concat([h, b]));
+}
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, scenes, media, thermostats, players, cameras: [], alarms, sensors: [], weather, floorplanRev: rev });
+const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
+function setLight(id, on, level) {
+  const l = lights.find((x) => x.id === id); if (!l) return;
+  l.on = on; l.level = on ? (level ?? (l.level || 1)) : 0;
+  broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [{ k: 'light', id, prop: 'on', value: l.on }, { k: 'light', id, prop: 'level', value: l.level }] });
+}
+const frames = new Map();   // HP1 uplink reassembly for long commands (floorplan.save)
+function onText(sock, text) {
+  const m = /^HP1\|([^|]*)\|(\d+)\|(\d+)\|([\s\S]*)$/.exec(text);
+  if (m) {
+    const [, id, part, total, body] = m; const k = id + sock.remotePort; const acc = frames.get(k) ?? [];
+    acc[Number(part) - 1] = body; frames.set(k, acc);
+    if (acc.filter((x) => x !== undefined).length < Number(total)) return;
+    frames.delete(k); text = acc.join('');
+  }
+  let c; try { c = JSON.parse(text); } catch { return; }
+  if (c.cmd === 'hello') return wsSend(sock, frame(snapshot()));
+  const ch = (k, id, prop, value) => ({ k, id, prop, value });
+  if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
+  if (c.cmd === 'player.transport') { const p = players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
+  if (c.cmd === 'media.power') { const m = media.find((x) => x.id === c.id); if (m) { m.power = c.on ? 'on' : 'off'; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('media', m.id, 'power', m.power)] }); } return; }
+  if (c.cmd === 'light.on') return setLight(c.id, true);
+  if (c.cmd === 'light.off') return setLight(c.id, false);
+  if (c.cmd === 'light.set') return setLight(c.id, c.level > 0, c.level);
+  if (c.cmd === 'floorplan.get') return wsSend(sock, frame({ v: 1, type: 'floorplan', rev, reqId: c.reqId }));
+  if (c.cmd === 'floorplan.save') { planJson = c.json; rev++; broadcast({ v: 1, type: 'floorplan', rev }); }
+}
+function readFrames(sock, buf) {   // client frames are masked; text frames and close only
+  while (buf.length >= 2) {
+    let len = buf[1] & 0x7f, off = 2;
+    if (len === 126) { len = buf.readUInt16BE(2); off = 4; } else if (len === 127) { len = Number(buf.readBigUInt64BE(2)); off = 10; }
+    if (buf.length < off + 4 + len) break;
+    const mask = buf.subarray(off, off + 4), data = Buffer.from(buf.subarray(off + 4, off + 4 + len));
+    for (let i = 0; i < len; i++) data[i] ^= mask[i % 4];
+    const op = buf[0] & 0x0f;
+    if (op === 8) { sock.end(); return Buffer.alloc(0); }
+    if (op === 1) onText(sock, data.toString());
+    buf = buf.subarray(off + 4 + len);
+  }
+  return buf;
+}
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
+const send = (res, file) => { res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); fs.createReadStream(file).pipe(res); };
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  const f = /^\/api\/floorplans\/([A-Za-z0-9_-]{1,48})$/.exec(url);
+  if (f) {
+    if (f[1] === 'floorplan') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(planJson); }
+    const file = path.join(fixture, f[1] + '.svg');
+    if (fs.existsSync(file)) return send(res, file);
+    res.writeHead(404); return res.end();
+  }
+  const art = /^\/api\/art\/([A-Za-z0-9_-]+)$/.exec(url);
+  if (art) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8a24a"/><stop offset=".55" stop-color="#b8456b"/><stop offset="1" stop-color="#2d2a5c"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="260" r="130" fill="#fff6d8" opacity=".9"/><path d="M0 400 C150 340 300 460 600 380 V600 H0z" fill="#1b2a4a" opacity=".8"/><path d="M0 470 C200 420 380 520 600 450 V600 H0z" fill="#101a30" opacity=".9"/></svg>`;
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(svg);
+  }
+  const dist = path.join(here, '..', 'dist');
+  const file = path.join(dist, url.replace(/^[/]+/, '') || 'index.html');
+  if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  send(res, file);
+});
+server.on('upgrade', (req, sock) => {
+  const key = req.headers['sec-websocket-key'];
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n');
+  clients.add(sock); let buf = Buffer.alloc(0);
+  sock.on('data', (d) => { buf = readFrames(sock, Buffer.concat([buf, d])); });
+  sock.on('close', () => clients.delete(sock)); sock.on('error', () => clients.delete(sock));
+});
+server.listen(port, () => console.log('mock home host on http://localhost:' + port));

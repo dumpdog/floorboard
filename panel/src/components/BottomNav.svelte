@@ -1,47 +1,63 @@
 <script lang="ts">
-  // Bottom navigation bar for phones and foldables: icon + label, >= 48 px targets, safe-area padding. "More" appears only past five pages.
+  // Bottom navigation bar for phones and foldables: icon + label, >= 48 px targets, safe-area padding.
+  // Every item keeps its size. When they do not all fit the row scrolls sideways (snap, momentum, faded edges); the active page is scrolled into view.
+  import { onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
   import { store } from '../lib/store.svelte';
+  import { ui } from '../lib/ui.svelte';
   import { securityLevel } from '../lib/security';
-  import { bottomItems, navItems } from '../lib/nav';
+  import { navItems, scrollEdges, scrollTargetFor } from '../lib/nav';
 
   const d = $derived(store.data);
   const route = $derived(store.route);
   const active = $derived(route.page === 'room' || route.page === 'floorplan' ? 'home' : route.page);
-  const split = $derived(bottomItems(navItems(d)));
+  const items = $derived(navItems(d));
   const secLevel = $derived(securityLevel(d.alarms));
-  let more = $state(false);
-  const moreActive = $derived(split.more.some((i) => i.page === active));
-  function go(page: string) { more = false; store.go({ page: page as 'home' }); }
+  let row: HTMLDivElement | undefined = $state();
+  let edges = $state({ start: false, end: false });
+  const update = () => { if (row) edges = scrollEdges(row.scrollLeft, row.clientWidth, row.scrollWidth); };
+  function reveal(smooth: boolean) {
+    const el = row?.querySelector<HTMLElement>('.bi.active');
+    if (!row || !el) return;
+    const left = scrollTargetFor(el.offsetLeft, el.offsetWidth, row.clientWidth, row.scrollLeft, row.scrollWidth);
+    if (left !== Math.round(row.scrollLeft)) row.scrollTo({ left, behavior: smooth && !ui.lowPower ? 'smooth' : 'auto' });
+  }
+  onMount(() => {
+    update(); reveal(false);
+    const ro = new ResizeObserver(() => { update(); });
+    if (row) ro.observe(row);
+    return () => ro.disconnect();
+  });
+  $effect(() => { void active; void items.length; void tick().then(() => { reveal(true); update(); }); });
 </script>
 <nav class="bnav glass" aria-label="Pages">
-  {#each split.shown as it (it.page)}
-    <button class="bi" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => go(it.page)}>
-      <span class="ic"><Icon name={it.icon} />{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}</span>
-      <span class="bl">{it.label}</span>
-    </button>
-  {/each}
-  {#if split.more.length > 0}
-    <button class="bi" class:active={moreActive} aria-expanded={more} aria-haspopup="menu" onclick={() => (more = !more)}><span class="ic"><Icon name="list" /></span><span class="bl">More</span></button>
-    {#if more}
-      <div class="morelist glass" role="menu">
-        {#each split.more as it (it.page)}<button class="mi" role="menuitem" onclick={() => go(it.page)}><Icon name={it.icon} />{it.label}</button>{/each}
-      </div>
-    {/if}
-  {/if}
+  <div class="row" bind:this={row} class:fs={edges.start} class:fe={edges.end} onscroll={update}>
+    {#each items as it (it.page)}
+      <button class="bi" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => store.go({ page: it.page })}>
+        <span class="ic"><Icon name={it.icon} />{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}</span>
+        <span class="bl">{it.label}</span>
+      </button>
+    {/each}
+    <span class="endpad" aria-hidden="true"></span>
+  </div>
 </nav>
 <style>
-  .bnav { position: absolute; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); z-index: 30; display: flex; gap: 2px; padding: 4px; border-radius: 30px; }
-  .bi { position: relative; flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 26px; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; transition: transform .22s var(--spring), background-color .2s; }
+  .bnav { position: absolute; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); z-index: 30; border-radius: 30px; overflow: hidden; }
+  /* One row that never wraps or squeezes: items are flex: 1 0 auto with a fixed minimum, so they share spare room but never get narrower than 72 px. */
+  .row { display: flex; gap: 2px; padding: 4px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 28px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-x; --fl: 0px; --fr: 0px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+  .row::-webkit-scrollbar { display: none; }
+  .row.fs { --fl: 26px; } .row.fe { --fr: 26px; }
+  .bi { position: relative; flex: 1 0 72px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 26px; background: none; color: var(--muted); cursor: pointer; padding: 0 6px; scroll-snap-align: center; transition: transform .22s var(--spring), background-color .2s; }
   .bi:active { background: var(--glass-2); transform: scale(.96); }
   .bi.active { color: var(--ink); background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 6px 16px rgba(0,0,0,.18); }
   .bi.active .ic { color: var(--accent-hover); }
   .ic { position: relative; display: grid; place-items: center; }
-  .bl { font-size: 12px; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bl { font-size: 12px; line-height: 1.1; white-space: nowrap; }
   .bi.active .bl { font-weight: 600; }
   .secdot { position: absolute; top: -2px; right: -5px; }
-  .morelist { position: absolute; right: 4px; bottom: calc(100% + 8px); display: flex; flex-direction: column; padding: 6px; border-radius: 22px; min-width: 180px; }
-  .mi { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 18px; background: none; color: var(--ink); font-size: 16px; cursor: pointer; }
-  .mi:active { background: var(--glass-2); }
-  @media (orientation: landscape) and (max-height: 520px) { .bi { min-height: 48px; flex-direction: row; gap: 8px; justify-content: center; } .bl { font-size: 14px; } .bnav { bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); } }
+  /* Safari on iPhone and iPad floats its own round buttons over the bottom right corner; this room lets the last item scroll out from under them. */
+  .endpad { flex: none; width: 0; }
+  :global(html.ios) .endpad { width: 60px; }
+  @media (orientation: landscape) and (max-height: 520px) { .bi { min-height: 48px; flex-direction: row; gap: 8px; justify-content: center; flex-basis: 120px; } .bl { font-size: 14px; } .bnav { bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); } }
 </style>

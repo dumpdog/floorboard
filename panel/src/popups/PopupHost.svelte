@@ -12,6 +12,7 @@
   import KeypadPopup from './KeypadPopup.svelte';
   import CameraPopup from './CameraPopup.svelte';
   import WeatherCard from '../components/WeatherCard.svelte';
+  import FavouritesEditor from '../components/FavouritesEditor.svelte';
 
   const p = $derived(ui.popup);
   const d = $derived(store.data);
@@ -23,7 +24,8 @@
     : p.t === 'keypad' ? (d.alarms.find((a) => a.id === p.alarmId)?.name ?? 'Alarm')
     : p.t === 'camera' ? (d.cameras.find((c) => c.id === p.id)?.name ?? 'Camera')
     : p.t === 'weather' ? 'Weather'
-    : p.t === 'scenes' ? 'Scenes' : p.t === 'zones' ? 'Audio zones' : 'Library');
+    : p.t === 'favourites' ? 'Favourites'
+    : p.t === 'scenes' ? 'Scenes and favourites' : p.t === 'zones' ? 'Audio zones' : 'Library');
   function key(e: KeyboardEvent) { if (e.key === 'Escape') ui.close(); }
 </script>
 <svelte:window onkeydown={key} />
@@ -41,6 +43,7 @@
           {:else if p.t === 'keypad'}<KeypadPopup alarmId={p.alarmId} action={p.action} mode={p.mode} />
           {:else if p.t === 'camera'}<CameraPopup id={p.id} />
           {:else if p.t === 'weather'}<WeatherCard popup />
+          {:else if p.t === 'favourites'}<FavouritesEditor />
           {:else if p.t === 'zones'}<ZonesPopup player={p.player} />
           {:else}<ScenesPopup />{/if}
         </div>

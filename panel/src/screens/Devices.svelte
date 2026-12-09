@@ -4,6 +4,7 @@
   import Tile from '../components/Tile.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { favourites } from '../lib/favourites.svelte';
   import { fmtTemp, modeLabel, sourceName } from '../lib/model';
 
   const d = $derived(store.data);
@@ -27,9 +28,9 @@
     {#each sections as s (s.r.id)}
       <section class="sec" aria-label={s.r.name}>
         <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.r.id })} aria-label="{s.r.name} room">{s.r.name}<Icon name="chevron" size="sm" /></button>
-        <div class="grid" style="grid-template-columns: repeat({Math.min(s.n, 5)}, 104px)">
+        <div class="grid" style="--n: {Math.min(s.n, 5)}">
           {#each s.lights as l (l.id)}
-            <Tile icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
+            <Tile icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} fav={favourites.has({ k: 'light', id: l.id })} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
           {/each}
           {#each s.thermos as t (t.id)}
             <Tile icon="thermo" name={t.name} state="{fmtTemp(t.currentTemp, t.units)}{t.mode ? ' · ' + modeLabel(t.mode) : ''}" on={t.online && t.mode !== '' && t.mode !== 'off'} dim={!t.online} onclick={() => ui.open({ t: 'thermostat', id: t.id })} />
@@ -38,7 +39,7 @@
             <Tile icon="speaker" name={m.name} state={m.power === 'on' ? sourceName(m) || 'On' : 'Off'} on={m.power === 'on'} onclick={() => ui.open({ t: 'media', id: m.id })} />
           {/each}
           {#each s.scenes as sc (sc.id)}
-            <Tile icon="scene" name={sc.name} state={sc.active ? 'Active' : 'Scene'} on={sc.active} disabled={!store.online} onclick={() => store.recallScene(sc.id)} />
+            <Tile icon="scene" name={sc.name} state={sc.active ? 'Active' : 'Scene'} on={sc.active} disabled={!store.online} fav={favourites.has({ k: 'scene', id: sc.id })} onclick={() => store.recallScene(sc.id)} onlong={() => favourites.toggle({ k: 'scene', id: sc.id })} />
           {/each}
         </div>
       </section>
@@ -47,9 +48,11 @@
 {/if}
 
 <style>
-  .secs { display: flex; flex-wrap: wrap; gap: 28px 44px; align-items: flex-start; }
+  /* flex: none: in the column flex of .content the sections must not be shrunk to the viewport (Safari then lets rows overlap) */
+  .secs { flex: none; display: flex; flex-wrap: wrap; gap: 28px 44px; align-items: flex-start; }
   .sec { display: flex; flex-direction: column; gap: 10px; }
   .sh { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px 0 0; border: 0; background: none; color: var(--ink); font-size: 17px; font-weight: 500; cursor: pointer; }
   .sh :global(.icon) { opacity: .5; }
-  .grid { display: grid; gap: 8px; }
+  .sec { min-width: 0; }
+  .grid { display: grid; gap: 8px; grid-template-columns: repeat(var(--n), 104px); }
 </style>

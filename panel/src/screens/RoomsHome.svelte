@@ -2,6 +2,7 @@
   // Home as a list of rooms (phones): weather on top, then one card per room with the lights that are on, the temperature and what is playing.
   import Icon from '../components/Icon.svelte';
   import WeatherCard from '../components/WeatherCard.svelte';
+  import FavouritesRow from '../components/FavouritesRow.svelte';
   import { onMount } from 'svelte';
   import { store } from '../lib/store.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
@@ -22,6 +23,7 @@
 
 <div class="rh">
   <WeatherCard />
+  <FavouritesRow wrap />
   {#if !d.loaded}
     <div class="card empty">Loading the house from the host...</div>
   {:else if rooms.length === 0}

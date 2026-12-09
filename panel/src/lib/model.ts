@@ -126,3 +126,8 @@ export function roomNowPlaying(m: ModelData, roomId: number): { room: string; ti
 
 /** Ids of the lights that are on in a room (what "all off" switches off). */
 export function lightsOnIds(m: ModelData, roomId: number): number[] { return roomLights(m, roomId).filter((l) => l.online && l.on).map((l) => l.id); }
+
+/** The player to show when nothing else says which: one that is playing, else a paused one, else any online player. */
+export function activePlayer(players: Player[]): Player | undefined {
+  return players.find((p) => p.online && p.state === 'playing') ?? players.find((p) => p.online && p.state === 'paused') ?? players.find((p) => p.online);
+}

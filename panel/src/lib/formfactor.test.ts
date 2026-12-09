@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formFactor, usesBottomNav } from './formfactor';
 import { defaultHomeView, parseHomeViews, resolveHomeView, storeHomeView } from './homeview';
-import { bottomItems, navItems } from './nav';
+import { navItems, scrollEdges, scrollTargetFor } from './nav';
 
 describe('form factor', () => {
   it('detects phones in portrait and landscape', () => {
@@ -59,11 +59,19 @@ describe('bottom navigation items', () => {
     expect(navItems({ thermostats: [] }).map((i) => i.label)).toEqual(['Home', 'Devices', 'Media', 'Security']);
     expect(navItems({ thermostats: [{} as never] }).map((i) => i.label)).toEqual(['Home', 'Devices', 'Media', 'Climate', 'Security']);
   });
-  it('adds More only past five items', () => {
-    const five = navItems({ thermostats: [{} as never] });
-    expect(bottomItems(five)).toEqual({ shown: five, more: [] });
-    const six = [...five, { page: 'status', label: 'Status', icon: 'status' } as never];
-    const b = bottomItems(six);
-    expect(b.shown.length).toBe(4); expect(b.more.length).toBe(2);
+  it('scrolls the active item into view with a margin and never past the ends', () => {
+    // 6 items of 72 px in a 360 px view: item 5 starts at 360
+    expect(scrollTargetFor(0, 72, 360, 0, 432)).toBe(0);                 // already visible
+    expect(scrollTargetFor(300, 72, 360, 0, 432)).toBe(36);              // right margin of 24 px, clamped to the end (72)
+    expect(scrollTargetFor(360, 72, 360, 0, 560)).toBe(96);              // 360 + 72 + 24 - 360
+    expect(scrollTargetFor(72, 72, 360, 200, 560)).toBe(48);             // scrolling back left leaves 24 px before the item
+    expect(scrollTargetFor(500, 72, 360, 0, 560)).toBe(200);             // clamped to scrollWidth - viewWidth
+    expect(scrollTargetFor(10, 72, 360, 100, 560)).toBe(0);              // never negative
+  });
+  it('reports which edges of the row still hide items', () => {
+    expect(scrollEdges(0, 360, 360)).toEqual({ start: false, end: false });
+    expect(scrollEdges(0, 360, 560)).toEqual({ start: false, end: true });
+    expect(scrollEdges(100, 360, 560)).toEqual({ start: true, end: true });
+    expect(scrollEdges(200, 360, 560)).toEqual({ start: true, end: false });
   });
 });

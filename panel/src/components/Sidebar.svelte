@@ -26,18 +26,22 @@
       <button class="nav-item" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => store.go({ page: it.page })}><span>{it.label}</span>{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}<Icon name={it.icon} /></button>
     {/each}
   </nav>
-  {#if np && active !== 'media'}
-    <button class="nowplaying" data-testid="side-now-playing" aria-label="Now playing: {np.title}. Open Media" onclick={() => store.go({ page: 'media' })}>
-      <span class="t"><b>{np.title}</b><i>{np.artist || np.name}</i></span>
-      <span class="round-art">{#if np.artUrl}<img src={store.artSrc(np.artUrl)} alt="" />{:else}<Icon name="media" size="sm" />{/if}</span>
-    </button>
-  {/if}
-  <div class="side-info">
+  <div class="side-cards">
+    {#if np && active !== 'media'}
+      <button class="scard nowplaying" data-testid="side-now-playing" aria-label="Now playing: {np.title}. Open Media" onclick={() => store.go({ page: 'media' })}>
+        <span class="t"><b>{np.title}</b><i>{np.artist || np.name}</i></span>
+        <span class="round-art">{#if np.artUrl}<img src={store.artSrc(np.artUrl)} alt="" />{:else}<Icon name="media" size="sm" />{/if}</span>
+      </button>
+    {/if}
     <WeatherChip />
-    {#each temps as t (t.id)}
-      <div class="line"><span class="k">{t.name}</span><span class="v">{fmtTemp(t.currentTemp, t.units)}</span></div>
-    {/each}
   </div>
+  {#if temps.length > 0}
+    <div class="side-info">
+      {#each temps as t (t.id)}
+        <div class="line"><span class="k">{t.name}</span><span class="v">{fmtTemp(t.currentTemp, t.units)}</span></div>
+      {/each}
+    </div>
+  {/if}
   <div class="wave" aria-hidden="true">
     <svg class="slow" viewBox="0 0 1200 90" preserveAspectRatio="none"><defs><linearGradient id="wg2" x1="0" x2="1"><stop offset="0" stop-color="#4fd8ff" /><stop offset=".5" stop-color="#66d99a" /><stop offset="1" stop-color="#4fd8ff" /></linearGradient></defs>
       <path d="M0 62 C100 40 200 40 300 62 S500 84 600 62 S800 40 900 62 S1100 84 1200 62" fill="none" stroke="url(#wg2)" stroke-width="2" /></svg>

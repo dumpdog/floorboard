@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Media page (reference 13, Liquid Glass): art with a floating glass control capsule, the library (with search) as a glass card, floating bar below.
+  // Media page (reference 13, Liquid Glass): clean cover art with title, artist and seek bar on a gradient at its foot, the transport buttons in a glass bar below the art, the library (with search) as a glass card.
   import Icon from '../components/Icon.svelte';
   import Equaliser from '../components/Equaliser.svelte';
   import Slider from '../components/Slider.svelte';
@@ -112,7 +112,8 @@
   </section>
 {:else}
   <div class="mp" class:stack bind:clientWidth={mpW} bind:clientHeight={mpH}>
-    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${idle ? 560 : Math.max(260, Math.min(440, mpW - 8, mpH - 8))}px` : undefined}>
+    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${(idle ? 560 : Math.max(260, Math.min(440, mpW - 8, mpH - 8))) + 76}px` : undefined}>
+      <div class="stage">
       {#if idle}
         <div class="recent glass" data-testid="recent">
           <div class="rh"><span class="rt">{rs?.path === 'recent-added' ? 'Recently added' : 'Recently played'}</span><button class="more-l" onclick={moreRecent}>More<Icon name="chevron" size="sm" /></button></div>
@@ -134,7 +135,7 @@
           </div>
         </div>
       {:else if p.artUrl}<img src={store.artSrc(p.artUrl)} alt="" />{:else}<div class="noart"><Icon name="media" size="lg" /></div>{/if}
-      <div class="over glass">
+      <div class="over">
         <div class="meta">
           <div class="ttl">{p.title || 'Nothing playing'}</div>
           <div class="sub">{[p.artist, p.album].filter(Boolean).join(' · ') || p.name}</div>
@@ -143,13 +144,14 @@
           <Slider value={p.durationMs > 0 ? Math.min(1, pos / p.durationMs) : 0} label="Seek" disabled={!store.online || p.durationMs <= 0 || p.state === 'stopped'} onchange={(v, fin) => { if (fin) store.playerSeek(p.id, v); }} />
         </div>
         <div class="times"><span>{formatTime(pos)}</span><span>{p.durationMs > 0 ? formatTime(p.durationMs) : '--:--'}</span></div>
-        <div class="transport">
+      </div>
+      </div>
+      <div class="transport glass" data-testid="transport">
           <button class="rbtn" aria-label="Stop" disabled={!store.online || p.state === 'stopped'} onclick={() => store.playerTransport(p.id, 'stop')}><Icon name="stop" /></button>
           <button class="rbtn" aria-label="Previous" disabled={!p.canPrev || !store.online} onclick={() => store.playerTransport(p.id, 'prev')}><Icon name="prev" /></button>
           <button class="rbtn main" aria-label={p.state === 'playing' ? 'Pause' : 'Play'} disabled={!store.online} onclick={() => store.playerTransport(p.id, 'playPause')}><Icon name={p.state === 'playing' ? 'pause' : 'play'} /></button>
           <button class="rbtn" aria-label="Next" disabled={!p.canNext || !store.online} onclick={() => store.playerTransport(p.id, 'next')}><Icon name="next" /></button>
           <button class="rbtn" class:lit={p.repeat !== 'off'} aria-label="Repeat {p.repeat}" disabled={!store.online} onclick={() => store.playerMode(p.id, { repeat: nextRepeat(p.repeat) })}><Icon name="repeat" />{#if p.repeat === 'one'}<span class="one">1</span>{/if}</button>
-        </div>
       </div>
     </section>
 
@@ -248,11 +250,12 @@
   .grow-l { margin-left: auto; }
   .mp { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 386px; grid-template-rows: minmax(0, 1fr) auto; gap: 14px 20px; padding: 4px 4px 0 0; }
   .mp.stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-y: auto; align-content: start; padding-right: 0; padding-bottom: 96px; }
-  .art { grid-row: 1 / 3; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); min-height: 0; box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
+  .art { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+  .stage { flex: 1; min-height: 0; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
   .stack .art { grid-row: auto; width: 100%; justify-self: center; }
-  .art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .art.idle { display: flex; flex-direction: column; padding: 12px; gap: 12px; }
-  .art.idle .over { position: static; flex: none; }
+  .stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .art.idle .stage { display: flex; flex-direction: column; padding: 12px; }
+  .art.idle .over { display: none; }
   .recent { flex: 1; min-height: 0; border-radius: 26px; padding: 12px 12px 8px; display: flex; flex-direction: column; overflow: hidden; }
   .rh { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; flex: none; }
   .rt { font-size: 17px; font-weight: 500; }
@@ -275,19 +278,20 @@
   @keyframes skel { from { opacity: .45; } to { opacity: 1; } }
   .rerr { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 13px; color: var(--muted); }
   .noart { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
-  /* floating glass control capsule on top of the art */
-  .over { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 12px 16px 12px; border-radius: 26px; color: #fff; display: flex; flex-direction: column; gap: 0; --glass-1: rgba(20,24,28,.46); --glass-hi: rgba(255,255,255,.34); }
+  /* title, artist and seek bar sit at the foot of the art on a soft gradient; the cover stays clear above it */
+  .over { position: absolute; left: 0; right: 0; bottom: 0; padding: 44px 18px 8px; color: #fff; display: flex; flex-direction: column; background: linear-gradient(180deg, rgba(10,12,15,0), rgba(10,12,15,.62) 52%, rgba(10,12,15,.8)); pointer-events: none; }
+  .over .seek { pointer-events: auto; }
   .meta { min-width: 0; }
-  .ttl { font-size: 22px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ttl { font-size: 20px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { font-size: 14px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .seek { margin: 0 -18px; }
-  .over .times { color: rgba(255,255,255,.75); margin-top: -8px; }
+  .seek { margin: -2px -18px 0; }
+  .over .times { color: rgba(255,255,255,.75); margin-top: -12px; font-size: 13px; }
   .over :global(.slider .rail-bar) { background: rgba(255,255,255,.3); }
   .over :global(.slider .fill) { background: #fff; }
-  .transport { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 2px; }
-  .rbtn { position: relative; width: 50px; height: 50px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .2s var(--spring), background-color .15s; }
-  .rbtn:active { background: rgba(255,255,255,.32); transform: scale(.92); }
-  .rbtn.main { width: 62px; height: 62px; background: #fff; color: #111; }
+  .transport { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 12px; border-radius: 34px; }
+  .rbtn { position: relative; width: 50px; height: 50px; border-radius: 50%; border: 0; background: var(--glass-2); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .2s var(--spring), background-color .15s; }
+  .rbtn:active { background: var(--glass-3); transform: scale(.92); }
+  .rbtn.main { width: 62px; height: 62px; background: var(--ink); color: var(--canvas); }
   .rbtn.lit { background: var(--accent); color: var(--on-accent); }
   .rbtn.dk { background: var(--glass-2); color: var(--ink); flex: none; width: 44px; height: 44px; }
   .rbtn:disabled { opacity: .4; }
@@ -295,7 +299,6 @@
   .tight .rbtn { width: 38px; height: 38px; }
   .tight .rbtn.main { width: 48px; height: 48px; }
   .tight .transport { gap: 4px; }
-  .art.idle.tight .over { padding: 10px 12px; }
   .tight .ttl { font-size: 18px; }
   .one { position: absolute; font-size: 11px; font-weight: 700; right: 11px; bottom: 10px; }
 
