@@ -318,3 +318,11 @@ html[data-form="foldable-open"] .popup { max-width: min(720px, calc(100vw - 32px
 ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: rgba(255,255,255,.5); background-clip: padding-box; border-width: 1px; }
 html[data-theme="light"] * { scrollbar-color: rgba(0,0,0,.3) transparent; }
 html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,.28); background-clip: padding-box; }
+
+/* iOS WebKit (Safari, home-screen apps, WKWebView) can leave stale copies of composited layers behind while scrolling or re-ordering:
+   press-scale transforms on tiles and nav items inside glass showed as ghost tiles and overlapping nav labels on an iPhone.
+   Keep the pressed colour, drop the transform and its transition there. */
+@supports (-webkit-touch-callout: none) {
+  .tile, .bi, .round, .chip, .fav { transition: background-color .15s, color .15s !important; }
+  .tile:active, .tile.pressed, .bi:active, .round:active, .chip:active, .fav:active { transform: none !important; }
+}
