@@ -6,8 +6,16 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 Everything after the Floorboard Alpha 0.1.0 app release (commit `337d2e6`).
 
+**Panel polish from iPad testing** (no bus change)
+- Climate: every thermostat card is the same size (fixed-width grid columns, equal row heights, dial sized from the card with container query units); a lone card no longer stretches.
+- Media page: the cover is always square and sized to leave room for the transport bar without scrolling; the now-playing column is `clamp(320px, 32vw, 520px)` wide and the library gets the rest. The no-art placeholder is square too.
+- Bottom bar: the pages share the bar evenly when they fit (no empty tail); it scrolls only when they do not, and only then reserves room for Safari's floating buttons.
+- Media library: sources and folders (Favorites, Plex, My media, Radio Browser, camera sources) get the panel's own line icons in a glass tile instead of brand thumbnails (`lib/media-icons.ts`); new `library` and `radio` icons.
+- Installable web app: `manifest.webmanifest`, icons, Apple and Android meta tags (standalone display, translucent status bar); safe-area top inset in the sidebar layout. No service worker. See [docs/PANEL.md](docs/PANEL.md#install-on-the-home-screen).
+- Mock home host: `FB_MOCK_THERMOS=1..5`, `FB_MOCK_ART=none|tall`, and a media browse top level with brand thumbnails.
+
 **Panel layouts and fixes** (no bus change)
-- Phone bottom bar is one scrollable row (snap, faded edges, active page scrolled into view); no more "More" menu. Room at the end for Safari's floating buttons on iPhone and iPad.
+- Phone bottom bar is one scrollable row (snap, faded edges, active page scrolled into view); no more "More" menu.
 - Devices page: tiles can no longer grow past their cell or overlap (long names clamp to two lines and break), the pressed look no longer sticks after a scroll.
 - Sidebar: the now-playing and weather cards share one style and width with a fixed gap.
 - Media page: clean cover art with title, artist and seek bar on a gradient at its foot; the transport buttons sit below the art.

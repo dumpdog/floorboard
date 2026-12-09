@@ -15,7 +15,7 @@ The layout is chosen from the window size in CSS pixels (`panel/src/lib/formfact
 | `phone-landscape` | short side under 500 px, landscape | bottom bar | Rooms list, with a Rooms / Plan switch |
 | `foldable-open` | both sides at least 600 px, short side under 900 px, aspect ratio at most 1.35 (an unfolded foldable) | bottom bar | floor plan, with a Rooms / Plan switch |
 
-`?form=phone`, `?form=phone-landscape`, `?form=foldable-open` or `?form=tablet` in the page address forces a layout (for testing). The bottom bar of phones and foldables never squeezes or wraps: when the pages do not all fit it scrolls sideways (snap, faded edges, the current page scrolled into view). In Safari on iPhone and iPad it leaves room at the right end so the last page can scroll out from under Safari's floating buttons. The tablet has its own choice of [tablet layouts](#tablet-layouts).
+`?form=phone`, `?form=phone-landscape`, `?form=foldable-open` or `?form=tablet` in the page address forces a layout (for testing). The bottom bar of phones and foldables is a normal tab bar: the pages share the bar evenly when they fit. Only when they do not (more pages, a very narrow window) does it scroll sideways (snap, faded edges, the current page scrolled into view); then, in Safari on iPhone and iPad, it leaves room at the right end so the last page can scroll out from under Safari's floating buttons. The tablet has its own choice of [tablet layouts](#tablet-layouts).
 
 ## Tablet layouts
 
@@ -90,10 +90,10 @@ The card shows the temperature, condition, humidity, wind and pressure, then the
 
 The Media page lists the players the host knows ([MEDIA-HA.md](MEDIA-HA.md), [MEDIA-PLEXAMP.md](MEDIA-PLEXAMP.md)); chips at the bottom switch player when there is more than one.
 
-- **Now playing**: cover art, title, artist and album, a seek bar, and stop, previous, play/pause, next and repeat buttons. With nothing playing the art area shows the recently played albums (or recently added when there is no history); tap one to play it, the shuffle button plays it shuffled.
+- **Now playing**: square cover art (as wide as its column, never taller than the page leaves room for; a placeholder note icon when there is no art), title, artist and album, a seek bar, and stop, previous, play/pause, next and repeat buttons. With nothing playing the art area shows the recently played albums (or recently added when there is no history); tap one to play it, the shuffle button plays it shuffled.
 - **Volume**: the player's own volume slider (only for players that report one).
 - **Zones (grouping)**: when rooms have this player as a source, one chip per room shows Playing, Off or what else it plays; tap a chip to add the room to the group or take it out, the small power button switches the room, **All rooms** adds every room and **Group** opens an editor with Apply. Rooms in a group share the player's volume.
-- **Library**: browse playlists, artists, albums, recently added or played, songs, favorites and the queue (for Plexamp, and for Home Assistant speakers through their own browse and the Plex library). Back and Library home move through the levels, **Show N more** pages long lists, and the albums button opens a cover grid with a tab per library section. Rows have play and, for playlists, albums and artists, shuffle.
+- **Library**: browse playlists, artists, albums, recently added or played, songs, favorites and the queue (for Plexamp, and for Home Assistant speakers through their own browse and the Plex library). Back and Library home move through the levels, **Show N more** pages long lists, and the albums button opens a cover grid with a tab per library section. Sources and folders (Favorites, Plex, My media, Radio Browser, camera sources, plain folders) show the panel's own line icon in a glass tile instead of the brand thumbnail of the source; albums, artists, playlists, tracks and stations keep their cover art. Rows have play and, for playlists, albums and artists, shuffle.
 - **Search**: type at least 2 characters (the search runs after a short pause, Enter searches at once); results are grouped into Artists, Albums, Tracks and Playlists. The cross at the right clears the search.
 - Playing the Plex library on a Sonos speaker works from the same list: [MEDIA-HA.md](MEDIA-HA.md#plex-library-on-a-sonos).
 
@@ -101,7 +101,16 @@ An offline player shows a notice and returns by itself when the host reaches it 
 
 ## Climate and thermostats
 
-A dial per thermostat: drag the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
+Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
+
+## Install on the home screen
+
+Run the panel full screen, without the browser's toolbars (they take space and float buttons over the page), by installing it as a web app. The host serves `manifest.webmanifest` and the icons; nothing is cached by a service worker, so the host stays the source of truth and an update shows at the next open.
+
+- **iPhone and iPad (Safari)**: open the panel, tap **Share**, then **Add to Home Screen**, then **Add**. Open it from the new icon.
+- **Android (Chrome)**: menu (three dots), then **Install app** (or **Add to Home screen**).
+- The installed panel needs the host reachable over the same address; if the address changes, install it again.
+- The **Android app** ([app/README.md](../app/README.md)) is the alternative: it also runs full screen and can be set as a wall panel. The page does its own sizing with CSS container queries and viewport units, so an app shell does not make the layout easier; installing only removes the browser chrome.
 
 ## Status page
 

@@ -22,8 +22,10 @@ const lights = [...lightDefs, ...extraLights].map(([name, room, on], i) => ({ id
 const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0 }));
 const srcs = [{ id: 1, name: 'Living Room Plexamp', playerId: 'plex-1' }, { id: 2, name: 'Radio' }];
 const media = [['Living Room Speaker', 'Living Room'], ['Kitchen Speaker', 'Kitchen']].map(([name, room], i) => ({ id: 400 + i, roomId: roomId(room), name, power: i === 0 ? 'on' : 'off', sourceId: i === 0 ? 1 : 0, volume: 0.35, muted: false, volumeControl: 'discrete', canMute: true, sources: srcs, groupId: '' }));
-const thermostats = [['Living Room Thermostat', 'Living Room', 21.5], ['Bedroom Thermostat', 'Bedroom', 19.5]].map(([name, room, t], i) => ({ id: 500 + i, name, roomId: roomId(room), currentTemp: t, setpoint: 21, setpointHeat: null, setpointCool: null, mode: 'heat', availableModes: ['off', 'heat', 'cool', 'auto'], units: 'C', step: 0.5, online: true }));
-const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 }];
+const thermoDefs = [['Living Room', 'Living Room', 21.5, ['off', 'heat', 'cool', 'auto'], 'single'], ['Kitchen / Front Closet Thermostat', 'Kitchen', 20, ['off', 'heat'], 'single'], ['Bedroom Thermostat', 'Bedroom', 19.5, ['off', 'heat', 'cool', 'auto', 'fan'], 'pair'], ['Loft', 'Loft', 22, ['heat'], 'single'], ['Office Heat Pump', '', 23, ['off', 'heat', 'cool', 'auto', 'fan', 'dry'], 'pair']];
+const nThermos = Math.min(thermoDefs.length, Math.max(1, Number(process.env.FB_MOCK_THERMOS || 2)));   // FB_MOCK_THERMOS=1..5: differing mode counts, single and heat/cool setpoints
+const thermostats = thermoDefs.slice(0, nThermos).map(([name, room, t, modes, kind], i) => ({ id: 500 + i, name, roomId: room ? roomId(room) : 0, currentTemp: t, setpoint: kind === 'pair' ? null : 21, setpointHeat: kind === 'pair' ? 20 : null, setpointCool: kind === 'pair' ? 24 : null, mode: modes.includes('heat') ? 'heat' : modes[0], availableModes: modes, units: 'C', step: 0.5, online: true }));
+const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: process.env.FB_MOCK_ART === 'none' ? '' : process.env.FB_MOCK_ART === 'tall' ? '/api/art/tall' : '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 }];
 const weather = [{ id: 600, name: 'Home', condition: 'partlycloudy', temperature: 18.4, unit: 'C', humidity: 62, windSpeed: 14, windUnit: 'km/h', pressure: 1014, pressureUnit: 'hPa',
   daily: Array.from({ length: 6 }, (_, i) => ({ time: new Date(Date.now() + i * 86400000).toISOString(), condition: ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'sunny'][i], high: 20 - i, low: 11 - i, precipitation: null, precipitationProbability: i === 2 ? 70 : 10 })),
   hourly: Array.from({ length: 24 }, (_, i) => ({ time: new Date(Date.now() + i * 3600000).toISOString(), condition: i < 8 ? 'partlycloudy' : 'cloudy', temperature: 18 - Math.round(i / 4), precipitationProbability: 10 })) }];
@@ -59,6 +61,13 @@ function onText(sock, text) {
   let c; try { c = JSON.parse(text); } catch { return; }
   if (c.cmd === 'hello') return wsSend(sock, frame(snapshot()));
   const ch = (k, id, prop, value) => ({ k, id, prop, value });
+  if (c.cmd === 'player.browse') {   // top level of a Home Assistant media browser: brand thumbnails on sources, real art on content
+    const th = '/api/art/brand';
+    const root = c.path === '' ? [['Plex library', 'Albums, artists, playlists', '', 'folder', 'plex-library'], ['Favorites', '', th, 'folder', 'c:fav'], ['Plex', '', th, 'folder', 'c:plex'], ['My media', '', th, 'folder', 'c:mymedia'],
+      ['Radio Browser', '', th, 'folder', 'c:radio'], ['UniFi Protect', '', th, 'folder', 'c:unifi'], ['Harbour Songs', 'The Paper Lanterns', '/api/art/plex-1', 'album', 'c:album']] : [];
+    const items = root.map(([title, subtitle, artUrl, kind, p]) => ({ title, subtitle, artUrl, kind, path: p }));
+    return wsSend(sock, frame({ v: 1, type: 'browse', reqId: c.reqId, player: c.player, path: c.path, title: c.path === '' ? 'Library' : c.path, items, total: items.length, start: 0 }));
+  }
   if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
   if (c.cmd === 'player.transport') { const p = players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
   if (c.cmd === 'media.power') { const m = media.find((x) => x.id === c.id); if (m) { m.power = c.on ? 'on' : 'off'; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('media', m.id, 'power', m.power)] }); } return; }
@@ -83,7 +92,7 @@ function readFrames(sock, buf) {   // client frames are masked; text frames and 
   return buf;
 }
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const send = (res, file) => { res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); fs.createReadStream(file).pipe(res); };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
@@ -95,8 +104,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); return res.end();
   }
   const art = /^\/api\/art\/([A-Za-z0-9_-]+)$/.exec(url);
+  if (art && art[1] === 'brand') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><text x="50" y="72" font-size="70" font-weight="700" text-anchor="middle" fill="#111" font-family="Arial">N</text></svg>'); }
   if (art) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8a24a"/><stop offset=".55" stop-color="#b8456b"/><stop offset="1" stop-color="#2d2a5c"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="260" r="130" fill="#fff6d8" opacity=".9"/><path d="M0 400 C150 340 300 460 600 380 V600 H0z" fill="#1b2a4a" opacity=".8"/><path d="M0 470 C200 420 380 520 600 450 V600 H0z" fill="#101a30" opacity=".9"/></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${art[1] === 'tall' ? '400 600' : '600 600'}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8a24a"/><stop offset=".55" stop-color="#b8456b"/><stop offset="1" stop-color="#2d2a5c"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="260" r="130" fill="#fff6d8" opacity=".9"/><path d="M0 400 C150 340 300 460 600 380 V600 H0z" fill="#1b2a4a" opacity=".8"/><path d="M0 470 C200 420 380 520 600 450 V600 H0z" fill="#101a30" opacity=".9"/></svg>`;
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(svg);
   }
   const dist = path.join(here, '..', 'dist');
