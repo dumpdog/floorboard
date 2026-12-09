@@ -10,6 +10,7 @@
   import { groupMembers, otherSourceName, planGroup, zonesFor, zoneState, type Zone } from '../lib/zones';
   import { PAGE, groupResults, headerKey, isSearchPath, shuffleable } from '../lib/browse';
   import type { BrowseItem } from '../lib/protocol';
+  import { mediaIcon } from '../lib/media-icons';
 
   const players = $derived(store.data.players);
   const now = $derived(store.tick);
@@ -32,6 +33,8 @@
   let sel = $state('');   // last tapped library row
   let libW = $state(400), mpW = $state(900), mpH = $state(700), artW = $state(460);
   const narrow = $derived(libW < 470), stack = $derived(mpW < 600 || (mpW < 760 && mpH > mpW) || mpH < 420);
+  /** The cover is always a square: as wide as its column, but never so big that art + transport bar overflow the page height. */
+  const side = $derived(stack ? Math.max(260, Math.min(440, mpW - 8, mpH - 8)) : Math.max(200, Math.min(artW, mpH - 100)));
 
   // ---- search: debounced 300 ms while typing, Enter searches at once, X clears and goes back
   let q = $state(''); let timer: ReturnType<typeof setTimeout> | null = null;
@@ -86,6 +89,8 @@
   /** Icon of a library row without art: by menu path first, then by kind (folders in deeper levels get a folder). */
   const PATH_ICON: Record<string, string> = { playlists: 'list', artists: 'user', albums: 'albums', 'recent-added': 'sparkle', 'recent-played': 'clock', songs: 'media', favorites: 'heart', queue: 'queue', search: 'letters' };
   const KIND_ICON: Record<string, string> = { artist: 'user', album: 'albums', playlist: 'list', track: 'media', folder: 'folder', action: 'bolt' };
+  /** Themed icon for a source or folder row (replaces its brand thumbnail); null keeps the picture. */
+  const themeIcon = (it: BrowseItem): string | null => PATH_ICON[it.path ?? ''] ?? mediaIcon(it);
   const iconOf = (it: BrowseItem): string => PATH_ICON[it.path ?? ''] ?? KIND_ICON[it.kind] ?? 'media';
   const keyOf = (it: BrowseItem) => it.path ?? it.itemKey ?? it.title;
   const isNow = (it: BrowseItem) => !!p && p.state !== 'stopped' && it.kind === 'track' && !!p.title && it.title === p.title;
@@ -112,8 +117,8 @@
   </section>
 {:else}
   <div class="mp" class:stack bind:clientWidth={mpW} bind:clientHeight={mpH}>
-    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${(idle ? 560 : Math.max(260, Math.min(440, mpW - 8, mpH - 8))) + 76}px` : undefined}>
-      <div class="stage">
+    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${(idle ? 560 : side) + 76}px` : undefined}>
+      <div class="stage" style={idle ? undefined : `width: ${side}px; height: ${side}px`}>
       {#if idle}
         <div class="recent glass" data-testid="recent">
           <div class="rh"><span class="rt">{rs?.path === 'recent-added' ? 'Recently added' : 'Recently played'}</span><button class="more-l" onclick={moreRecent}>More<Icon name="chevron" size="sm" /></button></div>
@@ -146,7 +151,7 @@
         <div class="times"><span>{formatTime(pos)}</span><span>{p.durationMs > 0 ? formatTime(p.durationMs) : '--:--'}</span></div>
       </div>
       </div>
-      <div class="transport glass" data-testid="transport">
+      <div class="transport glass" data-testid="transport" style={idle ? undefined : `width: ${Math.max(side, 300)}px; max-width: 100%`}>
           <button class="rbtn" aria-label="Stop" disabled={!store.online || p.state === 'stopped'} onclick={() => store.playerTransport(p.id, 'stop')}><Icon name="stop" /></button>
           <button class="rbtn" aria-label="Previous" disabled={!p.canPrev || !store.online} onclick={() => store.playerTransport(p.id, 'prev')}><Icon name="prev" /></button>
           <button class="rbtn main" aria-label={p.state === 'playing' ? 'Pause' : 'Play'} disabled={!store.online} onclick={() => store.playerTransport(p.id, 'playPause')}><Icon name={p.state === 'playing' ? 'pause' : 'play'} /></button>
@@ -186,9 +191,10 @@
       {#snippet row(it: BrowseItem)}
         {@const key = keyOf(it)}
         {@const now_ = isNow(it)}
+        {@const ti = themeIcon(it)}
         <div class="brow" class:cur={now_ || sel === key}>
           <button class="open" disabled={it.path === undefined && !it.itemKey} onclick={() => tapRow(it)}>
-            <span class="thumb">{#if it.artUrl}<img src={store.artSrc(it.artUrl)} alt="" loading="lazy" />{:else}<Icon name={iconOf(it)} size="sm" />{/if}</span>
+            <span class="thumb" class:tile={!!ti}>{#if ti}<Icon name={ti} />{:else if it.artUrl}<img src={store.artSrc(it.artUrl)} alt="" loading="lazy" />{:else}<Icon name={iconOf(it)} size="sm" />{/if}</span>
             <span class="txt"><span class="t">{it.title}</span>{#if it.subtitle}<span class="s">{it.subtitle}</span>{/if}</span>
             {#if now_}<Equaliser playing={p?.state === 'playing'} />{:else if it.path !== undefined}<Icon name="chevron" size="sm" />{/if}
           </button>
@@ -248,14 +254,15 @@
 <style>
   .offline .big-t { font-size: 26px; font-weight: 300; }
   .grow-l { margin-left: auto; }
-  .mp { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 386px; grid-template-rows: minmax(0, 1fr) auto; gap: 14px 20px; padding: 4px 4px 0 0; }
+  .mp { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(320px, 32vw, 520px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 14px 20px; padding: 4px 4px 0 0; }
   .mp.stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-y: auto; align-content: start; padding-right: 0; padding-bottom: 96px; }
-  .art { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
-  .stage { flex: 1; min-height: 0; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
+  .art { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 0; min-width: 0; }
+  .stage { flex: none; max-width: 100%; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
   .stack .art { grid-row: auto; width: 100%; justify-self: center; }
   .stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .art.idle .stage { display: flex; flex-direction: column; padding: 12px; }
+  .art.idle .stage { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; padding: 12px; }
   .art.idle .over { display: none; }
+  .art.idle .transport { align-self: stretch; }
   .recent { flex: 1; min-height: 0; border-radius: 26px; padding: 12px 12px 8px; display: flex; flex-direction: column; overflow: hidden; }
   .rh { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; flex: none; }
   .rt { font-size: 17px; font-weight: 500; }
@@ -323,6 +330,7 @@
   .open { flex: 1; min-width: 0; min-height: 62px; display: flex; align-items: center; gap: var(--s3); text-align: left; background: none; border: 0; border-radius: 16px; color: inherit; font: inherit; padding: 0 var(--s2) 0 8px; }
   .open:active:not(:disabled) { background: var(--btn-press); }
   .thumb { width: 48px; height: 48px; flex: none; border-radius: 8px; background: var(--glass-2); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+  .thumb.tile { background: var(--glass-sheen), var(--glass-2); color: var(--accent); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .txt .t { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

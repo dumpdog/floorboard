@@ -37,6 +37,8 @@
     folder: 'M3 6h6l2 2h10v11H3V6z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
     minus: 'M5 12h14',
+    library: 'M3 4h4v16H3zM9 4h4v16H9zM15.2 5.6l3.8-1 3 14.6-3.8 1z',
+    radio: 'M4 9h16v11H4zM8 9l9-5M9.5 12.5a3 3 0 100 5.2 3 3 0 000-5.2zM16 13h2M16 16h2',
     albums: 'M4 4h16v16H4zM4 16l5-4.5 4 3 3-2.5 4 3',
     list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
     chevron: 'M9 5l7 7-7 7',
