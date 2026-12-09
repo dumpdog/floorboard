@@ -5,8 +5,8 @@ This guide is for a coding agent, or a person working like one. It covers two jo
 1. **Building a floor plan** for someone's home from a sketch, photo or measurements.
 2. **Extending the app**: new device types, pages and sources.
 
-Read [README.md](README.md) first, then [docs/STATE-BUS.md](docs/STATE-BUS.md) (the contract between host and panel) and
-[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format).
+Read [README.md](README.md) first (it indexes every document), then [docs/STATE-BUS.md](docs/STATE-BUS.md) (the contract between host and panel) and
+[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format). Build, test and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); what the panel does for a user is in [docs/PANEL.md](docs/PANEL.md).
 
 ## Ground rules
 
@@ -35,7 +35,7 @@ panel/ (Svelte 5)  <--WebSocket, same origin, frames "HP1|id|part|total|json"-->
                                                                                       |      or Sources.CrestronHome (optional)
                                                                                       |-- Players: Core/Media (HaMediaPlayer, PlexampPlayer)
                                                                                       |-- FloorplanStore (/data/floorplans, rev.txt)
-                                                                                      \-- HTTP: /, /api/floorplans/*, /api/art/*, /status, /healthz
+                                                                                      \-- HTTP: /, /api/floorplans/*, /api/art/*, /api/camera/*, /status, /healthz, /admin, /api/admin/*
 ```
 
 | You want to... | Look at |
@@ -44,7 +44,9 @@ panel/ (Svelte 5)  <--WebSocket, same origin, frames "HP1|id|part|total|json"-->
 | Add a command | `src/Floorboard.Core/Bus/Commands.cs` → the source interface in `Interfaces.cs` → `HaSource` |
 | Add an entity kind to the snapshot | `Model.cs` (`Entity`, `Props()`, `HomeModel`) and `Bus/PanelBus.cs` (snapshot) |
 | Add a speaker type | `Core/Media/IPlayer.cs`, `HaMediaPlayer.cs`, `PlayersConfig.cs` |
-| Add host HTTP routes | `src/Floorboard.Host/HostServer.cs` |
+| Add host HTTP routes | `src/Floorboard.Host/HostServer.cs` (table of routes: [docs/HOST.md](docs/HOST.md#routes)) |
+| Change the admin page or its API | `panel/src/admin/` (page) and `src/Floorboard.Host/Admin/` (API), [docs/ADMIN.md](docs/ADMIN.md) |
+| Change config keys | `src/Floorboard.Host/Config.cs`, then the table in [docs/HOST.md](docs/HOST.md#configjson) and `samples/config.example.json` |
 | Panel state | `panel/src/lib/store.svelte.ts`, `model.ts`, `protocol.ts` |
 | Panel pages | `panel/src/screens/*.svelte`, nav in `components/Sidebar.svelte`, routing in `lib/route.ts` |
 | Floor plan rendering and editing | `panel/src/lib/floorplan/` and `screens/FloorPlan.svelte` |
@@ -68,13 +70,13 @@ Capacitor shell, no copy of the panel: the bundled setup screen (`app/src`) find
 - Keep app logic in shared TypeScript (`app/src/lib`, unit-tested with `npx vitest run` in `app/`); platform code is only the `LocalNetwork` plugin (Java in `android/`, Swift in `ios/`) and manifest/plist config.
 - Plain http is accepted only for local hosts (`url.ts`); do not widen it, and do not put a real address in the repo (use documentation addresses in tests and docs).
 - `app/src/tokens.css` copies the `:root` tokens from `panel/src/app.css`; a test fails if they drift, so update both.
-- Build and run: [app/README.md](app/README.md). iOS: [app/IOS.md](app/IOS.md). Never commit a keystore.
+- Build and run: [app/README.md](app/README.md). iOS: [app/IOS.md](app/IOS.md). Releases of the app use `floorboard-alpha-<version>` tags (never `v*`, which build Docker images): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#releasing-the-android-app). Never commit a keystore.
 
 ## Updating an existing install
 
 If the owner asks you to "check for updates" or "update Floorboard", follow these steps:
 
-1. **See what is running.** Open `GET http://<host>:8095/status`. Its first line is `Floorboard Host <version>+<branch>.<build>`, for example `0.1.0+main.6`. A version with no `+...` part means a local build.
+1. **See what is running.** Open `GET http://<host>:8095/status`. Its first line is `Floorboard Host <version>+<branch>.<build>`, for example `0.1.0+main.6` (the part after `+` is the branch, or the tag for a release build, and the CI run number). A version with no `+...` part means a local build.
 2. **See what is new.** Read the latest commits on `main` at github.com/dumpdog/floorboard (or run `git fetch && git log HEAD..origin/main --oneline` in a clone). Check the `docs/STATE-BUS.md` change log for anything that needs the owner to act. Tell the owner what changed before you update.
 3. **Back up** the data folder (`config.json`, `players.json`, `floorplans/`, `secrets/`), for example by copying it to `<folder>.bak-YYYYMMDD`. Updates never change it, but a backup costs nothing.
 4. **Update.** How depends on the install. Run `docker ps --format '{{.Names}} {{.Image}}'` to tell which one this is:
@@ -147,7 +149,7 @@ again. Expect 3 to 6 rounds. Things that went wrong before and are worth checkin
 Copy `apartment.svg` (any name) and `floorplan.json` into the host's `floorplansDir`, raise `rev.txt` by 1, and restart (or use
 `floorplan.save` over the bus). Then open the panel and check:
 - every room links to an area
-- the "N unmatched" pill is empty
+- the "N unmatched" pill (shown in edit mode) is absent
 - tapping a room opens its popup
 - a lit light glows in the right room
 
@@ -169,7 +171,7 @@ Use `GET /status` to see source health, model counts, bus clients and players.
 - Turntable streamers such as SpinSync show up as HA media players and work the same way.
 
 ### Security tab
-The tab shows alarm, cameras, a **floor plan** (doors and windows with live sensor state, only when a floor plan exists and the home has door/window sensors or openings), then the sensor list. Format and drawing rules: docs/FLOORPLAN.md (openings).
+The Security tab ([docs/SECURITY.md](docs/SECURITY.md)) shows alarm, cameras, a **floor plan** (doors and windows with live sensor state, only when a floor plan exists and the home has door/window sensors or openings), then the sensor list. Format and drawing rules: docs/FLOORPLAN.md (openings).
 Cameras and the alarm come from Home Assistant:
 - **Cameras**: `camera.*`, for example from UniFi Protect. Snapshots and MJPEG go through the host (`/api/camera/<id>/...`), which adds the HA token.
   The panel never sees HA URLs or tokens.

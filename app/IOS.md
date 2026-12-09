@@ -1,5 +1,7 @@
 # iOS build (needs a Mac)
 
+How to build and run the Floorboard app on iOS (prepared, not yet compiled), for developers with a Mac. The app itself is described in [README.md](README.md).
+
 The iOS platform was added on Windows with `npx cap add ios`. The project, Info.plist, app icon, splash and the app's own plugin
 (`LocalNetworkPlugin.swift`, `FloorboardViewController.swift`, both registered in the Xcode project) are in `ios/`. Nothing has been compiled or run.
 On Windows `cap add ios` stopped at the Swift Package symlink step (`EPERM`), so `ios/App/CapApp-SPM/Package.swift` does not yet list the plugins:
