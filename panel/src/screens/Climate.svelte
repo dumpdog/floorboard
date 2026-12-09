@@ -11,13 +11,20 @@
   <div class="cards">
     {#each d.thermostats as t (t.id)}
       <section class="card" aria-label={t.name}>
-        <div class="hint small">{roomName(t.roomId)}</div>
-        <Dial {t} />
+        <div class="cw">
+          <div class="hint small room">{roomName(t.roomId)}</div>
+          <div class="dw"><Dial {t} uniform /></div>
+        </div>
       </section>
     {/each}
   </div>
 {/if}
 <style>
-  .cards { display: flex; gap: var(--s4); flex-wrap: wrap; align-items: flex-start; }
-  .card { padding: var(--s4) var(--s6) var(--s6); align-items: center; background: rgba(255,255,255,.05); }
+  /* Every thermostat card is the same size: fixed-width columns (never stretched to fill a row), equal row heights, and a dial sized from the card width. */
+  .cards { --cw: clamp(300px, 30vw, 360px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--cw), 100%), var(--cw))); grid-auto-rows: 1fr; justify-content: start; gap: var(--s4); }
+  @media (max-width: 700px) { .cards { --cw: min(100%, 360px); justify-content: center; } }
+  .card { padding: var(--s4) var(--s4) var(--s5); align-items: stretch; background: rgba(255,255,255,.05); min-width: 0; }
+  .cw { container-type: inline-size; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; }
+  .room { min-height: 1.3em; text-align: center; }
+  .dw { --dial-w: min(300px, 100cqi); flex: 1; width: 100%; min-height: 0; }
 </style>

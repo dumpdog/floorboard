@@ -7,7 +7,7 @@
   import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from '../lib/dial';
   import type { Thermostat } from '../lib/protocol';
 
-  let { t, compact = false }: { t: Thermostat; compact?: boolean } = $props();
+  let { t, compact = false, uniform = false }: { t: Thermostat; compact?: boolean; uniform?: boolean } = $props();
   type Which = 'single' | 'heat' | 'cool';
   const off = $derived(!t.online || !store.online);
   const range = $derived(dialRange(t.units));
@@ -54,7 +54,7 @@
   const status = $derived(!t.online ? 'Offline' : t.mode ? modeLabel(t.mode) : 'Off');
 </script>
 
-<div class="dial" class:compact>
+<div class="dial" class:compact class:uni={uniform}>
   <div class="ring">
     <svg bind:this={svg} viewBox="0 18 300 244" role="group" aria-label="{t.name} dial" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       <path d={arcPath(C, C, R, 135, 405)} class="track" />
@@ -88,22 +88,28 @@
 
 <style>
   .dial { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
-  .ring { position: relative; width: 300px; height: 244px; }
-  .compact .ring { width: 230px; height: 187px; }
-  .compact .big { font-size: 48px; }
-  .compact sup { font-size: 17px; padding-top: 4px; }
+  /* The ring is sized by --dial-w (default 300px; Climate sets it from the card width with a container query unit); the type scales with it. */
+  .dial { --w: var(--dial-w, 300px); }
+  .compact { --w: 230px; }
+  .ring { position: relative; width: var(--w); height: calc(var(--w) * .8133); }
+  .uni { height: 100%; }
+  .uni .sps { min-height: 56px; align-items: center; flex-wrap: nowrap; gap: var(--s2); }
+  .uni .sp { gap: 4px; }
+  .uni .v { min-width: 40px; }
+  .uni .sp :global(.btn.icon-only) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+  .uni .modes { margin-top: auto; min-height: 44px; }
   svg { width: 100%; height: 100%; touch-action: none; cursor: pointer; }
   .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 14; stroke-linecap: round; }
   .lit { fill: none; stroke-width: 14; stroke-linecap: round; opacity: .9; }
   .cur { fill: var(--ink); opacity: .85; }
   .handle { stroke: rgba(0,0,0,.35); stroke-width: 3; }
   .center { position: absolute; inset: 14px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; gap: 2px; }
-  .mode { font-size: 15px; font-weight: 500; }
-  .big { font-size: 64px; font-weight: 300; line-height: 1; display: flex; align-items: flex-start; font-variant-numeric: tabular-nums; }
-  sup { font-size: 22px; font-weight: 400; display: flex; flex-direction: column; line-height: 1.1; padding-top: 6px; margin-left: 2px; vertical-align: top; }
+  .mode { font-size: calc(var(--w) * .05); font-weight: 500; }
+  .big { font-size: calc(var(--w) * .2133); font-weight: 300; line-height: 1; display: flex; align-items: flex-start; font-variant-numeric: tabular-nums; }
+  sup { font-size: calc(var(--w) * .0733); font-weight: 400; display: flex; flex-direction: column; line-height: 1.1; padding-top: calc(var(--w) * .02); margin-left: 2px; vertical-align: top; }
   .f { color: var(--ink); }
   .u { color: var(--muted); }
-  .name { font-size: 13px; color: var(--muted); max-width: 150px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-size: 13px; color: var(--muted); max-width: calc(var(--w) * .5); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sps { display: flex; gap: var(--s4); justify-content: center; flex-wrap: wrap; }
   .sp { display: flex; align-items: center; gap: var(--s2); }
   .v { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
