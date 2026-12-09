@@ -1,0 +1,52 @@
+# Changelog
+
+What changed in Floorboard, by area, for people who run or build on it. The state bus protocol has its own version history in [docs/STATE-BUS.md](docs/STATE-BUS.md#change-log); the Android app is released separately (Floorboard Alpha, GitHub pre-releases tagged `floorboard-alpha-<version>`). There is no `v*` release tag yet: the server is published continuously as `ghcr.io/dumpdog/floorboard:latest`, and `/status` shows which build is running.
+
+## Unreleased
+
+Everything after the Floorboard Alpha 0.1.0 app release (commit `337d2e6`).
+
+**Floors** (floor plan format, no bus version change)
+- `floorplan.json` floors may carry an optional `level` (-9 to 99, 0 = ground) and a short label, validated by the host.
+- Panel: level indicator on the plan, swipe, Shift + wheel, Page Up / Page Down or arrow keys to change floor, the last floor is remembered, `#/home?floor=<id>` deep link, Rooms list grouped by floor.
+- Admin page: **Floors** card (name, level, short label, delete) and **Add a floor** from an SVG.
+
+**Doors and windows** (STATE-BUS 1.10)
+- Security sensors carry `entityId` and `changed` (time of the last state change).
+- `floorplan.json` gains optional `openings[]` (exterior, interior and garage doors, windows) linked to a sensor by name or entity id, validated by the host.
+- Security tab shows the floor plan with live state: closed, open, open while armed, offline, no sensor. Motion tints rooms; sensors without an area show the plan room of their opening.
+- Admin page: **Doors and windows** editor (add, drag, snap to walls, resize, rotate, flip, link a sensor) and the `GET /api/admin/security/sensors` route.
+
+**Documentation and tooling**
+- AGENTS.md: how to check for and apply updates for each install type.
+- New: user guide ([docs/PANEL.md](docs/PANEL.md)), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), this changelog, a complete route, command-line and configuration reference in [docs/HOST.md](docs/HOST.md), and a documentation index in the README.
+- Docs corrected: entities without an area are shown under "Unassigned" (only media players need an area), published image tags are `X.Y.Z` (no `v`), the media entity fields on the bus (`canVolume`, `canMute`), thermostat devices on the plan work.
+
+## 0.1.0
+
+First version. Host 0.1.0, STATE-BUS 1.0 to 1.9, app 0.1.0-alpha.
+
+**Host** (.NET 8, one container, port 8095)
+- Serves the built panel, the state bus over WebSocket (`/ws`), floor plans (`/api/floorplans/...`), album art (`/api/art/...`), camera pictures and streams (`/api/camera/...`), `/status` and `/healthz`.
+- Home Assistant source: lights, light-like switches, scenes, thermostats, media players (with audio groups), cameras, alarm panels, door/window/motion and other security sensors, weather with forecasts. Rooms come from Home Assistant areas; `ha.exclude` hides entities; reconnects by itself.
+- Media: Home Assistant speakers (Sonos, WiiM and others, with browse and search), native Plexamp player, Plex library browsing and search, the Plex library played on a Sonos speaker, Sonos Favorites, grouping and group volume.
+- Security: alarm arm and disarm with a code that is never stored or logged, `security.allowArm` / `allowDisarm` switches, camera snapshot and MJPEG proxy that keeps the Home Assistant token on the host.
+- Floor plans stored in the data folder with validation, backup of the previous file, revision counter and live reload of every panel; SVGs sanitised on upload.
+- Admin page at `/admin` (password, sessions, rate limit, CSRF header): settings, write-only secrets, speakers, floor plans, logs, restart. Can be turned off.
+- Optional Crestron Home source (`"source": "crestron"`).
+- Docker image for amd64 and arm64 published to GitHub Container Registry by CI; Unraid template and deploy script; build id in `/status`.
+
+**Panel** (Svelte 5)
+- Floor plan with glowing rooms, lights, speakers, thermostats and scenes; pan and zoom; edit mode with save to the host.
+- Pages: Home, Devices, Media, Climate, Security, Status. Room, light, thermostat, media, scenes, camera, keypad and weather popups.
+- Layouts for tablets, phones (portrait and landscape) and unfolded foldables, with a Rooms / Plan switch on phones.
+- Weather chip and card with hourly and daily forecast and per-device options.
+- Media page: now playing, transport, seek, volume, zone grouping, library browsing, search, recently played covers.
+- Dark and light themes, low-power mode.
+
+**State bus**: 1.0 first version; 1.1 art route and player deltas; 1.2 floor plans on the host; 1.3 thermostats; 1.4 shuffle on play and cleaned names; 1.5 player search; 1.6 audio groups; 1.7 Home Assistant players; 1.8 security (cameras, alarms, sensors); 1.9 weather.
+
+**Android app** (Floorboard Alpha 0.1.0-alpha)
+- Finds the host by probing the local subnet, or takes a typed address; remembers it and loads the host's own panel.
+- Plain http only for local addresses; keep-screen-on option; launcher shortcut "Server settings"; foldable friendly; debug build "Floorboard Alpha Debug".
+- iOS project prepared, not built yet ([app/IOS.md](app/IOS.md)).

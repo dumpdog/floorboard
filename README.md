@@ -6,11 +6,14 @@ Tap a room to see its lights, climate and music. Lit rooms glow on the plan. Mus
 Sonos, WiiM and any other Home Assistant `media_player`, plus Plexamp, including browsing your Plex
 library and playing it on a speaker.
 
-- **Floor plan first**: an SVG of your home, with lights, thermostats and speakers placed on it. Edit
-  the positions on the panel itself.
+- **Floor plan first**: an SVG of your home, one per floor, with lights, thermostats, speakers and scenes placed on it. Lit rooms glow. Move things around in the panel's own edit mode.
 - **Lights and switches**: dimmers, plain on/off lights, and smart plugs that drive lights.
 - **Climate**: current temperature, setpoints and modes for every `climate` entity.
 - **Media**: now playing, transport, volume, grouping, Sonos Favorites, and the Plex library on any speaker.
+- **Security**: alarm keypad with arm and disarm, camera snapshots and live view, door and window sensors drawn on the floor plan with live state.
+- **Weather**: current conditions with hourly and daily forecast from any Home Assistant `weather` entity.
+- **Phones, tablets, foldables**: the layout follows the screen; an Android app finds your host on the network.
+- **Admin page**: set up the connection, speakers, floor plans, doors and windows from a browser, with a password.
 - **One container**: a small .NET 8 host serves the panel and talks to Home Assistant over its
   WebSocket API. Any tablet or browser on your network can open it, with no app to install.
 
@@ -41,7 +44,7 @@ uses a sample floor plan: see [docs/FLOORPLAN.md](docs/FLOORPLAN.md) to draw you
 
 After the first start open `http://<host>:8095/admin`, set the admin password and finish the setup in the browser (Home Assistant address and token, speakers, floor plan): see [docs/ADMIN.md](docs/ADMIN.md).
 
-Unraid users: see the template and deploy script in [`deploy/`](deploy) and [docs/HOST.md](docs/HOST.md#unraid).
+Unraid users: see the template and deploy script in [`deploy/`](deploy) and [docs/HOST.md](docs/HOST.md#unraid). Using the panel: [docs/PANEL.md](docs/PANEL.md).
 
 ## Repository layout
 
@@ -51,11 +54,11 @@ Unraid users: see the template and deploy script in [`deploy/`](deploy) and [doc
 | `app/` | Mobile app shell (Capacitor, Android and iOS) |
 | `src/Floorboard.Core` | Home model, state bus, Home Assistant source, media players, floor plan store (netstandard2.0) |
 | `src/Floorboard.Host` | The .NET 8 host: HTTP, WebSocket, static panel, config |
-| `src/Floorboard.Sources.CrestronHome` | Optional alternative data source |
+| `src/Floorboard.Sources.CrestronHome` | Optional alternative data source (Crestron Home) |
 | `tests/` | xUnit tests |
 | `samples/` | Example config, players and floor plan |
 | `deploy/` | Unraid template and deploy script |
-| `docs/` | Protocol and setup documentation |
+| `docs/` | Documentation (index below) |
 
 ## Development
 
@@ -68,6 +71,8 @@ dotnet run --project src/Floorboard.Host -- --data ./data
 cd panel && npm install && npm run dev
 ```
 
+Tests, mock hosts, CI and how releases are made: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 ## Mobile app
 
 **Floorboard Alpha** for Android: download `floorboard-alpha-<version>.apk` from [Releases](https://github.com/dumpdog/floorboard/releases) and open it on the phone (allow installs from your browser or file manager). `floorboard-alpha-debug-<version>.apk` is the debug build, "Floorboard Alpha Debug": debuggable, with WebView remote debugging through `chrome://inspect`.
@@ -76,12 +81,24 @@ The app (iOS prepared) lives in [app/](app): a small Capacitor shell that finds 
 
 ## Documentation
 
-- [docs/ADMIN.md](docs/ADMIN.md): the admin web page (`/admin`): set up and change Floorboard from a browser
-- [docs/HOST.md](docs/HOST.md): configuration, data folder, Docker, Unraid, Home Assistant setup
-- [docs/STATE-BUS.md](docs/STATE-BUS.md): the panel and host protocol
-- [docs/FLOORPLAN.md](docs/FLOORPLAN.md): floor plan format and editing
-- [docs/MEDIA-HA.md](docs/MEDIA-HA.md): Home Assistant speakers, Favorites, Plex on Sonos
-- [docs/MEDIA-PLEXAMP.md](docs/MEDIA-PLEXAMP.md): native Plexamp player
+| Document | What it covers |
+|---|---|
+| [docs/PANEL.md](docs/PANEL.md) | using the panel: pages, gestures, floors, weather, media, layouts, addresses and stored settings |
+| [docs/HOST.md](docs/HOST.md) | running the host: routes, configuration, command line, data folder, Home Assistant mapping, Docker, Unraid, the Crestron source |
+| [docs/ADMIN.md](docs/ADMIN.md) | the admin web page (`/admin`): tabs, restart rules, security model, JSON API |
+| [docs/FLOORPLAN.md](docs/FLOORPLAN.md) | floor plan format, doors and windows, floors, editing, drawing your own SVG |
+| [docs/SECURITY.md](docs/SECURITY.md) | the Security tab: Home Assistant setup, what shows up, safety notes |
+| [docs/MEDIA-HA.md](docs/MEDIA-HA.md) | Home Assistant speakers, `players.json`, Favorites, Plex on Sonos |
+| [docs/MEDIA-PLEXAMP.md](docs/MEDIA-PLEXAMP.md) | the native Plexamp player and Plex library module |
+| [docs/STATE-BUS.md](docs/STATE-BUS.md) | the wire protocol between host and panel, with its change log |
+| [docs/SECURITY-CONTRACT.md](docs/SECURITY-CONTRACT.md) | the original bus draft for cameras, alarms and sensors (v1.8) |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | building, running, testing, mock hosts, CI, image tags, releasing the app |
+| [AGENTS.md](AGENTS.md) | guide for coding agents: building a floor plan, extending the app, updating an install |
+| [app/README.md](app/README.md), [app/IOS.md](app/IOS.md) | the Android and iOS app: behaviour, building, signing |
+| [panel/README.md](panel/README.md) | the panel project: structure and scripts |
+| [CHANGELOG.md](CHANGELOG.md) | what changed, by area |
+| [samples/](samples) | example `config.json`, `players.json` and the sample floor plan |
+| [deploy/](deploy) | Unraid template and deploy script ([HOST.md](docs/HOST.md#unraid)) |
 
 ## Security
 
