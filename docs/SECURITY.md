@@ -1,5 +1,7 @@
 # Security tab: cameras, alarm and zones
 
+Setting up and using the Security tab (cameras, alarm, door and window sensors), and its safety limits; for people who run Floorboard.
+
 The Security tab shows your cameras, the alarm panel and its door / window / motion zones. Everything comes from Home Assistant; Floorboard adds
 no new device integrations. The bus details are in [STATE-BUS.md](STATE-BUS.md) (v1.8) and [SECURITY-CONTRACT.md](SECURITY-CONTRACT.md).
 
@@ -27,6 +29,14 @@ The arm modes (away, home, night, vacation, custom bypass) come from what the al
 ## Floor plan of doors and windows
 
 Between the cameras and the sensor list the Security tab shows the floor plan with every door and window drawn where it is (add them in the admin page, Floor plan tab, "Doors and windows"; format in [FLOORPLAN.md](FLOORPLAN.md)). Each opening is linked to a door/window sensor and coloured from its state: green closed, amber open, red open while an alarm is armed, grey dashed when the sensor is unavailable, plain when no sensor is linked. Tap one for its name, state and room. Rooms where a motion or occupancy sensor is detecting something are tinted. Sensors without a Home Assistant area show the plan room of their opening instead of "Unassigned". The section is hidden when there is no floor plan. With several floors the level indicator and the vertical swipe switch floor, as on Home.
+
+## Using the tab
+
+- **Alarm card**: the state in words (Disarmed, Armed away, Arming, Entry delay, Alarm triggered...), who changed it when the panel reports that, a **Disarm** button while armed, arming, in entry delay or triggered, and one button per arm mode the alarm supports, in the order Away, Home, Night, Vacation, Bypass. A panel that needs a code opens a keypad (up to 12 characters, digits only when the panel's code format is `number`); the code is sent with the command and cleared at once. Wrong codes and refusals show under the card.
+- **Cameras**: a grid of snapshots, refreshed every 2 s while the tab is visible (every 10 s in low-power mode, not at all while the page is hidden). Tap a camera for its live view, which opens an MJPEG stream through the host and closes it when you leave.
+- **Floor plan** and **Sensors**: as described above; the sensor list shows active (open, motion) sensors first, then quiet ones, then offline ones.
+- The Security item in the navigation shows a dot when an alarm is armed, arming or triggered (red when triggered).
+- With nothing to show the tab explains how to add cameras, an alarm and sensors in Home Assistant.
 
 ## Config
 

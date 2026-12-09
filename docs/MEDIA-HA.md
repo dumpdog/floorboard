@@ -1,5 +1,7 @@
 # Home Assistant media players (kind "ha")
 
+Using Home Assistant `media_player`s (Sonos, WiiM and others) as Floorboard speakers, including the Plex library on them; for people who set up speakers and for developers of the player module.
+
 Any HA `media_player` (Sonos, WiiM / LinkPlay, SpinSync, ...) can be a player on the host: state is pushed by HA `state_changed` (no polling), transport/mode/volume
 are `media_player.*` services, browse is `media_player/browse_media`, search is `media_player/search_media` (only when the entity reports SEARCH_MEDIA).
 Code: `src/Floorboard.Core/Media/HaMediaPlayer.cs`, the shared HA session `Ha/HaLink.cs` (own websocket, separate from `HaSource`).

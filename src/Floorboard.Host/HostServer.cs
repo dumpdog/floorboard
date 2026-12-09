@@ -15,7 +15,7 @@ using Floorboard.Host.Admin;
 
 namespace Floorboard.Host
 {
-    /// <summary>One HttpListener on all interfaces: the panel's static files, the state bus (WebSocket on any path), floor plans, album art, /status and /healthz.</summary>
+    /// <summary>One HttpListener on all interfaces: the panel's static files, the state bus (WebSocket on any path), floor plans, camera and album art routes, /status, /healthz and the admin page and API. The route table is in docs/HOST.md.</summary>
     public sealed class HostServer
     {
         sealed class WsClient : IBusClient

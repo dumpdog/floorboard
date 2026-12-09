@@ -7,7 +7,7 @@ export interface MediaSource { id: number; name: string; playerId?: string }
 export interface MediaRoom {
   id: number; roomId: number; name: string; power: 'on' | 'off'; sourceId: number; volume: number; muted: boolean;
   volumeControl: 'none' | 'discrete' | 'relative'; canMute?: boolean; sources: MediaSource[];
-  /** v1.6: "s<sourceId>" while the room is on and plays a player source; rooms with the same groupId are one audio group. "" otherwise. */
+  /** v1.6: rooms with the same non-empty groupId are one audio group. Home Assistant sends "g<leader id>", the Crestron source "s<sourceId>"; "" when the room is in no group. */
   groupId?: string;
 }
 /** STATE-BUS v1.3. Temperatures are in `units`. EITHER `setpoint` OR `setpointHeat` + `setpointCool` is set; the others are null. */

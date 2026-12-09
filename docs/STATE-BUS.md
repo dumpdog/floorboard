@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The contract between the host, the panel and the media players. Version 1.10 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.10 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -27,10 +27,11 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 ### Entities
 - room `{id, name}`
 - light `{id, name, roomId, level 0..1, on, online}`
-- scene `{id, name, roomId, type, active}`
-- media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete"|"relative", groupId, sources:[{id, name, playerId?}]}`
+- scene `{id, name, roomId, type, active}` (for Home Assistant scenes `type` is `""` and `active` is always `false`)
+- media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete", canVolume, canMute, groupId, sources:[{id, name, playerId?}]}`
+  `volumeControl` and `canVolume` say the same thing (`"discrete"` / `true` when the room can set a volume). The host never sends `"relative"`, which the panel's types still allow. `canMute` says whether `media.mute` works; `media.volume` and `media.mute` are rejected with an `error` when the matching flag is false.
   `playerId` links a source to a native player below (e.g. the Plexamp source -> `plexamp-1`). `groupId` (v1.6) is `""` when the room is not in an audio group; rooms with the same non-empty `groupId` are one group
-  (Home Assistant: `"g<leader id>"`), so every delta stays self-contained and there is no separate groups list.
+  (Home Assistant: `"g<leader id>"`; Crestron Home: `"s<source id>"`), so every delta stays self-contained and there is no separate groups list.
 - thermostat (v1.3) `{id, name, roomId, currentTemp, setpoint, setpointHeat, setpointCool, mode, availableModes, units "F"|"C", step, online}`
   Temperatures are in `units`; `step` is the setpoint increment (F 1, C 0.5). A thermostat has EITHER one `setpoint` (heat or cool only, or a single target) OR a
   `setpointHeat`/`setpointCool` pair; the unused ones are `null`. `mode` and `availableModes` are lower case (`off`, `heat`, `cool`, `auto`, `heat_cool`, ...); `currentTemp` is null when unknown.
@@ -94,9 +95,11 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 Every command may carry `reqId`; the host answers failures with an `error` message carrying it. Success shows up as deltas.
 
+Validation the host applies before it talks to the source (a violation is an `error`): `id` is a whole number naming a known entity of the right kind; `level` and `volume` are numbers from 0 to 1; `climate.setpoint` `value` is a number from -50 to 150 and `which` is `single`, `heat` or `cool`; `climate.mode` is one of the thermostat's `availableModes`; an alarm `code` is a string or number of at most 32 characters; `media.source` needs a `sourceId` the room has; `media.join`, `media.leave` and `media.groupVolume` need a source with audio groups (Home Assistant). A command that is not valid JSON, or has no `cmd`, is rejected.
+
 ### Floor plan files (v1.2)
 The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs and `rev.txt`. It is seeded from the sample embedded in the host when `floorplan.json` is missing. Route (anonymous, GET only):
-`/api/floorplans/<name>` with **no file extension in the URL**: `floorplan` is floorplan.json (`application/json`), any other `[A-Za-z0-9_-]{1,48}` name is `<name>.svg`
+`/api/floorplans/<name>` with **no file extension in the URL**: `floorplan` is floorplan.json (`application/json`), any other name of 1 to 48 letters, digits, `_` or `-` (starting with a letter or digit) is `<name>.svg`
 (`image/svg+xml`); everything else is 404. `?rev=N` busts caches.
 
 ### Camera routes (v1.8)

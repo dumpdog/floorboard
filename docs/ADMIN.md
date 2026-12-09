@@ -1,5 +1,7 @@
 # Admin web GUI
 
+The admin page at `/admin`: what each tab does, what needs a restart, how it is secured and its JSON API; for people who set up Floorboard and for developers.
+
 Set up and change Floorboard from a browser instead of editing files over SSH. Open `http://<host>:8095/admin`.
 
 | Tab | What you can do |
@@ -13,6 +15,20 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 | Admin | change the password, sign out |
 
 The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look but none of its code.
+
+### Tab details
+
+| Tab | Cards and fields |
+|---|---|
+| Overview | **Host**: version, uptime, source, source health, counts, speakers, floor plan revision, **Restart host**. **What the source maps**: searchable lists of rooms, lights, scenes, thermostats, media, cameras, alarms and sensors, with entity ids |
+| Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings** |
+| Speakers | **Speakers on the panel**: reorder, rename (up to 80 characters), remove. **Add from Home Assistant** (**Find media players in Home Assistant**). **Plexamp**: Name, Plexamp address, Plex server address, library, **Add Plexamp**; **Plex token** (**Save Plex token**). **Automatic players**: platforms, patterns never to add. **Save speakers** writes `players.json` |
+| Floor plan | **Floors**, **Doors and windows**, **Add a floor**, **Files**, **Upload an SVG**, **floorplan.json** (Validate, Save floorplan.json, Revert to stored, Download), and a note on placing devices in the panel |
+| Security | **Alarm control from the panel**: Allow arming, Allow disarming, **Save** |
+| Logs | **Host log**: Refresh, Follow |
+| Admin | **Change the admin password**, **Session** (Sign out) |
+
+**Floors** edits `floors[]` of the plan: name, level and short label per floor (**Save floors** validates and saves), and **Delete**, which asks first, removes the floor with its rooms, devices and openings, and saves at once (the last floor cannot be deleted; the SVG file stays until you delete it under Files). **Add a floor** uploads an SVG (sanitised, the `viewBox` is read from the file), names it, gives it a level and a short label, and adds it to the plan. Placing devices and linking rooms is done in the panel's edit mode ([FLOORPLAN.md](FLOORPLAN.md#edit-mode)).
 
 ### Doors and windows editor
 
@@ -43,9 +59,9 @@ template use `unless-stopped`). Run outside Docker, the process simply ends and 
 
 The panel itself has no login; the admin page does.
 
-- **First run**: with no `<data>/secrets/admin.json`, the first visit to `/admin` shows "Set admin password" (at least 8 characters). Whoever reaches the page first sets it, so do this on first start, on your own network. After that setup is refused.
+- **First run**: with no `<data>/secrets/admin.json`, the first visit to `/admin` shows "Set admin password" (8 to 200 characters). Whoever reaches the page first sets it, so do this on first start, on your own network. After that setup is refused.
 - **Password storage**: PBKDF2-HMAC-SHA256, 210,000 iterations, random 16 byte salt, in `secrets/admin.json` (mode 0600 where the OS has modes). The password is never stored or logged.
-- **Sessions**: random 32 byte token in a cookie that is `HttpOnly`, `SameSite=Strict`, and `Secure` when the request came over https (or `X-Forwarded-Proto: https`). Sessions live in memory (a restart signs everyone out) and expire after 12 hours idle. Changing the password ends all other sessions.
+- **Sessions**: random 32 byte token in a cookie that is `HttpOnly`, `SameSite=Strict`, and `Secure` when the request came over https (or `X-Forwarded-Proto: https`). Sessions live in memory (a restart signs everyone out), expire after 12 hours idle, and at most 20 are kept (the oldest is dropped). Changing the password ends all other sessions.
 - **Brute force**: 5 failed sign-ins per minute per client address, then HTTP 429 with `Retry-After`. Behind a reverse proxy all clients share the proxy's address, so the limit is then shared.
 - **CSRF**: every call other than GET needs the header `X-Floorboard-Admin: 1`, and an `Origin` header, when the browser sends one, must match the `Host`. Responses are `no-store`; the page is served with a strict Content-Security-Policy and `frame-ancestors 'none'`.
 - **Secrets are write-only**: `PUT secret/ha-token`, `secret/plex-token`, `secret/crestron`. `GET secrets` returns only `{name, present, updated}`. Values are written atomically to the files named in `config.json` (HA token file, Plex token file, Crestron credentials file), never returned, and known secret values are replaced by `<secret>` in the log before it is printed or kept.
@@ -61,18 +77,20 @@ All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok
 | Route | |
 |---|---|
 | `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth |
-| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude`, `security.allowArm/allowDisarm`, `crestron.host` (partial bodies allowed); port and paths are read-only |
+| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude` (up to 500 patterns), `security.allowArm/allowDisarm`, `crestron.host` (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. The reply has the saved `config`, `restartNeeded` and what is `running`. Invalid input is 422 with `errors` |
 | `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets |
 | `POST test/ha {url, token?}` | connects, authenticates, returns HA version and counts (the stored token is used when `token` is omitted) |
-| `GET/PUT players`, `GET discover/media-players` | speakers; discovery uses a one-off Home Assistant session with the stored token |
+| `GET/PUT players`, `GET discover/media-players` | speakers (`{players, haAutoPlayers}`; up to 64 players and 256 KB; a `token`, `password`, `secret`, `plexToken` or `apiKey` key is refused); discovery uses a one-off Home Assistant session with the stored token. The Home Assistant lists are cached for 15 s; a failure is 502 |
 | `GET entities`, `GET ha/entities?domain=` | what the source maps; raw Home Assistant entity list with an `excluded` flag |
-| `GET floorplans`, `GET floorplans/<file>`, `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `DELETE floorplans/<name>.svg` | floor plans (the SVG that `floorplan.json` uses cannot be deleted) |
+| `GET floorplans` (`{rev, files:[{name, size, modified, referenced, kind}], maxSvgKb, maxJsonKb}`), `GET floorplans/<file>` (download), `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `DELETE floorplans/<name>.svg` | floor plans (the SVG that `floorplan.json` uses cannot be deleted) |
 | `GET security/sensors` | the security sensors the source maps, live: `{id, name, entityId, class, room, online, on, changed}` (used by the doors and windows editor) |
-| `GET status`, `GET logs?lines=200`, `POST restart` | host |
+| `GET status`, `GET logs?lines=200` (1 to 2000), `POST restart` | host: `status` returns version, uptime, source, health, counts, players, floor plan revision and `restartNeeded`; `restart` answers, then the host exits with code 75 about 0.4 s later |
+
+Status codes: 401 not signed in, 403 missing header or foreign origin, 404, 405, 409 (setup when a password exists, deleting an SVG a floor uses, no token stored), 413 body too large, 422 validation failed, 429 too many sign-in failures, 502 Home Assistant did not answer.
 
 Request bodies are capped at 2 MB (SVG upload 1 MB; the store limits are 512 KB per SVG, 256 KB for `floorplan.json`).
 
 ## Development
 
-`cd panel && npm run dev` serves the panel and `/admin/` (the dev server proxies `/api` to a running host, see `VITE_HOST_URL`). Logic worth testing lives in `panel/src/admin/logic.ts`;
+`cd panel && npm run dev` serves the panel and `/admin/` (the dev server proxies `/api` to a running host, see `VITE_HOST_URL` in [DEVELOPMENT.md](DEVELOPMENT.md)). Logic worth testing lives in `panel/src/admin/logic.ts`;
 the host side is `src/Floorboard.Host/Admin/` with tests in `tests/Floorboard.Host.Tests`.

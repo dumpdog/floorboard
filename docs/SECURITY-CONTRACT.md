@@ -1,5 +1,7 @@
 # Security tab: bus contract (STATE-BUS v1.8, additive)
 
+The cameras, alarms and sensors part of the state bus (the original v1.8 draft; STATE-BUS.md has the current text including the v1.10 sensor fields), for developers of a panel or a host source.
+
 Source: Home Assistant. Cameras from `camera.*` (e.g. UniFi Protect), alarm panels from `alarm_control_panel.*` (e.g. Elk),
 zone sensors from `binary_sensor.*` with a security device class. Same area -> room mapping and registry filtering as lights
 (skip disabled/hidden, `ha.exclude` globs apply, area from entity else device). Ids from HaIds.

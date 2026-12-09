@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Floorboard.Host
 {
-    /// <summary>/data/config.json. Secrets are never in here: only the paths of the files that hold them.</summary>
+    /// <summary>/data/config.json. Secrets are never in here: only the paths of the files that hold them. Every key is documented in docs/HOST.md (config.json).</summary>
     public sealed class Config
     {
         public int Port = 8095;

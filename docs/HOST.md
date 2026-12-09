@@ -1,35 +1,60 @@
 # Floorboard Host
 
-`src/Floorboard.Host` is one .NET 8 process (published as a Docker image) that serves, on one port (default 8095):
+Reference for running and configuring the host process: configuration, data folder, command line, routes, Home Assistant mapping, Docker and Unraid. For people who install and operate Floorboard.
 
-| Path | What |
+`src/Floorboard.Host` is one .NET 8 process (published as a Docker image) that serves everything on one port (default 8095). It gets the state of the house from a **source**: Home Assistant (default) or, optionally, Crestron Home (last section). Media players (Home Assistant `media_player`s such as Sonos or WiiM, and Plexamp) are configured separately in `players.json`: [MEDIA-HA.md](MEDIA-HA.md), [MEDIA-PLEXAMP.md](MEDIA-PLEXAMP.md).
+
+## Routes
+
+| Method and path | Auth | What |
+|---|---|---|
+| WebSocket upgrade on any path (the panel uses `/ws`) | none | the state bus: [STATE-BUS.md](STATE-BUS.md) |
+| `GET /`, any file of the built panel | none | static files from the www folder (`/app/www` in the image). `index.html` is `no-cache, no-store`, other files `public, max-age=3600`. A path without a file extension that matches no file returns `index.html`; a missing file with an extension is 404; a path containing `..` is 400 |
+| `GET /healthz` | none | plain text `ok` |
+| `GET /status` | none | plain text, see [Status](#status) |
+| `GET /api/floorplans/floorplan`, `GET /api/floorplans/<name>` | none | `floorplan.json` and the SVGs of the floor plan folder, no file extension in the URL: [FLOORPLAN.md](FLOORPLAN.md#where-the-plan-lives) |
+| `GET /api/camera/<id>/snapshot`, `GET /api/camera/<id>/mjpeg` | none | camera picture and live stream through the host (404 unknown, 502 Home Assistant failed, 503 more than 4 streams): [SECURITY.md](SECURITY.md) |
+| `GET /api/art/<player>/<hash>` | none | cover art through the player hub (`public, max-age=86400`, 404 when unknown) |
+| `GET /admin` (redirects to `/admin/`), `/admin/...` | page: none; API: session | the admin web page |
+| `/api/admin/*` | session cookie and `X-Floorboard-Admin: 1` | the admin JSON API: [ADMIN.md](ADMIN.md). `/admin` and `/api/admin` answer 404 when `admin.enabled` is `false` |
+
+Any other method than GET or HEAD on a non-admin path is answered with 405. The host has no TLS: use a reverse proxy for https.
+
+## Command line and environment
+
+| Setting | Meaning |
 |---|---|
-| `/` and the app files | the built Svelte panel (`/app/www` in the image). `index.html` is never cached. |
-| WebSocket upgrade on any path | the state bus (docs/STATE-BUS.md) |
-| `/api/floorplans/<name>` | floor plans from the data folder |
-| `/api/art/<player>/<hash>` | album art through the player hub |
-| `GET /status` | plain text: version, uptime, source, source health, model counts, bus clients, players, floor plan rev |
-| `GET /healthz` | `200 ok` |
-| `/admin`, `/api/admin/*` | the admin web GUI and its JSON API (password protected, can be disabled): docs/ADMIN.md |
+| `--data <dir>`, env `FLOORBOARD_DATA` | data folder (default `/data`; the image sets `FLOORBOARD_DATA=/data`) |
+| `--www <dir>`, env `FLOORBOARD_WWW` | folder with the built panel (default `/app/www`; the image sets it) |
+| `--port <n>` | listen port, overrides `port` in `config.json` (there is no environment variable for the port) |
+| `healthcheck` (first argument) | prints nothing, exits 0 when `http://127.0.0.1:<port>/healthz` answers `ok`, else 1. The image `HEALTHCHECK` runs it because the runtime image has no curl |
+| env `FLOORBOARD_BUILD` | build id appended to the version in `/status` (`0.1.0+main.42`). Set by the image build from CI; empty for a local build |
+| env `TZ` | time zone for log lines (the image defaults to `UTC`) |
+| env `DOTNET_EnableDiagnostics` | set to `0` by the image; nothing to change |
+| env named by `tokenEnv` in `players.json` | the Plex token for that player, see [MEDIA-PLEXAMP.md](MEDIA-PLEXAMP.md) |
 
-The host gets the state of the house from a **source**: Home Assistant (default) or, optionally, Crestron Home (see the last section). Media players (Home Assistant `media_player`s such as Sonos
-or WiiM, and Plexamp) are configured separately in `players.json`: docs/MEDIA-HA.md, docs/MEDIA-PLEXAMP.md.
+Exit codes: `0` after SIGTERM or Ctrl+C (clean shutdown), `2` when `config.json` cannot be read, `75` after **Restart** in the admin page.
+
+On Windows the host falls back to `http://localhost:<port>/` when the wildcard prefix needs administrator rights (local testing: `dotnet run --project src/Floorboard.Host -- --data C:\temp\fb --www panel\dist`).
 
 ## Data folder
 
-`/data` in the container (env `FLOORBOARD_DATA` or `--data <dir>`):
+`/data` in the container (see above):
 
 ```
 config.json            created with defaults on first start
-players.json          optional, see samples/players.example.json
+players.json           optional, see samples/players.example.json
 floorplans/            seeded from the embedded sample when floorplan.json is missing
+  floorplan.json       the plan (floorplan.json.bak is the previous version)
+  <name>.svg           one SVG per floor
+  rev.txt              revision number, grows by 1 per save
 secrets/ha-token       Home Assistant long-lived access token (one line)
-secrets/plex-token     Plex token (one line), only for Plex library, browse and art
-secrets/admin.json     salted password hash of the admin GUI (created by the first visit to /admin)
+secrets/plex-token     Plex token (one line), only for the Plex library, browse and art
+secrets/admin.json     salted password hash of the admin page (created by the first visit to /admin)
 secrets/crestron.json  {"user":"...","password":"..."}  only for source "crestron"
 ```
 
-Secrets are only read from files, kept in memory and never logged. Keep `secrets/` out of backups you share and out of version control (`.gitignore` and `.dockerignore` already do).
+The admin page keeps the previous `config.json` and `players.json` as `.bak` files when it saves. Secrets are only read from files, kept in memory and never logged. Keep `secrets/` out of backups you share and out of version control (`.gitignore` and `.dockerignore` already do).
 
 ## config.json
 
@@ -37,56 +62,87 @@ Secrets are only read from files, kept in memory and never logged. Keep `secrets
 { "port": 8095, "source": "ha",
   "ha": { "url": "http://homeassistant.local:8123", "tokenFile": "/data/secrets/ha-token", "exclude": ["climate.home_assistant_*"] },
   "security": { "allowArm": true, "allowDisarm": true },
+  "admin": { "enabled": true },
   "crestron": { "host": "", "credentialsFile": "/data/secrets/crestron.json" },
   "playersFile": "/data/players.json", "floorplansDir": "/data/floorplans", "plexTokenFile": "/data/secrets/plex-token" }
 ```
 
-| Key | Meaning |
-|---|---|
-| `port` | listen port (also `--port`) |
-| `source` | `"ha"` or `"crestron"`. A missing token/credentials or an unknown value leaves the server running with an empty model and says why in `/status` |
-| `ha.url` | Home Assistant base URL (`http://` or `https://`; the websocket is derived from it) |
-| `ha.tokenFile` | file holding a long-lived access token |
-| `ha.exclude` | entity id globs to leave out (`*` wildcard), e.g. `light.test_*`, `climate.home_assistant_*` |
-| `security.allowArm`, `security.allowDisarm` | default `true`. When `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel (see docs/SECURITY.md) |
-| `crestron.host`, `crestron.credentialsFile` | only for source `crestron`; `host` is required then |
-| `admin.enabled` | default `true`. `false` removes `/admin` and `/api/admin` (both answer 404). See docs/ADMIN.md |
-| `playersFile`, `floorplansDir`, `plexTokenFile` | paths inside the data folder |
+A missing file is created with the defaults on first start; missing keys keep their defaults. A sample is in `samples/config.example.json`. Changes need a restart (the admin page does this for you).
 
-Other settings: `FLOORBOARD_WWW` (default `/app/www`) and `--www`, `TZ`. SIGTERM shuts down cleanly. A sample is in `samples/config.example.json`.
-On Windows the host falls back to `http://localhost:<port>/` when the wildcard prefix needs admin (local testing:
-`dotnet run --project src/Floorboard.Host -- --data C:\temp\hp --www panel\dist`).
+| Key | Default | Meaning |
+|---|---|---|
+| `port` | `8095` | listen port (also `--port`) |
+| `source` | `"ha"` | `"ha"` or `"crestron"` (any case). A missing token or credentials, or an unknown value, leaves the server running with an empty model and says why in `/status` |
+| `ha.url` | `http://homeassistant.local:8123` | Home Assistant base URL (`http://` or `https://`; the WebSocket address is derived from it) |
+| `ha.tokenFile` | `<data>/secrets/ha-token` | file holding a long-lived access token |
+| `ha.exclude` | `[]` | entity id patterns to leave out, `*` is a wildcard, case-insensitive: `light.test_*`, `camera.*_low`. Applies to every entity the host maps (lights, climate, cameras, sensors, weather...) |
+| `security.allowArm`, `security.allowDisarm` | `true` | when `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel ([SECURITY.md](SECURITY.md)) |
+| `admin.enabled` | `true` | `false` removes `/admin` and `/api/admin` ([ADMIN.md](ADMIN.md)) |
+| `crestron.host`, `crestron.credentialsFile` | `""`, `<data>/secrets/crestron.json` | only for source `crestron`; `host` is required then |
+| `playersFile`, `floorplansDir`, `plexTokenFile` | `<data>/players.json`, `<data>/floorplans`, `<data>/secrets/plex-token` | file locations. The admin page shows them but does not change them |
+
+Home Assistant is also used for Home Assistant speakers (`kind: "ha"` in `players.json`) when the token file exists, even with source `crestron`.
+
+## Status
+
+`GET /status` is plain text for people and scripts:
+
+```
+Floorboard Host 0.1.0+main.42 (core 0.6.0) uptime 1.02:03:04
+source: ha
+source health: HA UP, http://homeassistant.local:8123
+model: rooms 8, lights 31, scenes 4, media rooms 5, thermostats 2, cameras 3, alarms 1, sensors 14, seq 120
+state bus: clients 2, messages 340, frames 351, commands 12 (0 rejected), ws#1@192.0.2.20:51000 (web, hellos 1)
+players: 2 configured (plexamp-1, sonos-living), art served 18
+floorplans: rev 3, files floorplan.json,ground.svg, saves 2, rejected 0
+```
+
+The first line is `Floorboard Host <version>[+<build>]`. The build is `<branch or tag>.<CI run number>` (for example `main.42`, or `v1.0.0.57` for a release tag) and is missing in a local build. Apps and update checks use this line ([AGENTS.md](../AGENTS.md#updating-an-existing-install)).
 
 ## Home Assistant setup
 
-1. In Home Assistant open your profile (bottom left) > Security > Long-lived access tokens > Create token. Save it as `secrets/ha-token` in the data folder (one line, no quotes).
+1. In Home Assistant open your profile (bottom left), Security, Long-lived access tokens, Create token. Save it as `secrets/ha-token` in the data folder (one line, no quotes), or paste it in the admin page.
 2. Set `ha.url` in `config.json` to the address the host can reach (for Docker on the same machine use the LAN address, not `localhost`).
-3. **Rooms are Home Assistant areas.** Assign every light, scene, media player and climate entity to an area (directly or through its device). Entities without an area are not shown.
-4. What is shown: `light.*` (and `switch.*` entities that act as lights), `scene.*`, `media_player.*` as media rooms, `climate.*` as thermostats. Hidden and disabled entities are skipped.
-   Names come from the entity registry name, else the friendly name. Floor plan rooms and devices link to these names (docs/FLOORPLAN.md).
-   The Security tab adds `camera.*`, `alarm_control_panel.*` and `binary_sensor.*` with a security device class (door, window, motion, smoke...); see docs/SECURITY.md.
-5. Use `ha.exclude` for entities you do not want on the panel.
-6. Media players: add them in `players.json` (`kind: "ha"`) or let `haAutoPlayers` pick all Sonos / LinkPlay players, see docs/MEDIA-HA.md.
+3. **Rooms are Home Assistant areas.** Give every light, scene, media player and climate entity an area (directly or through its device). See the mapping rules below.
+4. Use `ha.exclude` for entities you do not want on the panel.
+5. Media players: add them in `players.json` (`kind: "ha"`) or let `haAutoPlayers` pick all Sonos / LinkPlay players, see [MEDIA-HA.md](MEDIA-HA.md).
+
+### How Home Assistant is mapped
+
+The host reads states and the area, device and entity registries over the WebSocket API, keeps them up to date from `state_changed` and registry events (a registry change triggers a full re-read after 2 s), and reconnects with a back-off from 1 s up to 30 s.
+
+| Home Assistant | Floorboard | Rule |
+|---|---|---|
+| `light.*` | light | level = `brightness` / 255, 1 when on without brightness |
+| `switch.*` | light (on/off only) | only when the entity id or friendly name contains `light` or `bulb`. Never when the id ends in `_led`, the name ends in ` led`, or the id or name contains `motion` or `cam` |
+| `scene.*` | scene | recalled with `scene.turn_on`. `script.*` is not mapped. Scenes are never shown as active |
+| `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C) |
+| `media_player.*` | media room | **skipped when it has no area.** Volume needs VOLUME_SET, mute needs VOLUME_MUTE, sources need SELECT_SOURCE and a `source_list`; `group_members` with two or more members form an audio group |
+| `camera.*` | camera | the name loses a trailing stream channel such as "High resolution channel" (UniFi Protect) |
+| `alarm_control_panel.*` | alarm | [SECURITY-CONTRACT.md](SECURITY-CONTRACT.md) |
+| `binary_sensor.*` with a security device class | sensor | door, window, garage_door, opening, motion, occupancy, presence, smoke, gas, carbon_monoxide, moisture, tamper, vibration, safety, sound. Class from the state's `device_class`, else the registry |
+| `weather.*` | weather | no area needed; daily (7) and hourly (24) forecast ([STATE-BUS.md](STATE-BUS.md)) |
+| everything else | not shown | |
+
+- Entities that are disabled or hidden in the entity registry, or that match `ha.exclude`, are skipped.
+- **Names**: the entity registry name if one is set, else the friendly name, else the entity id. Floor plan rooms and devices link to these names ([FLOORPLAN.md](FLOORPLAN.md)).
+- **Rooms**: the area of the entity, else the area of its device. Only areas that hold at least one mapped entity become rooms. Lights, scenes, thermostats, cameras, alarms and sensors without an area are put in a room called **Unassigned**.
+- Ids are hashes of the entity or area id, so they survive restarts.
 
 ## Docker
 
-Build and run from the repository root (the build context is this folder; the panel is built inside the image):
+Build and run from the repository root (the build context is the repository; the panel is built inside the image):
 
 ```
 docker build -t floorboard .
 docker run -d --name floorboard --restart unless-stopped -p 8095:8095 -e TZ=Europe/London -v ./data:/data floorboard
 ```
 
-`docker-compose.yml` in the repository root does the same. The image is `node 22` (panel build), `dotnet/sdk:8.0` (publish), `dotnet/runtime:8.0` (run). The `HEALTHCHECK` runs
-`dotnet Floorboard.Host.dll healthcheck`, because the runtime image has no curl. Open `http://<host>:8095/` in a browser on the panel device.
+`docker-compose.yml` in the repository root runs the published image (and has a commented `build: .` line for a local build). The image is `node:22` (panel build), `dotnet/sdk:8.0` (publish), `dotnet/runtime:8.0` (run), for amd64 and arm64. Open `http://<host>:8095/` in a browser on the panel device. Update with `docker compose pull && docker compose up -d`; the `data/` folder is kept. How releases and image tags are built: [DEVELOPMENT.md](DEVELOPMENT.md#ci-and-releases).
 
 ## Unraid
 
-**Recommended: the published image.** Every push to `main` builds and publishes `ghcr.io/dumpdog/floorboard:latest` (amd64 and arm64; releases also get
-`vX.Y.Z` tags) after the tests pass. Install the template `deploy/unraid/my-Floorboard.xml` (copy it to
-`/boot/config/plugins/dockerMan/templates-user/`, then Docker > Add Container > Template "Floorboard"). Unraid's **Check for updates** then shows when a
-new image is out, and **Apply update** pulls it and recreates the container. Everything in `/data` (config, secrets, floor plans, players) is kept.
-`/status` shows the build (`Floorboard Host 0.1.0+main.42`), so you can see which one is running.
+**Recommended: the published image.** Every push to `main` builds and publishes `ghcr.io/dumpdog/floorboard:latest` (amd64 and arm64) after the tests pass. Install the template `deploy/unraid/my-Floorboard.xml` (copy it to `/boot/config/plugins/dockerMan/templates-user/`, then Docker, Add Container, Template "Floorboard"). It has three settings: the port (8095), the data path (`/mnt/user/appdata/floorboard` mapped to `/data`) and `TZ`. Unraid's **Check for updates** then shows when a new image is out, and **Apply update** pulls it and recreates the container. Everything in `/data` (config, secrets, floor plans, players) is kept. `/status` shows the build (`Floorboard Host 0.1.0+main.42`), so you can see which one is running.
 
 **For unreleased changes:** `deploy/deploy-unraid.ps1` builds the image on the Unraid server over SSH and (re)starts the container:
 
@@ -94,9 +150,15 @@ new image is out, and **Apply update** pulls it and recreates the container. Eve
 powershell -File deploy\deploy-unraid.ps1 -Ssh root@unraid.local -Url http://unraid.local:8095 [-Tz Europe/London] [-AppData /mnt/user/appdata/floorboard] [-SkipTests]
 ```
 
-`-Ssh` and `-Url` are required. It touches only the `floorboard` image, the `Floorboard` container, `<AppData>/build` (rewritten each time) and the Docker template
-`/boot/config/plugins/dockerMan/templates-user/my-Floorboard.xml` (backed up first; the template source is `deploy/unraid/my-Floorboard.xml`). The build context is an allow-list, and the script
-refuses to ship if a secret-looking path ends up in it. If you publish the image to a registry instead, put its name in the template's `Repository`.
+| Parameter | Meaning |
+|---|---|
+| `-Ssh` (required) | SSH target, for example `root@unraid.local` |
+| `-Url` (required) | address of the panel, used for the final health check |
+| `-Tz` | time zone, default `UTC` |
+| `-AppData` | data folder on the server, default `/mnt/user/appdata/floorboard` |
+| `-SkipTests` | skip `dotnet test` and `npx vitest run` before building |
+
+It touches only the `floorboard` image, the `Floorboard` container, `<AppData>/build` (rewritten each time) and the Docker template `/boot/config/plugins/dockerMan/templates-user/my-Floorboard.xml` (backed up first; the template source is `deploy/unraid/my-Floorboard.xml`). The build context is an allow-list, and the script refuses to ship if a secret-looking path ends up in it.
 
 ## Logs and checks
 
@@ -106,10 +168,10 @@ curl http://<host>:8095/status
 curl http://<host>:8095/healthz
 ```
 
+The admin page shows the same log (Logs tab). Known secret values are replaced by `<secret>` before a line is printed.
+
 ## Optional source: Crestron Home
 
-Instead of Home Assistant the host can read a Crestron Home system. The code is isolated in `src/Floorboard.Sources.CrestronHome` (nothing in `Floorboard.Core` depends on it);
-`src/Floorboard.Host/CrestronWiring.cs` connects it. Set `"source": "crestron"`, `crestron.host` to the controller's address and put the setup user's login in
-`secrets/crestron.json` (`{"user":"...","password":"..."}`). Rooms, lights, scenes and media rooms come from the controller's REST API, light changes arrive over its
-event socket, and thermostats are read from driver tiles that use the standard thermostat control. Media room sources can be linked to players: add `"crestronSourceId": <id>`
-to a player in `players.json`, or name the player like the source and it is matched by name. Home Assistant may still be used for media players at the same time (`ha.url` and the token).
+Instead of Home Assistant the host can read a Crestron Home system. This is a secondary feature, kept in its own project (`src/Floorboard.Sources.CrestronHome`, nothing in `Floorboard.Core` depends on it; `src/Floorboard.Host/CrestronWiring.cs` connects it). Set `"source": "crestron"`, `crestron.host` to the controller's address and put the setup user's login in `secrets/crestron.json` (`{"user":"...","password":"..."}`), or enter them in the admin page (Home Assistant tab). Rooms, lights, scenes and media rooms come from the controller's REST API, light changes arrive over its event socket, and thermostats are read from driver tiles that use the standard thermostat control. There are no cameras, alarms, sensors or weather with this source: the Security tab is empty and the camera routes answer 404.
+
+Media room sources can be linked to players: add `"crestronSourceId": <id>` to a player in `players.json`, or let the host match the first source whose name contains the player's name (for Plexamp players also the word "plexamp"). Home Assistant may still be used for media players at the same time (`ha.url` and the token).

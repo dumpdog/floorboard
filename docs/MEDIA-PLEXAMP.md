@@ -1,5 +1,7 @@
 # Native Plexamp player module
 
+The Plexamp player and Plex library module: how it controls Plexamp, browses and plays the Plex library, and keeps the token private; for developers and for people who set up a Plexamp player.
+
 Code: `src/Floorboard.Core/Media/` (netstandard2.0, Newtonsoft.Json 13), tests `tests/Floorboard.Core.Tests/Media/`. Contract: `STATE-BUS.md` (player entity, `player.*`, `browse`).
 The host controls a Plexamp headless player over its local HTTP API (timeline polling, `playback/*`, `playMedia`) and browses the Plex library with a Plex token.
 
