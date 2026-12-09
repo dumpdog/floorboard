@@ -5,7 +5,7 @@
   const d = $derived(store.data);
   const groups = $derived(d.rooms.map((r) => ({ r, s: d.scenes.filter((x) => x.roomId === r.id) })).filter((g) => g.s.length > 0));
 </script>
-{#if groups.length === 0}<div class="empty">No scenes in the home system. Create one in Setup and it shows up here.</div>{/if}
+{#if groups.length === 0}<div class="empty">No scenes yet. Create one in Home Assistant (Settings > Automations &amp; scenes > Scenes) and it shows up here.</div>{/if}
 <div class="sc">
   {#each groups as g (g.r.id)}
     <div class="grp"><h3>{g.r.name}</h3>

@@ -53,7 +53,7 @@ In a dev build, `window.__hp` (store), `window.__ui` and `window.__fp` (floor pl
 | `app/` | `npm run build` | type check and build of the setup screen into `app/dist` |
 | `app/` | `npm run android:debug`, `npm run android:release` | sync and build the APK (these call `gradlew.bat`, so Windows only; elsewhere use `npx cap sync android` and `./gradlew`) |
 
-`app/src/tokens.test.ts` fails when the colour tokens in `app/src/tokens.css` drift from `panel/src/app.css`; update both. Before a change goes in, run the host tests, then `npx vitest run`, `npx svelte-check` and `npm run build` in `panel/` (this is what CI runs).
+`app/src/tokens.test.ts` fails when the colour tokens in `app/src/tokens.css` drift from `panel/src/app.css`; update both. Before a change goes in, run the host tests, then `npx vitest run`, `npx svelte-check` and `npm run build` in `panel/`, and `npx vitest run` in `app/` (this is what CI runs).
 
 ## Mock hosts
 
@@ -81,7 +81,7 @@ Workflow `.github/workflows/docker.yml` ("test and publish image"):
 | push to `main` | runs | runs after `test` passes |
 | push of a tag `v*` | runs | runs after `test` passes |
 
-`test`: `dotnet test Floorboard.sln`, then in `panel/`: `npm ci`, `npx vitest run`, `npx svelte-check`, `npm run build`. The app's own tests (`app/`) and the APK build are not part of CI.
+`test`: `dotnet test Floorboard.sln`, then in `panel/`: `npm ci`, `npx vitest run`, `npx svelte-check`, `npm run build`, then in `app/`: `npm ci`, `npx vitest run`, `npm run build`. The APK itself is not built in CI.
 
 `image` builds the `Dockerfile` for `linux/amd64` and `linux/arm64` and pushes to `ghcr.io/dumpdog/floorboard` with these tags:
 

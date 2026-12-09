@@ -64,7 +64,7 @@ async function setup(saved: string | null, notice: string) {
   const say = (el: HTMLElement, text: string, cls = '') => { el.textContent = text; el.className = 'msg ' + cls; };
 
   const tryOrigin = async (origin: string) => {
-    say(addrmsg, 'Checking�');
+    say(addrmsg, 'Checking…');
     const r = await checkHost(origin, httpGet, 4000);
     if (!r.ok) { say(addrmsg, r.error, 'err'); return; }
     await saveHost(kv, origin); connecting(origin); open(origin);
@@ -83,7 +83,7 @@ async function setup(saved: string | null, notice: string) {
 
   const scanBtn = $<HTMLButtonElement>('scan')!, scanmsg = $('scanmsg')!, bar = $('bar')!, list = $('found')!;
   scanBtn.onclick = async () => {
-    scanBtn.disabled = true; list.innerHTML = ''; bar.hidden = false; say(scanmsg, 'Searching�');
+    scanBtn.disabled = true; list.innerHTML = ''; bar.hidden = false; say(scanmsg, 'Searching…');
     const sub = ($<HTMLInputElement>('subnet')!).value.trim(), extra = sub ? parseSubnet(sub) : null;
     if (sub && !extra) { bar.hidden = true; scanBtn.disabled = false; say(scanmsg, 'Use a subnet like 10.20.30.0/24.', 'err'); return; }
     const cands = planProbe(extra ? [extra] : await localInterfaces());
