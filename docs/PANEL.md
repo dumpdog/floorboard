@@ -1,0 +1,112 @@
+# Using the panel
+
+A user guide to the Floorboard panel: pages, gestures, per-device settings, layouts, links and what the browser stores. For people who use or install the panel on a wall tablet, a phone or a desktop browser. Setting up the host is in [HOST.md](HOST.md).
+
+The panel is a web page served by the host (`http://<host>:8095/`), also shown inside the Android app ([app/README.md](../app/README.md)). It has no login ([SECURITY.md](SECURITY.md)). The panel looks and works the same everywhere except for the layout, which follows the screen size.
+
+## Layouts (form factors)
+
+The layout is chosen from the window size in CSS pixels (`panel/src/lib/formfactor.ts`) and changes live when you rotate or resize.
+
+| Layout | When | Navigation | Home shows |
+|---|---|---|---|
+| `tablet` | everything else, including desktop windows; designed for 1280x800 | sidebar on the left | the floor plan (no switch) |
+| `phone` | short side under 600 px, portrait | bottom bar | Rooms list, with a Rooms / Plan switch |
+| `phone-landscape` | short side under 500 px, landscape | bottom bar | Rooms list, with a Rooms / Plan switch |
+| `foldable-open` | both sides at least 600 px, short side under 900 px, aspect ratio at most 1.35 (an unfolded foldable) | bottom bar | floor plan, with a Rooms / Plan switch |
+
+`?form=phone`, `?form=phone-landscape`, `?form=foldable-open` or `?form=tablet` in the page address forces a layout (for testing). The bottom bar shows up to five pages and puts the rest under **More**.
+
+## Pages
+
+| Page | Address | What it shows |
+|---|---|---|
+| Home | `#/home` | the floor plan, or on phones the Rooms list; see below |
+| Devices ("House") | `#/devices` | a tile grid per room: lights (tap to toggle, hold for the level), thermostats and media rooms (tap to open), scenes (tap to recall) |
+| Media | `#/media` | players, now playing, the music library: see [Media](#media) |
+| Climate | `#/climate` | one thermostat dial per thermostat. In the navigation only when the host reports a thermostat |
+| Security | `#/security` | alarm, cameras, the floor plan with doors and windows, sensors: [SECURITY.md](SECURITY.md) |
+| Status | `#/status` | opened with the round Status button in the top right corner (not in the navigation) |
+
+Other addresses: `#/room/<id>` opens that room's popup over Home (closing it returns to `#/home`); `#/home?floor=<id>` opens the plan on that floor; the old `#/floorplan` still works and means Home.
+
+The top right corner has two round buttons: **Scenes** (every scene, grouped by room; tap one to recall it) and **Status**. A red badge on Status means the host is not reachable; a banner then says that controls are paused until it is back.
+
+The sidebar (tablet) also shows the time and date, a Now playing button when something is playing or paused, the weather chip and the current temperature of up to four thermostats. The Security item has a dot when an alarm is armed, arming or triggered.
+
+## Home: floor plan
+
+The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a speaker badge marks a room with music playing. Format and drawing: [FLOORPLAN.md](FLOORPLAN.md).
+
+| Gesture | Effect |
+|---|---|
+| tap a room | opens the room popup: thermostat dial, big vertical light sliders, scene chips, media card |
+| tap a light icon | toggles it |
+| hold a light icon (0.5 s) | opens its level slider |
+| tap a media or thermostat icon | opens its popup |
+| tap a scene icon | recalls the scene |
+| drag, pinch, mouse wheel | pan and zoom (1x to 6x) |
+| double-tap | back to the fitted view (also the **Fit the plan** button) |
+| swipe up or down (with several floors) | one floor up or down |
+
+**Several floors.** A level indicator (a vertical pill on the right edge) has one button per floor, the highest at the top; a small dot marks a floor with a light on. Tap a floor to jump to it; the floor name shows beside the pill for a moment. A swipe only counts when the plan is at its fitted zoom, one finger is down, it starts off a device and is mostly vertical (longer than 60 px, or a quick flick). On a desktop use Shift + mouse wheel, Page Up / Page Down or the arrow keys. At the top and bottom floor the plan only bounces. The last floor you looked at is remembered per device and plan. Low-power mode and the browser's reduced-motion setting turn the slide and the bounce off.
+
+**Edit mode.** Press the pencil button (or hold the level indicator for 0.7 s) to move devices, link room shapes to rooms and add devices; **Save to host** stores the plan for every panel. Details: [FLOORPLAN.md](FLOORPLAN.md#edit-mode). Pills at the top show **N unmatched** (names that do not match the home), **Unsaved draft**, **Newer plan on the host** and **Sample plan (host not reachable)**.
+
+## Home: Rooms list
+
+On phones, and on a foldable when you pick **Rooms**, Home is a list: the weather card on top, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"). The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
+
+## Weather
+
+Weather comes from Home Assistant `weather` entities. It shows as a chip in the tablet sidebar (tap it for the forecast popup) and as a card at the top of the Rooms list. The gear button on the card opens the options of this device:
+
+| Option | Values |
+|---|---|
+| Weather source | which `weather` entity to show; only offered when there is more than one. Default: the first |
+| Show | Hourly and daily (default), Hourly, Daily, Current only |
+
+The card shows the temperature, condition, humidity, wind and pressure, then the next 24 hours and up to 7 days.
+
+## Media
+
+The Media page lists the players the host knows ([MEDIA-HA.md](MEDIA-HA.md), [MEDIA-PLEXAMP.md](MEDIA-PLEXAMP.md)); chips at the bottom switch player when there is more than one.
+
+- **Now playing**: cover art, title, artist and album, a seek bar, and stop, previous, play/pause, next and repeat buttons. With nothing playing the art area shows the recently played albums (or recently added when there is no history); tap one to play it, the shuffle button plays it shuffled.
+- **Volume**: the player's own volume slider (only for players that report one).
+- **Zones (grouping)**: when rooms have this player as a source, one chip per room shows Playing, Off or what else it plays; tap a chip to add the room to the group or take it out, the small power button switches the room, **All rooms** adds every room and **Group** opens an editor with Apply. Rooms in a group share the player's volume.
+- **Library**: browse playlists, artists, albums, recently added or played, songs, favorites and the queue (for Plexamp, and for Home Assistant speakers through their own browse and the Plex library). Back and Library home move through the levels, **Show N more** pages long lists, and the albums button opens a cover grid with a tab per library section. Rows have play and, for playlists, albums and artists, shuffle.
+- **Search**: type at least 2 characters (the search runs after a short pause, Enter searches at once); results are grouped into Artists, Albums, Tracks and Playlists. The cross at the right clears the search.
+- Playing the Plex library on a Sonos speaker works from the same list: [MEDIA-HA.md](MEDIA-HA.md#plex-library-on-a-sonos).
+
+An offline player shows a notice and returns by itself when the host reaches it again.
+
+## Climate and thermostats
+
+A dial per thermostat: drag the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
+
+## Status page
+
+Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Dark or Light theme, and **Low-power mode**: Automatic, Always on, Always off) and recent errors.
+
+**Low-power mode** removes the blur behind popups and all animation (floor slides, bounces, pulsing sensors) and refreshes camera pictures every 10 s instead of 2 s. Automatic follows the browser's reduced-motion setting.
+
+## Addresses and settings kept in the browser
+
+| Address option | Effect |
+|---|---|
+| `?form=...` | force a layout (above) |
+| `?theme=light` | start in the light theme (the Status page choice is remembered) |
+| `?lowpower=on`, `off`, `auto` | set low-power mode for this page load (overrides the stored choice) |
+| `?ws=ws://host:port/` | connect to another host's state bus (development) |
+
+| `localStorage` key | Holds |
+|---|---|
+| `hp_theme` | `dark` or `light` |
+| `hp_lowpower` | `auto`, `on` or `off` |
+| `fb_home_view` | the Rooms or Plan choice per layout, for example `{"phone":"plan"}` |
+| `fb_weather` | weather options: `{"entity":"<name>","show":"both"}` |
+| `hp_floorplan` | the unsaved floor plan draft from edit mode |
+| `hp_floor` | the last floor viewed, per plan |
+
+Everything else (the model, the plan) comes from the host on each start; clearing the browser data only resets these choices.
