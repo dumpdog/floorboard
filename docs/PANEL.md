@@ -13,7 +13,7 @@ The layout is chosen from the window size in CSS pixels (`panel/src/lib/formfact
 | `tablet` | everything else, including desktop windows; designed for 1280x800 | sidebar on the left | the floor plan (no switch) |
 | `phone` | short side under 600 px, portrait | bottom bar | Rooms list, with a Rooms / Plan switch |
 | `phone-landscape` | short side under 500 px, landscape | bottom bar | Rooms list, with a Rooms / Plan switch |
-| `foldable-open` | both sides at least 600 px, short side under 900 px, aspect ratio at most 1.35 (an unfolded foldable) | bottom bar | floor plan, with a Rooms / Plan switch |
+| `foldable-open` | both sides at least 600 px, short side under 900 px, aspect ratio at most 1.35; upright with a short side of 600 to 700 px also up to the shape of an open iPhone Duo | bottom bar | floor plan, with a Rooms / Plan switch |
 
 `?form=phone`, `?form=phone-landscape`, `?form=foldable-open` or `?form=tablet` in the page address forces a layout (for testing). The bottom bar of phones and foldables is a normal tab bar: the pages share the bar evenly when they fit. Only when they do not (more pages, a very narrow window) does it scroll sideways (snap, faded edges, the current page scrolled into view); then, in Safari on iPhone and iPad, it leaves room at the right end so the last page can scroll out from under Safari's floating buttons. The tablet has its own choice of [tablet layouts](#tablet-layouts).
 
@@ -102,6 +102,15 @@ An offline player shows a notice and returns by itself when the host reaches it 
 ## Climate and thermostats
 
 Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
+
+## In the app / iPhone Duo
+
+The iOS app shows the panel in a web view and draws the real tab bar and toolbar itself ([NATIVE-BRIDGE.md](NATIVE-BRIDGE.md)). Then the panel has no navigation of its own: Home keeps its Rooms | Plan switch, the weather and now playing are in the side panel next to the plan (tablet form and folds), favourites sit in a slim row on the plan, and the Status page shows **Change server** (any app that defines `FloorboardApp.openSetup`, Android too).
+
+- An upright 669x951 inner display counts as `foldable-open`; landscape 951x669 is `tablet` and shows the plan with the side panel of the selected room (or weather / media).
+- With the fold active (book pose): the plan on the left page, the side panel on the right page, Media has the cover on the left and the library and volume on the right, Climate one card per page, popups on the right page. Laptop pose: the same, above and below the fold.
+- The room shown in the side panel is outlined on the plan.
+- All four safe-area edges are respected (`--sa-t/-r/-b/-l`), also with the side strip on the left or right.
 
 ## Install on the home screen
 

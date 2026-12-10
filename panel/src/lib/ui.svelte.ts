@@ -43,9 +43,16 @@ class Ui {
   tablet = $state<TabletPrefs>({ ...DEFAULT_TABLET });
   private layoutParam: string | null = null;
   /** Where the navigation sits: only the tablet form factor has a choice, every other one reports 'sidebar' (not applicable). */
-  get layout(): TabletLayout { return resolveLayout(this.form, this.layoutParam, this.tablet.layout); }
-  /** True for the top bar and bottom bar layouts: navigation in a bar, room controls in side panels. */
-  get barLayout(): boolean { return this.layout !== 'sidebar'; }
+  get layout(): TabletLayout { return resolveLayout(this.form, this.layoutParam, this.tablet.layout, this.nativeNav); }
+  /** True for the top bar and bottom bar layouts: navigation in a bar, room controls in side panels. In the app (native bars) the tablet form and every active fold work this way. */
+  get barLayout(): boolean { return this.layout !== 'sidebar' || (this.nativeNav && this.foldAxis !== null); }
+  /** The iOS app draws the navigation (lib/native.svelte.ts), and the axis of its active fold, if any. */
+  nativeNav = $state(false);
+  foldAxis = $state<'vertical' | 'horizontal' | null>(null);
+  setNative(nav: boolean, axis: 'vertical' | 'horizontal' | null): void {
+    this.nativeNav = nav; this.foldAxis = axis;
+    if (typeof document !== 'undefined') document.documentElement.dataset.layout = this.layout;
+  }
   get layoutForced(): boolean { return this.form === 'tablet' && parseLayout(this.layoutParam) !== null; }
   setTablet(patch: Partial<{ layout: TabletLayout; sidePanel: SidePanelMode }>): void {
     this.tablet = { ...this.tablet, ...patch };

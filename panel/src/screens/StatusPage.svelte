@@ -8,6 +8,10 @@
   const LAYOUTS: [TabletLayout, string][] = [['sidebar', 'Sidebar'], ['top', 'Top bar'], ['bottom', 'Bottom bar']];
   const PANELS: [SidePanelMode, string][] = [['auto', 'Auto'], ['weather', 'Weather'], ['media', 'Media'], ['both', 'Both'], ['none', 'Nothing']];
 
+  // The Android and iOS apps define FloorboardApp: "Change server" goes back to the app's setup screen.
+  const app = typeof window === 'undefined' ? undefined : (window as unknown as { FloorboardApp?: { openSetup?: () => void; version?: () => string; isDebug?: () => boolean } }).FloorboardApp;
+  const appInfo = (() => { try { return [app?.version?.(), app?.isDebug?.() ? 'debug' : ''].filter(Boolean).join(' ') } catch { return ''; } })();
+
   const d = $derived(store.data);
   const ago = $derived(store.lastMessageAt ? Math.max(0, Math.round((store.tick - store.lastMessageAt) / 1000)) + ' s ago' : 'never');
 </script>
@@ -41,11 +45,13 @@
 </section>
 
 <section class="card" data-testid="layout-card">
+  {#if !ui.nativeNav}
   <div class="card-title">Tablet layout</div>
   <div class="hint small">For tablet-size screens (this screen: {ui.form}). Sidebar keeps the navigation on the left. Top bar and Bottom bar put it in a bar with your favourites, and show a selected room's controls next to the plan instead of in a popup. Kept on this device.{ui.layoutForced ? ' The address has ?layout=, which wins for this page load.' : ''}</div>
   <div class="seg" role="group" aria-label="Tablet layout">
     {#each LAYOUTS as [v, label] (v)}<button class="chip" class:active={ui.tablet.layout === v} aria-pressed={ui.tablet.layout === v} onclick={() => ui.setTablet({ layout: v })}>{label}</button>{/each}
   </div>
+  {:else}<div class="card-title">Home screen</div>{/if}
   <div class="card-title">Side panel when no room is selected</div>
   <div class="hint small">Auto shows the music while something plays, else the weather.</div>
   <div class="seg" role="group" aria-label="Side panel when no room is selected">
@@ -58,6 +64,14 @@
   <div class="hint small">Quick actions for the bar of the tablet layouts and the Home page on phones. Kept on this device ({favourites.list.length} chosen).</div>
   <FavouritesEditor />
 </section>
+
+{#if typeof app?.openSetup === 'function'}
+<section class="card" data-testid="app-card">
+  <div class="card-title">App</div>
+  <div class="hint small">The server this app shows.{appInfo ? ' Version ' + appInfo + '.' : ''}</div>
+  <div class="seg"><button class="btn" data-testid="change-server" onclick={() => app?.openSetup?.()}><Icon name="refresh" />Change server</button></div>
+</section>
+{/if}
 
 <section class="card">
   <div class="card-title">Recent errors and notes</div>

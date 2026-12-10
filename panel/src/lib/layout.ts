@@ -26,8 +26,9 @@ export function parseTabletPrefs(raw: string | null | undefined): TabletPrefs {
 }
 
 /** The layout in force: `?layout=` wins over the stored choice; every form factor except the tablet is "sidebar" (meaning: not applicable). */
-export function resolveLayout(form: FormFactor, param: string | null | undefined, stored: TabletLayout): TabletLayout {
+export function resolveLayout(form: FormFactor, param: string | null | undefined, stored: TabletLayout, nativeNav = false): TabletLayout {
   if (form !== 'tablet') return 'sidebar';
+  if (nativeNav) return 'top';   // the app draws the navigation: the plan with side panels, whatever was stored
   return parseLayout(param) ?? stored;
 }
 

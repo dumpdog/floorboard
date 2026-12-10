@@ -15,8 +15,11 @@
   import Security from './screens/Security.svelte';
   import FloorPlan from './screens/FloorPlan.svelte';
   import RoomsHome from './screens/RoomsHome.svelte';
+  import FavouritesRow from './components/FavouritesRow.svelte';
   import { store } from './lib/store.svelte';
   import { ui } from './lib/ui.svelte';
+  import { favourites } from './lib/favourites.svelte';
+  import { native, foldBox } from './lib/native.svelte';
   import { usesBottomNav } from './lib/formfactor';
   import { idlePanelContent, planSidePanels } from './lib/layout';
   import { activePlayer, roomMedia, roomThermostats, roomLights, roomScenes } from './lib/model';
@@ -24,21 +27,32 @@
   const route = $derived(store.route);
   const np = $derived(store.data.players.find((x) => x.online && x.state !== 'stopped' && x.artUrl) ?? store.data.players.find((x) => x.online && x.artUrl));
   const home = $derived(route.page === 'home' || route.page === 'room' || route.page === 'floorplan');
-  const bn = $derived(usesBottomNav(ui.form));
+  const nav = $derived(native.nav);
+  const fold = $derived(native.fold);
+  const foldAxis = $derived(native.axis);
+  const formBn = $derived(usesBottomNav(ui.form));
+  /** Phone-style shell (header, content padding). Not with a fold: there the plan and a side panel fill the two pages. */
+  const bn = $derived(formBn && !foldAxis);
   const plan = $derived(home && ui.homeView === 'plan');
 
   // Top bar / Bottom bar layouts: navigation in a bar, room controls and weather / media in side panels next to the plan.
-  const bars = $derived(!bn && ui.barLayout);
+  // In the app the tablet form and every active fold get the same arrangement without a bar (the app draws the tabs).
+  const bars = $derived(nav ? (!formBn || foldAxis !== null) : (!bn && ui.barLayout));
   let rowW = $state(1200);
   const d = $derived(store.data);
   const roomId = $derived(ui.selectedRoom !== null && d.rooms.some((r) => r.id === ui.selectedRoom) ? ui.selectedRoom : null);
   const idle = $derived(idlePanelContent(ui.tablet.sidePanel, { weather: d.weather.length > 0, playing: d.players.some((p) => p.online && p.state === 'playing'), player: !!activePlayer(d.players) }));
   const panels = $derived(planSidePanels({
-    width: rowW, roomSelected: roomId !== null, idle, collapsed: ui.panelCollapsed,
+    width: foldAxis ? 0 : rowW, roomSelected: roomId !== null, idle, collapsed: ui.panelCollapsed && foldAxis === null,
     roomHasLeft: roomId !== null && (roomThermostats(d, roomId).length > 0 || roomMedia(d, roomId).length > 0),
     roomHasRight: roomId !== null && (roomLights(d, roomId).length > 0 || roomScenes(d, roomId).length > 0),
   }));
-  const panelAvailable = $derived(bars && plan && (roomId !== null || idle !== 'none'));
+  // with a fold the second page always has something: the room, the weather or media, or a hint
+  const panelAvailable = $derived(bars && plan && (foldAxis !== null || roomId !== null || idle !== 'none'));
+  const folded = $derived(panelAvailable && foldAxis !== null);
+  /** a slim favourites row over the plan where the tablet bar (which held them) is gone */
+  const rightSlot = $derived(folded && panels.right === 'none' ? 'idle' as const : panels.right);
+  const favRow = $derived(nav && bars && plan && !formBn && favourites.list.length > 0);
 
   // A #/room/<id> link opens that room's popup over the plan (or selects the room in the bar layouts); closing it goes back to #/home.
   ui.onclose = () => { if (store.route.page === 'room') store.go({ page: 'home' }); };
@@ -61,30 +75,27 @@
       {:else}<StatusPage />{/if}
 {/snippet}
 
-<div class="app" class:bn class:bars>
+<div class="app" class:bn class:bars class:native={nav} class:foldv={foldAxis === 'vertical'} class:foldh={foldAxis === 'horizontal'}>
   {#if route.page === 'media' && np}<div class="amb" style="background-image: url({store.artSrc(np.artUrl)})" aria-hidden="true"></div>{/if}
-  {#if !bn && !bars}<Sidebar />{/if}
+  {#if !nav && !bn && !bars}<Sidebar />{/if}
   <div class="main">
-    {#if bn}<PhoneBar />{:else if bars}{#if ui.layout === 'top'}<TabletBar pos="top" />{/if}{:else}<EdgeButtons />{/if}
+    {#if nav}{#if formBn && home}<PhoneBar switchOnly />{/if}
+    {:else if bn}<PhoneBar />{:else if bars}{#if ui.layout === 'top'}<TabletBar pos="top" />{/if}{:else}<EdgeButtons />{/if}
     {#if !store.online}
       <div class="banner">Waiting for the host. Controls are paused until it is back.</div>
     {/if}
-    {#if bars}
-      <div class="stage-row" bind:clientWidth={rowW}>
-        {#if panelAvailable}<SidePanel slot={panels.left} {roomId} {idle} />{/if}
-        <main class="content" class:bleed={plan} class:fit={route.page === 'media'}>
-          {@render pages()}
-        </main>
-        {#if panelAvailable}<SidePanel slot={panels.right} {roomId} {idle} />{/if}
-        {#if panelAvailable && ui.panelCollapsed}<button class="sp-handle" aria-label="Show the side panel" data-testid="panel-handle" onclick={() => (ui.panelCollapsed = false)}><Icon name="chevron" /></button>{/if}
-      </div>
-      {#if ui.layout === 'bottom'}<TabletBar pos="bottom" />{/if}
-    {:else}
-      <main class="content" class:bleed={plan} class:fit={route.page === 'media'}>
+    <!-- one structure for every layout, so rotating or folding never remounts the page -->
+    <div class="stage-row" class:folded data-testid="stage" bind:clientWidth={rowW} use:foldBox={{ fold: folded ? fold : null }}>
+      {#if panelAvailable && !folded}<SidePanel slot={panels.left} {roomId} {idle} />{/if}
+      <main class="content" class:bleed={plan} class:fit={route.page === 'media'} class:hasfav={favRow}>
+        {#if favRow}<div class="favrow"><FavouritesRow /></div>{/if}
         {@render pages()}
       </main>
-    {/if}
+      {#if panelAvailable}<SidePanel slot={rightSlot} {roomId} {idle} fold={folded} />{/if}
+      {#if panelAvailable && ui.panelCollapsed && !folded}<button class="sp-handle" aria-label="Show the side panel" data-testid="panel-handle" onclick={() => (ui.panelCollapsed = false)}><Icon name="chevron" /></button>{/if}
+    </div>
+    {#if bars && !nav && ui.layout === 'bottom'}<TabletBar pos="bottom" />{/if}
   </div>
-  {#if bn}<BottomNav />{/if}
+  {#if bn && !nav}<BottomNav />{/if}
   <PopupHost />
 </div>
