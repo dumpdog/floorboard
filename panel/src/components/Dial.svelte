@@ -2,6 +2,7 @@
   // Thermostat dial (reference 02): 270 degree ring, big temperature with a small decimal, setpoint handle(s) you can drag, -/+ buttons for exact presses.
   // Heat/cool pair: the band between the two setpoints is lit and both handles move; single setpoint: the ring fills up to the handle.
   import Icon from './Icon.svelte';
+  import ModePicker from './ModePicker.svelte';
   import { store } from '../lib/store.svelte';
   import { fmtTemp, modeLabel, stepSetpoint } from '../lib/model';
   import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from '../lib/dial';
@@ -53,7 +54,7 @@
   const status = $derived(!t.online ? 'Offline' : t.mode ? modeLabel(t.mode) : 'Off');
 </script>
 
-<div class="dial" class:compact class:uni={uniform} class:small class:few={t.availableModes.length <= 2}>
+<div class="dial" class:compact class:uni={uniform} class:small>
   <div class="ring">
     <svg bind:this={svg} viewBox="0 18 300 244" role="group" aria-label="{t.name} dial">
       <path d={arcPath(C, C, R, 135, 405)} class="track" />
@@ -83,9 +84,7 @@
     {/each}
   </div>
   {#if t.availableModes.length > 0}
-    <div class="seg modes" role="group" aria-label="{t.name} mode">
-      {#each t.availableModes as m (m)}<button class="chip" class:active={t.mode === m} disabled={off} onclick={() => store.setThermostatMode(t.id, m)}>{modeLabel(m)}</button>{/each}
-    </div>
+    <ModePicker {t} />
   {/if}
 </div>
 
@@ -100,7 +99,7 @@
   .uni .sp { gap: 4px; }
   .uni .v { min-width: 40px; }
   .uni .sp :global(.btn.icon-only) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
-  .uni .modes { margin-top: auto; min-height: 44px; }
+  .uni :global(.modes) { margin-top: auto; min-height: 44px; }
   svg { width: 100%; height: 100%; }
   .grab { position: absolute; z-index: 1; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; touch-action: none; cursor: grab; }
   .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 14; stroke-linecap: round; }
@@ -119,7 +118,6 @@
   .v { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
   .v .l { font-size: 12px; color: var(--muted); }
   .v .n { font-size: 22px; font-variant-numeric: tabular-nums; }
-  .modes { justify-content: center; }
   /* Climate on phones and in the app: a small ring with the buttons beside it, so several thermostats fit on the screen */
   .small { --w: 138px; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); gap: 10px var(--s4); align-items: center; justify-items: center; }
   .small .name { display: none; }
@@ -128,10 +126,9 @@
   .small .sps { flex-direction: column; gap: 6px; }
   .small .sp :global(.btn.icon-only) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .small .v { min-width: 52px; }
-  .small .modes { grid-column: 1 / -1; gap: 6px; }
-  .small .modes .chip { padding: 0 13px; }
-  .small.few .modes { grid-column: 2; }
-  .small.few .ring { grid-row: 1 / span 2; }
-  .small.few .sps:empty { display: none; }
-  .small.few:not(:has(.sp)) .modes { grid-row: 1 / span 2; }
+  .small :global(.modes) { grid-column: 2; gap: 6px; flex-wrap: nowrap; }
+  .small :global(.modes .chip) { padding: 0 13px; }
+  .small .ring { grid-row: 1 / span 2; }
+  .small .sps:empty { display: none; }
+  .small:not(:has(.sp)) :global(.modes) { grid-row: 1 / span 2; }
 </style>

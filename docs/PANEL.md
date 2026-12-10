@@ -101,7 +101,7 @@ An offline player shows a notice and returns by itself when the host reaches it 
 
 ## Climate and thermostats
 
-Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag a handle on the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
+Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag a handle on the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent. A thermostat with more than one mode besides Off has two buttons: Off, and one with the active mode (while off: the last one used), which opens the list of modes.
 
 ## In the app / iPhone Duo
 
@@ -146,6 +146,7 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | `fb_favourites` | favourite quick actions in order: `[{"k":"scene","id":12},{"k":"light","id":7}]` (`k`: `scene`, `light`, `roomoff`, `media`) |
 | `fb_weather` | weather options: `{"entity":"<name>","show":"both"}` |
 | `fb_last_room` | id of the room last controlled from this device (Home shows it under the media) |
+| `fb_modes` | last mode used per thermostat, shown on its mode button while it is off |
 | `hp_floorplan` | the unsaved floor plan draft from edit mode |
 | `hp_floor` | the last floor viewed, per plan |
 
