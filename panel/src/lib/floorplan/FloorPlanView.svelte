@@ -32,9 +32,11 @@
     onopening?: (index: number, at: { x: number; y: number }) => void;
     /** rooms (ids) where a motion sensor is detecting something: tinted */
     motionRooms?: ReadonlySet<number>;
+    /** the room whose controls a side panel shows: outlined in the accent colour */
+    highlightRoom?: number | null;
   }
   let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
-    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, motionRooms }: Props = $props();
+    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, motionRooms, highlightRoom = null }: Props = $props();
 
   let vp: HTMLDivElement;
   let planEl: HTMLDivElement;
@@ -46,6 +48,7 @@
   let glows = $state<{ key: string; level: number; geom: ShapeGeom }[]>([]);
   /** Outlines of the rooms where a motion sensor detects something. */
   let motionGlows = $state<{ key: string; geom: ShapeGeom }[]>([]);
+  let selGlows = $state<{ key: string; geom: ShapeGeom }[]>([]);
   let dragging = $state<{ index: number; x: number; y: number } | null>(null);
   /** vertical offset of the plan while a floor swipe follows the finger (px), and whether the finger is still down */
   let swipeDy = $state(0);
@@ -103,11 +106,13 @@
     const nb: typeof badges = [];
     const ng: typeof glows = [];
     const nm: typeof motionGlows = [];
+    const ns: typeof selGlows = [];
     for (const r of floorRooms) {
       const el = shapeOf(r) as SVGGraphicsElement | null;
       const lights = r.roomId === null ? [] : roomLights(data, r.roomId);
       const lv = roomLevel(lights);
       if (el && lv >= 0) { const g = shapeGeom(el); if (g) ng.push({ key: String(r.index), level: lv, geom: g }); }
+      if (el && highlightRoom !== null && r.roomId === highlightRoom) { const g = shapeGeom(el); if (g) ns.push({ key: String(r.index), geom: g }); }
       if (el && r.roomId !== null && motionRooms?.has(r.roomId)) { const g = shapeGeom(el); if (g) nm.push({ key: String(r.index), geom: g }); }
       if (!el) continue;
       const media = r.roomId === null ? [] : roomMedia(data, r.roomId);
@@ -117,7 +122,7 @@
         nb.push({ key: String(r.index), x: b.x + b.width - 26, y: b.y + 26, playing: on.some((m) => mediaIndicator(m, data.players) === 'playing') });
       }
     }
-    badges = nb; glows = ng; motionGlows = nm;
+    badges = nb; glows = ng; motionGlows = nm; selGlows = ns;
   });
   $effect(() => {
     void svgText; void selectedShape; void editing;
@@ -277,6 +282,9 @@
         <svelte:element this={g.geom.tag} class="glow-soft" style="--lv: {g.level}" {...g.geom.attrs} />
         <svelte:element this={g.geom.tag} class="glow-edge" style="--lv: {g.level}" {...g.geom.attrs} />
       {/each}
+      {#each selGlows as g (g.key)}
+        <svelte:element this={g.geom.tag} class="room-sel" data-testid="room-selected" {...g.geom.attrs} />
+      {/each}
       {#each motionGlows as g (g.key)}
         <svelte:element this={g.geom.tag} class="glow-motion" {...g.geom.attrs} />
       {/each}
@@ -365,6 +373,7 @@
   /* room glow: filled outline + a wide soft stroke + a crisp edge; no filters */
   .glow-soft, .glow-edge { pointer-events: none; stroke-linejoin: round; }
   .glow-soft { fill: var(--lightglow); fill-opacity: calc(.06 + .08 * var(--lv)); stroke: var(--lightglow); stroke-width: 22; stroke-opacity: calc(.04 + .06 * var(--lv)); }
+  .room-sel { pointer-events: none; fill: var(--accent-soft); stroke: var(--accent); stroke-width: 6; stroke-linejoin: round; }
   .glow-motion { pointer-events: none; fill: var(--glow); fill-opacity: .14; stroke: var(--glow); stroke-width: 3; stroke-opacity: .6; stroke-linejoin: round; }
   .glow-edge { fill: none; stroke: var(--lightglow); stroke-width: 3; stroke-opacity: .55; }
   .dev { pointer-events: all; cursor: pointer; }

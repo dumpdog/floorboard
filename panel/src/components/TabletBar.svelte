@@ -29,8 +29,8 @@
   <EdgeButtons />
 </header>
 <style>
-  .tbar { flex: none; display: flex; align-items: center; gap: 10px; margin: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0; padding: 6px 8px 6px 18px; border-radius: 36px; position: relative; z-index: 25; min-height: 68px; }
-  .tbar.bottom { margin: 0 12px calc(env(safe-area-inset-bottom, 0px) + 10px); padding-left: 8px; }
+  .tbar { flex: none; display: flex; align-items: center; gap: 10px; margin: 10px 12px 0; padding: 6px 8px 6px 18px; border-radius: 36px; position: relative; z-index: 25; min-height: 68px; }
+  .tbar.bottom { margin: 0 12px 10px; padding-left: 8px; }
   .tclock { flex: none; font-size: 30px; font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: 1px; padding-right: 6px; }
   .tnav { flex: none; display: flex; gap: 4px; }
   .ti { position: relative; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 18px 0 14px; border: 0; border-radius: 26px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; transition: transform .2s var(--spring), background-color .15s; }

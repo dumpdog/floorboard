@@ -20,7 +20,6 @@ const config: CapacitorConfig = {
     SystemBars: { insetsHandling: 'css', style: 'DARK' },
     SplashScreen: { launchShowDuration: 0, launchAutoHide: false, backgroundColor: '#1b2024' },
   },
-  ios: { contentInset: 'never', backgroundColor: '#1b2024' },
 };
 export default config;
 

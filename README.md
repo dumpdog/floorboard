@@ -51,7 +51,7 @@ Unraid users: see the template and deploy script in [`deploy/`](deploy) and [doc
 | Path | What |
 |---|---|
 | `panel/` | The touch panel (Svelte 5, Vite, TypeScript) |
-| `app/` | Mobile app shell (Capacitor, Android and iOS) |
+| `app/` | Mobile app shells: Android (Capacitor) and iPhone (Swift, `app/ios`) |
 | `src/Floorboard.Core` | Home model, state bus, Home Assistant source, media players, floor plan store (netstandard2.0) |
 | `src/Floorboard.Host` | The .NET 8 host: HTTP, WebSocket, static panel, config |
 | `src/Floorboard.Sources.CrestronHome` | Optional alternative data source (Crestron Home) |
@@ -77,7 +77,9 @@ Tests, mock hosts, CI and how releases are made: [docs/DEVELOPMENT.md](docs/DEVE
 
 **Floorboard Alpha** for Android: download `floorboard-alpha-<version>.apk` from [Releases](https://github.com/dumpdog/floorboard/releases) and open it on the phone (allow installs from your browser or file manager). `floorboard-alpha-debug-<version>.apk` is the debug build, "Floorboard Alpha Debug": debuggable, with WebView remote debugging through `chrome://inspect`.
 
-The app (iOS prepared) lives in [app/](app): a small Capacitor shell that finds your host on the LAN, remembers it and loads the host's own panel, so the UI always matches the server version. See [app/README.md](app/README.md) and [app/IOS.md](app/IOS.md).
+**iPhone**, including iPhone Duo: you build it yourself and install it with your Apple ID; no Mac needed. Steps in [app/IOS.md](app/IOS.md). It builds, but has not been tried on a phone yet.
+
+Both live in [app/](app): small native shells that find your host on the LAN, remember it and load the host's own panel, so the UI always matches the server version. Android details: [app/README.md](app/README.md).
 
 ## Documentation
 
@@ -93,8 +95,10 @@ The app (iOS prepared) lives in [app/](app): a small Capacitor shell that finds 
 | [docs/STATE-BUS.md](docs/STATE-BUS.md) | the wire protocol between host and panel, with its change log |
 | [docs/SECURITY-CONTRACT.md](docs/SECURITY-CONTRACT.md) | the original bus draft for cameras, alarms and sensors (v1.8) |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | building, running, testing, mock hosts, CI, image tags, releasing the app |
+| [docs/NATIVE-BRIDGE.md](docs/NATIVE-BRIDGE.md) | the messages between the iOS app shell (real tab bar and toolbar, iPhone Duo fold) and the panel |
 | [AGENTS.md](AGENTS.md) | guide for coding agents: building a floor plan, extending the app, updating an install |
-| [app/README.md](app/README.md), [app/IOS.md](app/IOS.md) | the Android and iOS app: behaviour, building, signing |
+| [app/README.md](app/README.md) | the Android app: behaviour, building, signing |
+| [app/IOS.md](app/IOS.md) | the iPhone app: how it works, building without a Mac, installing |
 | [panel/README.md](panel/README.md) | the panel project: structure and scripts |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | where the project is and what is next |
 | [CHANGELOG.md](CHANGELOG.md) | what changed, by area |

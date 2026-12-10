@@ -1,37 +1,83 @@
-# iOS build (needs a Mac)
+# iOS app
 
-How to build and run the Floorboard app on iOS (prepared, not yet compiled), for developers with a Mac. The app itself is described in [README.md](README.md).
+How the iPhone app works, how to build it and how to put it on a phone, for developers and coding agents. No Mac is needed: it is a Swift package
+built with [xtool](https://github.com/xtool-org/xtool) on Linux or in WSL on Windows.
 
-The iOS platform was added on Windows with `npx cap add ios`. The project, Info.plist, app icon, splash and the app's own plugin
-(`LocalNetworkPlugin.swift`, `FloorboardViewController.swift`, both registered in the Xcode project) are in `ios/`. Nothing has been compiled or run.
-On Windows `cap add ios` stopped at the Swift Package symlink step (`EPERM`), so `ios/App/CapApp-SPM/Package.swift` does not yet list the plugins:
-`npx cap sync ios` on the Mac regenerates it.
+State: it builds (debug and release) and its logic is tested. **It has not run on a device yet**; see [What to check](#what-to-check-on-a-phone).
 
-## Steps
+## What it is
 
-1. Xcode 26 or newer (any release that supports iOS 16+ and Swift Package Manager; Capacitor 9 uses SPM, no CocoaPods needed). `xcode-select -s /Applications/Xcode.app/Contents/Developer`.
-2. `cd app && npm ci && npm test && npm run build && npx cap sync ios`
-3. Open `ios/App/App.xcodeproj`. Target **App**, Signing & Capabilities: choose your personal team and change the bundle id to a test one, for example
-   `io.github.dumpdog.floorboard.test` (a free team cannot use the real id if it is taken). Automatic signing.
-4. Simulator: pick a simulator (for example an iPhone 17 Pro) and run, or
-   `xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build`
-   then `xcrun simctl install booted <path to App.app>` and `xcrun simctl launch booted <bundle id>`.
-5. Device: connect the phone, trust the Mac, enable Developer Mode on the phone, then run from Xcode, or
-   `xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' DEVELOPMENT_TEAM=<team id> -allowProvisioningUpdates build`
-   and `xcrun devicectl device install app --device <device id> <path to App.app>` (`xcrun devicectl list devices`). Unlock the phone to launch; the first run needs
-   the developer profile trusted (Settings, General, VPN & Device Management).
+A native shell of its own, separate from the Android (Capacitor) app. It finds your host, remembers it and shows the host's own panel in a web view, so
+the panel always matches the server.
 
-## What the Info.plist already has
+- **The bars are Apple's.** The panel tells the app which pages and buttons exist; the app shows them in a real tab bar and toolbar. UIKit then places them
+  as in any other app: at the bottom and top on an iPhone, in the strip at the side on an iPhone Duo. Needs iOS 26; before that, and on an iPad, the panel
+  draws its own navigation as in a browser.
+- **The fold is known, not guessed.** On iOS 27.1 the app reads the system's reserved regions and passes the position of the fold to the panel, which keeps
+  the two halves apart while the phone is bent. No device names or sizes are in the code.
+- **What passes between app and panel** is in [docs/NATIVE-BRIDGE.md](../docs/NATIVE-BRIDGE.md). An older host without it still works, with the panel's own navigation.
 
-- `NSLocalNetworkUsageDescription`: iOS shows a "find devices on your local network" prompt the first time the app probes the subnet.
-- `NSAppTransportSecurity` / `NSAllowsLocalNetworking`: plain http to IP addresses, `.local` and bare host names; everything else must be https.
-  Bonjour services (`NSBonjourServices`) are not needed: discovery is a subnet probe, not mDNS.
-- Orientations: all, so iPad and Fold-style layouts rotate. `UIRequiredDeviceCapabilities` is `arm64`.
+| Path (in `app/ios/`) | What |
+|---|---|
+| `Sources/Floorboard/PanelViewController.swift` | web view, bars, safe area, fold |
+| `Sources/Floorboard/Setup.swift` | setup, connecting and "not answering" screens (SwiftUI) |
+| `Sources/Floorboard/RootViewController.swift`, `App.swift` | which screen shows; app start, quick action, `floorboard://setup` |
+| `Core/` | logic without UIKit: addresses, discovery, host check, bridge messages. Tested with `swift test` on Linux, also in CI |
+| `Info.plist`, `xtool.yml`, `Package.swift`, `build.sh` | app settings and build |
 
-## Known gaps to check on the Mac
+The address rules in `Core` are the same as the Android app's (`app/src/lib/url.ts`, `subnet.ts`): change both.
 
-- `LocalNetworkPlugin.swift` (Wi-Fi/Ethernet `en*` interfaces via `getifaddrs`) is unbuilt. If **Search** reports it cannot read the network, fix that file; manual entry works regardless.
-- No home-screen quick action yet for "Server settings" (Android has a launcher shortcut). Add `UIApplicationShortcutItems` plus a handler that loads `capacitor://localhost/?setup=1` in the bridge web view,
-  and a `WKScriptMessageHandler` named `FloorboardApp` if the panel should offer "Change server".
-- Safe areas: the web view fills the screen (`contentInset: never`); the panel pads with `env(safe-area-inset-*)`, which WKWebView supports. Verify on a notched device.
-- Keep-awake uses `@capacitor-community/keep-awake` (iOS idle timer).
+## Build
+
+You need Linux or WSL with Swift, xtool and the iOS SDK set up by `xtool setup` (it takes the SDK from an `Xcode.xip` you download from Apple). iPhone Duo
+support needs the **iOS 27.1 SDK** or newer. Keep the checkout in the Linux file system, not under `/mnt/c`.
+
+```sh
+cd app/ios
+./build.sh                  # tests, then a debug build: "Floorboard Alpha Debug"
+./build.sh release          # "Floorboard Alpha"
+```
+
+The app is written to `app/ios/xtool/Floorboard.app`.
+
+**SDK version.** iOS looks at the SDK version recorded in the binary and gives apps from before 27.1 a smaller, compatibility layout on an iPhone Duo. Linking on
+Linux records the deployment target (17.0) instead, so `Package.swift` states it, and `build.sh` fails if it is wrong. After installing a newer SDK change it in
+`Package.swift` and in the `DT...` keys of `Info.plist`.
+
+## Put it on your iPhone
+
+Do these yourself; a coding agent must not handle your Apple ID.
+
+1. **Once:** `xtool setup` in your own terminal, and sign in. A free Apple ID works.
+2. **Once:** on the iPhone, Settings, Privacy & Security, **Developer Mode** on, and restart. The switch may appear only after a computer has tried to install an app.
+3. Connect the iPhone by USB, unlock it and tap **Trust**.
+4. **WSL only:** in PowerShell as administrator: `usbipd list`, then `usbipd bind --busid <ID>` (once) and `usbipd attach --wsl --busid <ID>` (each time you plug in).
+   `idevice_id -l` in Linux must then show the phone.
+5. `./build.sh release install`
+6. **Once:** on the iPhone, Settings, General, **VPN & Device Management**, and trust your developer profile.
+7. Open Floorboard and allow **Local Network** access when iOS asks; without it the app cannot reach the host.
+
+With a free Apple ID the app stops opening after **7 days**; run step 5 again. Its settings stay.
+
+## Using it
+
+- **Search** asks every address of the phone's network for a Floorboard host on port 8095. Or type an address, or another subnet.
+- **Plain http** is accepted for local addresses and names only (the same rules as on Android, see [README.md](README.md#cleartext-http-the-decision)); everything else needs https.
+- **Change server:** the button on the panel's Status page, or press and hold the app icon.
+- **Keep the screen on** is off by default (on Android it is on), because this is a phone first.
+- Links to other sites open in Safari. The admin page opens in the app; swipe from the left edge to go back.
+
+## What to check on a phone
+
+There is no simulator on Linux, so these are open until somebody does them:
+
+1. Search finds the host on the first try, also while iOS asks for Local Network access.
+2. Duo closed, upright and sideways: tab bar and buttons in the side strip, nothing of the panel under them.
+3. Duo open, sideways and upright, flat.
+4. Bent like a book on Home, Media and with a popup open; bent like a laptop on Home and Media: nothing to tap on the fold.
+5. Open, close and rotate with a room selected and with a popup open: both are still there.
+6. Tabs, the Scenes and Status buttons, and taps just beside the bars reach the right thing.
+7. An ordinary iPhone, upright and sideways.
+8. Host off: "The host is not answering", Retry, and back by itself when you return to the app.
+
+If the app is in a letterbox on the Duo, the SDK version is wrong (above). With a debug build, Safari on a Mac can inspect the web view.

@@ -9,6 +9,9 @@
   --mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
   --fs: 17px; --fs-small: 14px; --fs-head: 18px;
   --touch: 48px; --side-w: 302px; --edge-w: 76px;
+  /* Safe areas, one edge each (they are not symmetric: the iPhone Duo puts its bars in a strip on one side). Use these, never env() directly:
+     content and controls stay inside them, backgrounds and scrims bleed to the screen edge. Tests can set them on :root. */
+  --sa-t: env(safe-area-inset-top, 0px); --sa-r: env(safe-area-inset-right, 0px); --sa-b: env(safe-area-inset-bottom, 0px); --sa-l: env(safe-area-inset-left, 0px);
 
   /* surfaces */
   --canvas: #1b2024; --side: #1f2326; --bg-top: #2c3439; --bg-bot: #1b2024;
@@ -94,7 +97,7 @@ h2 { font-size: var(--fs-head); }
 .icon.lg { width: 30px; height: 30px; }
 
 /* ---------- shell ---------- */
-.app { overflow: hidden; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); height: 100%; position: relative; background: var(--ambient); }
+.app { overflow: hidden; padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); height: 100%; position: relative; background: var(--ambient); }
 /* the sidebar floats over the ambient background as a glass slab */
 .side { margin: 12px 0 12px 12px; border-radius: 32px; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; padding: 22px 14px 0 14px; z-index: 2; }
 .amb { position: absolute; inset: -90px; background-size: cover; background-position: center; filter: blur(70px) saturate(170%); opacity: .5; pointer-events: none; animation: fade .8s ease-out; }
@@ -144,11 +147,11 @@ html.lowpower .amb { display: none; }
 .round .badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; display: grid; place-items: center; padding: 0 4px; }
 
 /* ---------- popups ---------- */
-.scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--scrim); -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%); animation: fade .2s ease-out; }
+.scrim { position: fixed; inset: 0; z-index: 50; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: calc(var(--sa-t) + 16px) calc(var(--sa-r) + 16px) calc(var(--sa-b) + 16px) calc(var(--sa-l) + 16px); background: var(--scrim); -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%); animation: fade .2s ease-out; }
 html.lowpower .scrim { background: rgba(8,10,12,.82); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
-.popup { background: var(--glass-sheen), var(--popup); border-radius: 28px; max-width: min(1100px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 24px 60px rgba(0,0,0,.5); animation: pop-in .3s var(--spring); }
+.popup { background: var(--glass-sheen), var(--popup); border-radius: 28px; max-width: min(1100px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 24px 60px rgba(0,0,0,.5); animation: pop-in .3s var(--spring); }
 html.lowpower .popup { box-shadow: inset 0 0 0 1px var(--glass-edge); background: #2f3438; }
 html.lowpower[data-theme="light"] .popup { background: #f6f8fa; }
 .popup-head { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: 0 var(--s4) 0 var(--s3); border-bottom: 1px solid var(--hairline); flex: none; }
@@ -156,6 +159,10 @@ html.lowpower[data-theme="light"] .popup { background: #f6f8fa; }
 .popup-body { overflow-y: auto; padding: var(--s4) var(--s6) var(--s6); min-height: 0; overscroll-behavior: contain; }
 .xbtn { width: 48px; height: 48px; border-radius: 50%; border: 0; background: none; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 .xbtn:active { background: var(--btn-press); }
+
+/* A fold (the app reports it): a popup sits entirely on the second page, the right one of a vertical fold, the lower one of a horizontal fold. The scrim still covers everything. */
+html[data-fold="vertical"] .scrim { padding-left: max(calc(var(--sa-l) + 16px), calc(var(--fold-x) + var(--fold-w) + 16px)); }
+html[data-fold="horizontal"] .scrim { padding-top: max(calc(var(--sa-t) + 16px), calc(var(--fold-y) + var(--fold-h) + 16px)); }
 
 /* ---------- controls ---------- */
 .card { background: var(--glass-sheen), var(--glass-1); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); border-radius: 24px; padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
@@ -267,23 +274,39 @@ html.lowpower .wave { display: none; }
 }
 
 
+/* One structure for every layout: the stage row holds the page and, with a side panel, the panel. The app (native) draws the navigation, so the content gets no room for the edge buttons. */
+.stage-row { flex: 1; min-height: 0; display: flex; min-width: 0; position: relative; }
+.stage-row > .content { flex: 1 1 0; min-width: 0; }
+.app.native { --edge-w: 20px; }
+/* in the app every hit target is at least 44 px (small round and pill buttons of the pages) */
+.app.native :is(.mini, .rbtn, .zpow, .rbtn.dk, .ibtn, .gear, .shf, .xbtn, .btn.icon-only, .fl) { min-width: 44px; min-height: 44px; }
+.app.native :is(.zchip, .chip, .fchip) { min-height: 44px; }
+.favrow { flex: none; margin: -2px 0 0; padding: 12px 16px 0; position: absolute; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none; }
+.favrow > .fav { pointer-events: auto; }
+/* A fold with the plan: the plan fills the first page, the side panel the second, the fold between them stays empty (--f1, --fg are set by foldBox). */
+html[data-fold="vertical"] .stage-row.folded { display: grid; grid-template-columns: var(--f1) var(--fg) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+html[data-fold="vertical"] .stage-row.folded > .content { grid-column: 1; grid-row: 1; }
+html[data-fold="vertical"] .stage-row.folded > .sp { grid-column: 3; grid-row: 1; }
+html[data-fold="horizontal"] .stage-row.folded { display: grid; grid-template-rows: var(--f1) var(--fg) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+html[data-fold="horizontal"] .stage-row.folded > .content { grid-row: 1; grid-column: 1; }
+html[data-fold="horizontal"] .stage-row.folded > .sp { grid-row: 3; grid-column: 1; }
+
 /* ---------- tablet, "Top bar" and "Bottom bar" layouts (lib/layout.ts): no sidebar; the navigation is a bar, the plan sits between two side panels ---------- */
 .app.bars { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); --panel-w: 330px; --edge-w: 20px; }
 .app.bars > .main { grid-area: 1 / 1; }
-.stage-row { flex: 1; min-height: 0; display: flex; min-width: 0; position: relative; }
-.stage-row > .content { flex: 1 1 0; min-width: 0; }
 .app.bars .content { padding: 14px 20px 14px 20px; }
 .app.bars .content.bleed { padding: 0; }
 .app.bars .page-head { display: none; }
 .app.bars .banner { margin: 10px 24px 0; }
 .sp-handle { position: absolute; right: 12px; top: 12px; z-index: 12; width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; cursor: pointer; color: var(--ink); background: var(--glass-sheen), var(--glass-2); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 6px 16px rgba(0,0,0,.2); }
-.sp-handle :global(.icon) { transform: scaleX(-1); }
+.sp-handle .icon { transform: scaleX(-1); }
 @media (max-width: 1100px) { .app.bars { --panel-w: 300px; } }
 @media (max-width: 800px) { .app.bars { --panel-w: 270px; } }
 
 /* ---------- phones and foldables: bottom navigation bar (data-form is set from the viewport size, lib/formfactor.ts) ---------- */
 .app.bn { --bn-h: 76px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.app.bn > .main { grid-area: 1 / 1; padding-bottom: calc(var(--bn-h) + env(safe-area-inset-bottom, 0px)); }
+.app.bn > .main { grid-area: 1 / 1; padding-bottom: var(--bn-h); }
+.app.bn.native > .main { padding-bottom: 0; }
 .app.bn .content { padding: 4px 16px 16px; gap: var(--s3); overflow-x: hidden; }
 html[data-form^="phone"] .app.bn .sec { width: 100%; }
 .app.bn .mp.stack { padding-bottom: 8px; }
@@ -301,12 +324,12 @@ html[data-form="phone-landscape"] .app.bn { --bn-h: 60px; }
 html[data-form="phone-landscape"] .app.bn .round { width: 44px; height: 44px; }
 html[data-form="foldable-open"] .app.bn .content { padding-left: 24px; padding-right: 24px; }
 /* popups: full-width bottom sheets on phones */
-html[data-form="phone"] .scrim, html[data-form="phone-landscape"] .scrim { place-items: end center; }
-html[data-form="phone"] .popup, html[data-form="phone-landscape"] .popup { width: 100%; max-width: 100%; max-height: calc(100dvh - 12px); border-radius: 28px 28px 0 0; animation: sheet-in .3s var(--spring); }
+html[data-form="phone"] .scrim, html[data-form="phone-landscape"] .scrim { place-items: end center; padding: calc(var(--sa-t) + 12px) var(--sa-r) 0 var(--sa-l); }
+html[data-form="phone"] .popup, html[data-form="phone-landscape"] .popup { width: 100%; max-width: 100%; border-radius: 28px 28px 0 0; animation: sheet-in .3s var(--spring); }
 html[data-form="phone-landscape"] .popup { max-width: 720px; }
-html[data-form="phone"] .popup-body, html[data-form="phone-landscape"] .popup-body { padding: var(--s3) var(--s4) calc(var(--s6) + env(safe-area-inset-bottom, 0px)); }
+html[data-form="phone"] .popup-body, html[data-form="phone-landscape"] .popup-body { padding: var(--s3) var(--s4) calc(var(--s6) + var(--sa-b)); }
 html[data-form="tablet"] .popup:has([data-testid="weather-card"]) { max-width: 720px; }
-html[data-form="foldable-open"] .popup { max-width: min(720px, calc(100vw - 32px)); }
+html[data-form="foldable-open"] .popup { max-width: min(720px, 100%); }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 
 /* Minimal overlay-style scrollbars everywhere: no track, no arrows, thin rounded translucent thumb that widens on hover/drag. */
@@ -327,5 +350,3 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,.28)
   .tile:active, .tile.pressed, .bi:active, .round:active, .chip:active, .fav:active { transform: none !important; }
 }
 
-/* Installed web app (Add to Home Screen): the page runs under a translucent status bar, so the sidebar layout keeps clear of it. The phone and bar layouts already pad by the inset. */
-@media (display-mode: standalone) { html[data-layout="sidebar"][data-form="tablet"] #app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; } }

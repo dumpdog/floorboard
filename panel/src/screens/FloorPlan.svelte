@@ -35,6 +35,7 @@
   const multi = $derived((doc?.floors.length ?? 0) > 1);
   const items = $derived(doc && floor ? indicatorItems(doc.floors, floor.id, m ? litFloors(doc, m.rooms, m.devices, d) : new Set()) : []);
   const canGo = $derived({ up: !!floorplan.neighbour('up'), down: !!floorplan.neighbour('down') });
+  let vwW = $state(1000);   // a narrow plan page keeps its fit area clear of the level indicator
   let label = $state('');
   let labelTimer: ReturnType<typeof setTimeout> | null = null;
   onMount(() => { void floorplan.load(); });
@@ -141,7 +142,7 @@
     </div>
 
     <div class="stage">
-      <div class="vwrap">
+      <div class="vwrap" class:reserve={multi && vwW < 720} bind:clientWidth={vwW}>
         <div class="slides">
           {#key floor.id}
             <div class="slide" in:fly={{ y: floorplan.slide * 140, duration: floorSlideMs() }} out:fly={{ y: -floorplan.slide * 140, duration: floorSlideMs() }}
@@ -151,7 +152,7 @@
               {:else}
                 <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []} openings={doc.openings ?? []} openingMode="home"
                   {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
-                  onswipe={multi ? step : undefined} {canGo} />
+                  onswipe={multi ? step : undefined} {canGo} highlightRoom={ui.barLayout && !editing && (!ui.panelCollapsed || ui.foldAxis !== null) ? ui.selectedRoom : null} />
               {/if}
             </div>
           {/key}
@@ -228,6 +229,7 @@
   .hud { position: absolute; left: 16px; top: 14px; z-index: 5; display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; max-width: calc(100% - 100px); }
   .tools { position: absolute; left: 16px; bottom: 16px; z-index: 5; display: flex; gap: 12px; }
   @media (max-width: 900px) { .tools { bottom: 92px; } .hud { max-width: calc(100% - 90px); } }
+  :global(.app.native) .tools { bottom: 16px; }   /* no bottom nav of ours below the plan */
   .stage { flex: 1; min-height: 0; display: flex; gap: var(--s3); }
   .slides { position: relative; flex: 1; min-width: 0; overflow: hidden; }
   .slide { position: absolute; inset: 0; display: flex; }
@@ -237,6 +239,7 @@
     background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); animation: flabel .2s ease-out; }
   @keyframes flabel { from { opacity: 0; } }
   :global(html.lowpower) .flabel { animation: none; }
+  .vwrap.reserve .slides { margin-right: 64px; }
   .vwrap { position: relative; flex: 1; min-width: 0; display: flex; padding: 8px 8px 8px 0; }
   .edit { width: 340px; flex: none; overflow-y: auto; margin: 8px 64px 8px 0; background: rgba(30,35,38,.94); }
   .sect { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--hairline); }

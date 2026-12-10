@@ -30,7 +30,7 @@
 {/if}
 <style>
   .npc { gap: var(--s2); }
-  .cover { width: 100%; aspect-ratio: 1; border: 0; padding: 0; border-radius: 18px; overflow: hidden; display: grid; place-items: center; background: var(--glass-2); color: var(--muted); cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,.3), inset 0 0 0 1px var(--glass-edge); }
+  .cover { width: 100%; max-width: 300px; align-self: center; aspect-ratio: 1; border: 0; padding: 0; border-radius: 18px; overflow: hidden; display: grid; place-items: center; background: var(--glass-2); color: var(--muted); cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,.3), inset 0 0 0 1px var(--glass-edge); }
   .cover img { width: 100%; height: 100%; object-fit: cover; }
   .meta { min-width: 0; padding-top: 4px; }
   .ttl { font-size: 18px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

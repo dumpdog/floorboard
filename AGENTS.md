@@ -6,7 +6,7 @@ This guide is for a coding agent, or a person working like one. It covers two jo
 2. **Extending the app**: new device types, pages and sources.
 
 Read [README.md](README.md) first (it indexes every document), then [docs/STATE-BUS.md](docs/STATE-BUS.md) (the contract between host and panel) and
-[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format). Build, test and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); what the panel does for a user is in [docs/PANEL.md](docs/PANEL.md).
+[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format). Build, test and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); what the panel does for a user is in [docs/PANEL.md](docs/PANEL.md). The iOS app shell and the panel talk through [docs/NATIVE-BRIDGE.md](docs/NATIVE-BRIDGE.md) (change both sides together).
 
 Current state and next steps are in [docs/ROADMAP.md](docs/ROADMAP.md). Update it in the same change when you finish or add an item.
 
@@ -67,12 +67,12 @@ Ids in the model are ints. `HaIds` hashes `entity_id`/`area_id` into stable posi
 
 ## Mobile app (app/)
 
-Capacitor shell, no copy of the panel: the bundled setup screen (`app/src`) finds the host (`/healthz` probe over the /24, or a typed address), saves it with Preferences and navigates the WebView to the host's panel. Rules:
+Two shells, neither with a copy of the panel. iPhone: a native Swift package in `app/ios`, described in [app/IOS.md](app/IOS.md), with its own tests (`swift test` in `app/ios/Core`). Android: a Capacitor shell: the bundled setup screen (`app/src`) finds the host (`/healthz` probe over the /24, or a typed address), saves it with Preferences and navigates the WebView to the host's panel. Rules:
 
-- Keep app logic in shared TypeScript (`app/src/lib`, unit-tested with `npx vitest run` in `app/`); platform code is only the `LocalNetwork` plugin (Java in `android/`, Swift in `ios/`) and manifest/plist config.
-- Plain http is accepted only for local hosts (`url.ts`); do not widen it, and do not put a real address in the repo (use documentation addresses in tests and docs).
+- Keep app logic in shared TypeScript (`app/src/lib`, unit-tested with `npx vitest run` in `app/`); platform code is only the `LocalNetwork` plugin (Java in `android/`) and the manifest.
+- Plain http is accepted only for local hosts (`url.ts`, and `HostAddress.swift` for iPhone: keep them equal); do not widen it, and do not put a real address in the repo (use documentation addresses in tests and docs).
 - `app/src/tokens.css` copies the `:root` tokens from `panel/src/app.css`; a test fails if they drift, so update both.
-- Build and run: [app/README.md](app/README.md). iOS: [app/IOS.md](app/IOS.md). Releases of the app use `floorboard-alpha-<version>` tags (never `v*`, which build Docker images): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#releasing-the-android-app). Never commit a keystore.
+- Build and run: [app/README.md](app/README.md). iPhone: [app/IOS.md](app/IOS.md); build with xtool (`app/ios/build.sh`), never handle the owner's Apple ID, and let them run `xtool setup`. Releases of the app use `floorboard-alpha-<version>` tags (never `v*`, which build Docker images): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#releasing-the-android-app). Never commit a keystore.
 
 ## Updating an existing install
 

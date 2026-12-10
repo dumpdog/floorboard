@@ -24,6 +24,8 @@ jobs:
         working-directory: panel
       - run: npm ci && npx vitest run && npm run build
         working-directory: app
+      - run: swift test
+        working-directory: app/ios/Core
 
   image:
     needs: test
