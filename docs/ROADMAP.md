@@ -1,0 +1,58 @@
+# Status and roadmap
+
+Where Floorboard is and what comes next, for owners, contributors and coding agents picking up the work. What already changed is in the [changelog](../CHANGELOG.md).
+
+Last updated: 2026-12-09.
+
+## Where it is
+
+Alpha, in daily development. The server is published continuously as `ghcr.io/dumpdog/floorboard:latest`; there is no versioned server release yet.
+
+| Area | State |
+|---|---|
+| Server, Home Assistant source, Docker and Unraid | Working on a real home |
+| Floor plan, rooms, lights, climate, weather | Working on a real home |
+| Media: Home Assistant speakers, Plexamp | Working. Speaker grouping and Plex on Sonos still need a live test |
+| Phone and tablet layouts, favourites | Built. iPhone and iPad checks in progress |
+| Several floors | Built, tested on an invented three-floor house only |
+| Security tab: alarm, cameras, sensors | Shows live data. Arming and disarming not yet tested on a real alarm |
+| Doors and windows on the plan | Built, tested on an invented house only |
+| Admin page | Working. The floors and the doors and windows editors have not been saved against a real server yet |
+| Home-screen install (web app) | Built, not checked on a real iPhone or iPad |
+| Android app (Floorboard Alpha 0.1.0) | Pre-release APK, tested on emulators only |
+| iOS app | Project prepared, never built |
+
+## Next: check on real devices
+
+1. iPhone Safari: Devices tiles no longer show doubled copies while scrolling, and bottom bar labels do not overlap. Neither bug could be reproduced in Chromium, so the fix is a best guess until this passes.
+2. iPad: thermostat card and cover art sizes, also with the browser's tab sidebar open.
+3. Home-screen install on iPhone and iPad: icon, and the clock and status bar clear of the page.
+4. Admin page on a real server: add a floor, place doors and windows, link sensors, save.
+5. Android app on a real Pixel and Galaxy, and a real fold and unfold.
+6. Arm and disarm a real alarm, with the owner present.
+7. Speaker grouping and Plex on Sonos.
+
+## Next: to build
+
+1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
+2. **Highlight the selected room** on the plan in the Top bar and Bottom bar layouts. It is only named in the side panel today.
+3. **New Android build.** The 0.1.0 APK predates a fix for a broken character on the setup screen.
+4. **"Change server" inside the panel** when it runs in the app. The hook (`window.FloorboardApp.openSetup()`) exists; the panel does not call it yet.
+
+## Ideas, not decided
+
+- Motion sensors as markers on the plan (rooms are tinted by Home Assistant area today).
+- "Update available" notice on the admin page. The server would have to contact GitHub, so it needs an off switch.
+- A server-wide default tablet layout; it is set per device today.
+- Alarm notifications on the phone.
+- One version number. The panel, server, core and app each have their own.
+- A first versioned server release (`v*` tag).
+
+## Needs the owner
+
+- A release signing key for the Android app, before a Play Store release. Moving to it means uninstalling the alpha once.
+- A Mac to build the iOS app: [app/IOS.md](../app/IOS.md).
+
+## Keeping this file current
+
+Update it in the same change that finishes or adds an item: move finished work to the changelog, correct the table and change the date.

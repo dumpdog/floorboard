@@ -96,6 +96,7 @@ The app (iOS prepared) lives in [app/](app): a small Capacitor shell that finds 
 | [AGENTS.md](AGENTS.md) | guide for coding agents: building a floor plan, extending the app, updating an install |
 | [app/README.md](app/README.md), [app/IOS.md](app/IOS.md) | the Android and iOS app: behaviour, building, signing |
 | [panel/README.md](panel/README.md) | the panel project: structure and scripts |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | where the project is and what is next |
 | [CHANGELOG.md](CHANGELOG.md) | what changed, by area |
 | [samples/](samples) | example `config.json`, `players.json` and the sample floor plan |
 | [deploy/](deploy) | Unraid template and deploy script ([HOST.md](docs/HOST.md#unraid)) |
