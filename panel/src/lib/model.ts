@@ -140,10 +140,10 @@ export function activePlayers(players: Player[]): Player[] {
   return playing.filter((p) => { const k = p.title && p.artist ? [p.title, p.artist, p.album].join('|') : p.id; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-/** The room Home shows under the media: the one last controlled from this device, else the one with the most lights on, else the first with lights. */
+/** The room Home shows under the media: the one last controlled from this device, else the one with the most lights on, else the first with lights. The host's "Unassigned" room (devices without an area) only when it was really used. */
 export function focusRoom(m: ModelData, last: number | null): number | null {
   if (last !== null && m.rooms.some((r) => r.id === last) && (roomLights(m, last).length > 0 || roomThermostats(m, last).length > 0 || roomScenes(m, last).length > 0)) return last;
   let best: number | null = null, on = -1;
-  for (const r of m.rooms) { const l = lightsOn(m, r.id); if (l.total > 0 && l.on > on) { best = r.id; on = l.on; } }
+  for (const r of m.rooms) { const l = lightsOn(m, r.id); if (r.name !== 'Unassigned' && l.total > 0 && l.on > on) { best = r.id; on = l.on; } }
   return best;
 }

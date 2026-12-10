@@ -118,5 +118,8 @@ describe('home focus', () => {
     expect(focusRoom(m, 3)).toBe(2);
     expect(focusRoom(m, 99)).toBe(2);
     expect(focusRoom(emptyModel(), 1)).toBe(null);
+    m.rooms[1]!.name = 'Unassigned';
+    expect(focusRoom(m, null)).toBe(1);
+    expect(focusRoom(m, 2)).toBe(2);
   });
 });
