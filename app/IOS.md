@@ -3,7 +3,7 @@
 How the iPhone app works, how to build it and how to put it on a phone, for developers and coding agents. No Mac is needed: it is a Swift package
 built with [xtool](https://github.com/xtool-org/xtool) on Linux or in WSL on Windows.
 
-State: it builds (debug and release) and its logic is tested. **It has not run on a device yet**; see [What to check](#what-to-check-on-a-phone).
+State: it builds, its logic is tested and it installs on an iPhone Duo (iOS 27.3). **How it behaves there has not been checked yet**; see [What to check](#what-to-check-on-a-phone).
 
 ## What it is
 
@@ -58,6 +58,14 @@ Do these yourself; a coding agent must not handle your Apple ID.
 7. Open Floorboard and allow **Local Network** access when iOS asks; without it the app cannot reach the host.
 
 With a free Apple ID the app stops opening after **7 days**; run step 5 again. Its settings stay.
+
+### When the install fails
+
+- **`Device busy (exported)`** from `usbipd attach`: Windows is using the phone. Run `Stop-Service "Apple Mobile Device Service"` as administrator and attach again.
+- **Stuck at `[Connecting] 100%`** in WSL: `usbmuxd` ends each large packet with an empty USB packet, which gets lost between usbipd and WSL; the phone then rejects the upload
+  (`journalctl -u usbmuxd` shows `message was too large`). Seen with usbmuxd 1.1.1. It needs a usbmuxd that never sends a packet whose size is a multiple of 512: in
+  `device_client_process` (`src/device.c`), send the last few bytes separately when payload plus headers would be one.
+- **`maximum number of installed apps`**: a free Apple ID allows three self-installed apps on a phone. Delete one.
 
 ## Using it
 

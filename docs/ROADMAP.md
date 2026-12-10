@@ -20,7 +20,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Admin page | Working. The floors and the doors and windows editors have not been saved against a real server yet |
 | Home-screen install (web app) | Built, not checked on a real iPhone or iPad |
 | Android app (Floorboard Alpha 0.1.0) | Pre-release APK, tested on emulators only |
-| iPhone app, with iPhone Duo support | Builds without a Mac. Not yet run on a phone |
+| iPhone app, with iPhone Duo support | Builds without a Mac and installs on an iPhone Duo. Behaviour there not yet checked |
 
 ## Next: check on real devices
 
