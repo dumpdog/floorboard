@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, roomThermostats, setpointText, stepSetpoint } from './model';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom } from './model';
 import type { Player, Snapshot, Thermostat } from './protocol';
 
 const snap = (): Snapshot => ({
@@ -100,4 +100,23 @@ describe('weather and room cards', () => {
     m.media[0].power = 'off'; expect(roomNowPlaying(m, 1)).toBeNull();
   });
   it('lists the lights that are on', () => { const m = emptyModel(); applySnapshot(m, snap()); expect(lightsOnIds(m, 1)).toEqual([6]); });
+});
+
+describe('home focus', () => {
+  const pl = (id: string, state: string, title = '', artist = '') => ({ id, name: id, kind: '', online: true, state, title, artist, album: '', artUrl: null, durationMs: 0, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: null }) as never;
+  it('lists every playing player, a group once, and one paused player only when nothing plays', () => {
+    expect(activePlayers([pl('a', 'paused'), pl('b', 'playing', 'Song', 'X'), pl('c', 'playing', 'Song', 'X'), pl('d', 'playing', 'TV')]).map((p) => p.id)).toEqual(['b', 'd']);
+    expect(activePlayers([pl('a', 'stopped'), pl('b', 'paused'), pl('c', 'paused')]).map((p) => p.id)).toEqual(['b']);
+    expect(activePlayers([pl('a', 'stopped')])).toEqual([]);
+  });
+  it('keeps the last used room, else takes the room with the most lights on', () => {
+    const m = emptyModel();
+    m.rooms = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'Empty' }] as never;
+    m.lights = [{ id: 1, name: 'l', roomId: 1, level: 0, on: false, online: true }, { id: 2, name: 'm', roomId: 2, level: 1, on: true, online: true }];
+    expect(focusRoom(m, 1)).toBe(1);
+    expect(focusRoom(m, null)).toBe(2);
+    expect(focusRoom(m, 3)).toBe(2);
+    expect(focusRoom(m, 99)).toBe(2);
+    expect(focusRoom(emptyModel(), 1)).toBe(null);
+  });
 });

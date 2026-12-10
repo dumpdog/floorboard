@@ -1,14 +1,17 @@
 <script lang="ts">
-  // Side panel of the "Top bar" and "Bottom bar" tablet layouts. A selected room shows its controls (no popup); with no room it shows the weather and / or the active media.
+  // Side panel of the "Top bar" and "Bottom bar" tablet layouts. A selected room shows its controls (no popup); with no room it shows what is playing and the room last controlled (or the weather / media, when chosen in Status).
   import Icon from './Icon.svelte';
   import RoomControls from './RoomControls.svelte';
   import WeatherCard from './WeatherCard.svelte';
   import NowPlayingCard from './NowPlayingCard.svelte';
   import { store } from '../lib/store.svelte';
+  import RoomFocus from './RoomFocus.svelte';
+  import { activePlayers, focusRoom } from '../lib/model';
   import { ui } from '../lib/ui.svelte';
   import type { PanelContent, SideSlot } from '../lib/layout';
   let { slot, roomId, idle, fold = false }: { slot: SideSlot; roomId: number | null; idle: PanelContent; fold?: boolean } = $props();
   const room = $derived(roomId === null ? undefined : store.data.rooms.find((r) => r.id === roomId));
+  const focus = $derived(focusRoom(store.data, store.lastRoom));
   const left = $derived(slot === 'room-left');
 </script>
 {#if slot !== 'none'}
@@ -16,6 +19,10 @@
     {#if slot === 'idle'}
       {#if !fold}<div class="tools"><button class="mini" aria-label="Hide the side panel" onclick={() => (ui.panelCollapsed = true)}><Icon name="chevron" size="sm" /></button></div>{/if}
       {#if idle === 'none'}<div class="card hintcard"><div class="card-title">Home</div><div class="hint">Tap a room on the plan to see its controls here.</div></div>{/if}
+      {#if idle === 'home'}
+        {#each activePlayers(store.data.players) as p (p.id)}<NowPlayingCard player={p} compact />{/each}
+        {#if focus !== null}<RoomFocus roomId={focus} last={focus === store.lastRoom} onopen={() => ui.selectRoom(focus)} />{/if}
+      {/if}
       {#if idle === 'weather' || idle === 'both'}<WeatherCard />{/if}
       {#if idle === 'media' || idle === 'both'}<NowPlayingCard />{/if}
     {:else}

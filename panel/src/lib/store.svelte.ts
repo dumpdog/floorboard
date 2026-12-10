@@ -11,6 +11,11 @@ import { armCommand, disarmCommand, SecurityRequests } from './security';
 import { parseHash, type Route } from './route';
 import { SaveTracker } from './floorplan/remote';
 
+const LAST_ROOM_KEY = 'fb_last_room';
+function readLastRoom(): number | null {
+  try { const n = Number.parseInt(localStorage.getItem(LAST_ROOM_KEY) ?? '', 10); return Number.isFinite(n) ? n : null; } catch { return null; }
+}
+
 class Store {
   data: ModelData = $state(emptyModel());
   online = $state(false);
@@ -23,6 +28,14 @@ class Store {
   transportLabel = $state('');
   /** ticks every second so progress bars and "ago" labels move */
   tick = $state(Date.now());
+
+  /** Room whose lights, climate, scenes or media were last controlled from this device (Home shows it under the media). */
+  lastRoom = $state<number | null>(readLastRoom());
+  private used(x: { roomId: number } | undefined): void {
+    if (!x || x.roomId === this.lastRoom) return;
+    this.lastRoom = x.roomId;
+    try { localStorage.setItem(LAST_ROOM_KEY, String(x.roomId)); } catch { /* storage may be blocked */ }
+  }
 
   private bus: BusClient | null = null;
   private transport: Transport | null = null;
@@ -105,30 +118,33 @@ class Store {
 
   setLight(id: number, level: number, final = false): void {
     const l = this.data.lights.find((x) => x.id === id); if (!l) return;
-    l.level = level; l.on = level > 0;
+    this.used(l); l.level = level; l.on = level > 0;
     this.sendLimited('light' + id, { cmd: 'light.set', id, level });
     if (final) this.flush('light' + id);
   }
   toggleLight(id: number): void {
     const l = this.data.lights.find((x) => x.id === id); if (!l) return;
+    this.used(l);
     const on = !l.on; l.on = on; if (!on) l.level = 0; else if (l.level === 0) l.level = 1;
     this.send({ cmd: on ? 'light.on' : 'light.off', id });
   }
   /** Switch off every light that is on in a room (the quick "all off" of the Rooms view). */
-  roomLightsOff(roomId: number): void { for (const id of lightsOnIds(this.data, roomId)) { this.send({ cmd: 'light.off', id }); const l = this.data.lights.find((x) => x.id === id); if (l) { l.on = false; l.level = 0; } } }
+  roomLightsOff(roomId: number): void { this.used({ roomId }); for (const id of lightsOnIds(this.data, roomId)) { this.send({ cmd: 'light.off', id }); const l = this.data.lights.find((x) => x.id === id); if (l) { l.on = false; l.level = 0; } } }
   /** Setpoint press: optimistic local value, rate limited, final value always sent. The driver may clamp or move the other setpoint (deadband): the next delta shows the truth. */
   setThermostatSetpoint(id: number, which: 'single' | 'heat' | 'cool', value: number, final = true): void {
     const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;
+    this.used(t);
     if (which === 'heat') t.setpointHeat = value; else if (which === 'cool') t.setpointCool = value; else t.setpoint = value;
     this.sendLimited('climate' + id + which, { cmd: 'climate.setpoint', id, which, value });
     if (final) this.flush('climate' + id + which);
   }
   setThermostatMode(id: number, mode: string): void {
     const t = this.data.thermostats.find((x) => x.id === id); if (t) t.mode = mode;
+    this.used(t);
     this.send({ cmd: 'climate.mode', id, mode });
   }
-  recallScene(id: number): void { this.send({ cmd: 'scene.recall', id }); }
-  mediaPower(id: number, on: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.power = on ? 'on' : 'off'; this.send({ cmd: 'media.power', id, on }); }
+  recallScene(id: number): void { this.used(this.data.scenes.find((x) => x.id === id)); this.send({ cmd: 'scene.recall', id }); }
+  mediaPower(id: number, on: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.power = on ? 'on' : 'off'; this.used(m); this.send({ cmd: 'media.power', id, on }); }
   mediaSource(id: number, sourceId: number): void { const m = this.data.media.find((x) => x.id === id); if (m) m.sourceId = sourceId; this.send({ cmd: 'media.source', id, sourceId }); }
   /** Join room `id` to the group of room `targetId` (host: same source, room powered on). */
   mediaJoin(id: number, targetId: number): void {
@@ -147,10 +163,11 @@ class Store {
   }
   mediaVolume(id: number, volume: number, final = false): void {
     const m = this.data.media.find((x) => x.id === id); if (m) m.volume = volume;
+    this.used(m);
     this.sendLimited('vol' + id, { cmd: 'media.volume', id, volume });
     if (final) this.flush('vol' + id);
   }
-  mediaMute(id: number, muted: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.muted = muted; this.send({ cmd: 'media.mute', id, muted }); }
+  mediaMute(id: number, muted: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.muted = muted; this.used(m); this.send({ cmd: 'media.mute', id, muted }); }
   playerTransport(player: string, action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek', positionMs?: number): void {
     this.send({ cmd: 'player.transport', player, action, ...(positionMs === undefined ? {} : { positionMs }) });
   }

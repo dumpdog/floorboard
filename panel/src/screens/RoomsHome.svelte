@@ -1,15 +1,20 @@
 <script lang="ts">
-  // Home as a list of rooms (phones): weather on top, then one card per room with the lights that are on, the temperature and what is playing.
+  // Home as a list of rooms (phones): what is playing, the room last controlled, favourites, then one card per room with the lights that are on, the temperature and what is playing; the weather is one line at the end.
   import Icon from '../components/Icon.svelte';
-  import WeatherCard from '../components/WeatherCard.svelte';
+  import WeatherIcon from '../components/WeatherIcon.svelte';
+  import NowPlayingCard from '../components/NowPlayingCard.svelte';
+  import RoomFocus from '../components/RoomFocus.svelte';
   import FavouritesRow from '../components/FavouritesRow.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { store } from '../lib/store.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
   import { matchAll } from '../lib/floorplan/match';
   import { groupRoomsByFloor } from '../lib/floorplan/floors';
   import { ui } from '../lib/ui.svelte';
-  import { fmtTemp, lightsOn, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
+  import { activePlayers, focusRoom, fmtTemp, lightsOn, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
+
+  import { weatherOptions } from '../lib/weatherprefs.svelte';
+  import { conditionLabel, fmtDeg, fmtWeatherTemp, iconAt, pickWeather } from '../lib/weather';
 
   const d = $derived(store.data);
   const rooms = $derived(d.rooms.map((r) => {
@@ -18,11 +23,16 @@
   }).filter((x) => x.n > 0));
   // with more than one floor the cards sit under floor headings (highest level first, rooms that are not on the plan under Other)
   const groups = $derived(groupRoomsByFloor(rooms, floorplan.doc, floorplan.doc ? matchAll(floorplan.doc, d).rooms : []));
+  // The focus room changes when Home opens or a popup closes, not while a finger is on the page: the cards below must not move under it.
+  let focus = $state<number | null>(null);
+  $effect(() => { if (d.loaded && ui.popup === null) focus = untrack(() => focusRoom(store.data, store.lastRoom)); });
+  const w = $derived(pickWeather(d.weather, weatherOptions.prefs));
   onMount(() => { void floorplan.load(); });
 </script>
 
 <div class="rh">
-  <WeatherCard />
+  {#each activePlayers(d.players) as p (p.id)}<NowPlayingCard player={p} compact />{/each}
+  {#if focus !== null}{@const id = focus}<RoomFocus roomId={id} last={id === store.lastRoom} onopen={() => ui.open({ t: 'room', roomId: id })} />{/if}
   <FavouritesRow wrap />
   {#if !d.loaded}
     <div class="card empty">Loading the house from the host...</div>
@@ -51,9 +61,17 @@
     </div>
     {/each}
   {/if}
+  {#if w}
+    <button class="wl" data-testid="weather-line" aria-label="Weather" onclick={() => ui.open({ t: 'weather' })}>
+      <WeatherIcon name={iconAt(w.condition, null, new Date(store.tick).getHours())} size="sm" /><b>{fmtWeatherTemp(w.temperature, w.unit, 0)}</b><span>{conditionLabel(w.condition)}</span>
+      {#if w.daily[0]}<span class="hl">{fmtDeg(w.daily[0].high)} / {fmtDeg(w.daily[0].low)}</span>{/if}
+    </button>
+  {/if}
 </div>
 
 <style>
+  .wl { flex: none; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; border-radius: 24px; background: var(--glass-1); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
+  .wl b { font-weight: 500; } .wl span { color: var(--muted); } .wl .hl { margin-left: auto; }
   .rh { display: flex; flex-direction: column; gap: var(--s4); }
   .fh { margin: var(--s2) 4px calc(var(--s3) * -1 + 4px); font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
   .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--s3); }

@@ -4,8 +4,15 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Panel after the first use on an iPhone Duo** (no bus change)
+- Home: the focus is what is playing and then the room last controlled from this device, with its controls; the same two cards fill the side panel (setting Auto). The weather is one line at the end of the list.
+- Scrolling: a vertical swipe that starts on a slider or a thermostat ring scrolls the page and changes nothing. Sliders react to a sideways drag or a tap, the thermostat ring only to its handles.
+- Media on phones: one scroll area for the whole page, volume and zones directly under the buttons, a low strip instead of an empty square when there is no cover, no seek bar for sources without a length, no drop shadows between the panels.
+- Climate on phones and in the app: small cards with the ring beside its buttons.
+- No scrollbars on touch screens. In the app, pages scroll to the edge of the screen instead of being cut off at the safe area.
+
 **iPhone app**
-- New native app in `app/ios` (Swift, built with xtool on Linux or WSL): finds and remembers the host, shows the panel with the system's tab bar and toolbar, and tells the panel where the fold of an iPhone Duo is. Replaces the prepared Capacitor iOS project. Not yet run on a phone. See [app/IOS.md](app/IOS.md).
+- New native app in `app/ios` (Swift, built with xtool on Linux or WSL): finds and remembers the host, shows the panel with the system's tab bar and toolbar, and tells the panel where the fold of an iPhone Duo is. Replaces the prepared Capacitor iOS project. First run on an iPhone Duo 2026-12-09. See [app/IOS.md](app/IOS.md).
 
 **iOS app shell / iPhone Duo** (no bus change; [docs/NATIVE-BRIDGE.md](docs/NATIVE-BRIDGE.md))
 - Bridge to the iOS shell (`lib/native.svelte.ts`): tabs, toolbar, modal and theme messages (deduplicated, capped), tab, toolbar and layout events. With `nav` the panel draws no navigation of its own.

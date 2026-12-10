@@ -27,7 +27,7 @@ Only the `tablet` layout has a choice (set it on the **Status** page, card **Tab
 | **Top bar** | a glass bar along the top: clock, pages, favourites, Scenes and Status buttons | plan between two side panels |
 | **Bottom bar** | the same bar along the bottom (in Safari on iPad it leaves room for Safari's floating buttons) | plan between two side panels |
 
-**Side panels (Top bar and Bottom bar).** Tap a room on the plan: its controls show in the panels instead of a popup. On a wide screen (1180 px or more) the thermostat and media sit in a panel on the left and the light sliders and scenes on the right; on a narrower one everything is in one right panel. Tap the room again, or the cross, to deselect. The chevron button hides the panel (a round button brings it back); the plan stays the main view. With **no room selected** the right panel shows the weather and / or the active music, set under **Side panel when no room is selected**: Auto (music while something plays, else weather), Weather, Media, Both, Nothing. Other pages (Devices, Media, Climate, Security) use the full width. The links `#/room/<id>` select the room.
+**Side panels (Top bar and Bottom bar).** Tap a room on the plan: its controls show in the panels instead of a popup. On a wide screen (1180 px or more) the thermostat and media sit in a panel on the left and the light sliders and scenes on the right; on a narrower one everything is in one right panel. Tap the room again, or the cross, to deselect. The chevron button hides the panel (a round button brings it back); the plan stays the main view. With **no room selected** the right panel shows the weather and / or the active music, set under **Side panel when no room is selected**: Auto (what is playing and the room last controlled), Weather, Media, Both, Nothing. Other pages (Devices, Media, Climate, Security) use the full width. The links `#/room/<id>` select the room.
 
 `?layout=sidebar`, `?layout=top` or `?layout=bottom` forces a layout for one page load (it beats the stored choice). Phones and foldables ignore it; foldables keep their own bottom bar.
 
@@ -73,11 +73,11 @@ The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a
 
 ## Home: Rooms list
 
-On phones, and on a foldable when you pick **Rooms**, Home is a list: the weather card on top, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"). The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
+On phones, and on a foldable when you pick **Rooms**, Home is a list: what is playing (with its buttons and volume), the room you last controlled from this device (its lights as sliders, setpoint and scenes), your favourites, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"). The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
 
 ## Weather
 
-Weather comes from Home Assistant `weather` entities. It shows as a chip in the tablet sidebar (or as a card in the side panel of the bar layouts) (tap it for the forecast popup) and as a card at the top of the Rooms list. The gear button on the card opens the options of this device:
+Weather comes from Home Assistant `weather` entities. It shows as a chip in the tablet sidebar (or as a card in the side panel of the bar layouts) (tap it for the forecast popup) and as one line at the end of the Rooms list (tap it for the forecast). The gear button on the card opens the options of this device:
 
 | Option | Values |
 |---|---|
@@ -101,13 +101,13 @@ An offline player shows a notice and returns by itself when the host reaches it 
 
 ## Climate and thermostats
 
-Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
+Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag a handle on the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
 
 ## In the app / iPhone Duo
 
 The iOS app shows the panel in a web view and draws the real tab bar and toolbar itself ([NATIVE-BRIDGE.md](NATIVE-BRIDGE.md)). Then the panel has no navigation of its own: Home keeps its Rooms | Plan switch, the weather and now playing are in the side panel next to the plan (tablet form and folds), favourites sit in a slim row on the plan, and the Status page shows **Change server** (any app that defines `FloorboardApp.openSetup`, Android too).
 
-- An upright 669x951 inner display counts as `foldable-open`; landscape 951x669 is `tablet` and shows the plan with the side panel of the selected room (or weather / media).
+- An upright 669x951 inner display counts as `foldable-open`; landscape 951x669 is `tablet` and shows the plan with the side panel of the selected room (or what is playing and the room last controlled).
 - With the fold active (book pose): the plan on the left page, the side panel on the right page, Media has the cover on the left and the library and volume on the right, Climate one card per page, popups on the right page. Laptop pose: the same, above and below the fold.
 - The room shown in the side panel is outlined on the plan.
 - All four safe-area edges are respected (`--sa-t/-r/-b/-l`), also with the side strip on the left or right.
@@ -145,6 +145,7 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | `fb_tablet` | tablet layout and side panel choice: `{"layout":"top","sidePanel":"auto"}` |
 | `fb_favourites` | favourite quick actions in order: `[{"k":"scene","id":12},{"k":"light","id":7}]` (`k`: `scene`, `light`, `roomoff`, `media`) |
 | `fb_weather` | weather options: `{"entity":"<name>","show":"both"}` |
+| `fb_last_room` | id of the room last controlled from this device (Home shows it under the media) |
 | `hp_floorplan` | the unsaved floor plan draft from edit mode |
 | `hp_floor` | the last floor viewed, per plan |
 

@@ -4,28 +4,38 @@
   import Slider from './Slider.svelte';
   import { store } from '../lib/store.svelte';
   import { activePlayer, formatTime, interpolatePosition } from '../lib/model';
-  const p = $derived(activePlayer(store.data.players));
+  import { groupMembers, zonesFor } from '../lib/zones';
+  import type { Player } from '../lib/protocol';
+  // compact (Home): cover beside the title and buttons, volume below. Without `player` it follows the active one.
+  let { player, compact = false }: { player?: Player; compact?: boolean } = $props();
+  const p = $derived(player ?? activePlayer(store.data.players));
+  const where = $derived(p ? groupMembers(zonesFor(store.data.media, p.id), p.id).map((z) => z.m.name).join(', ') || p.name : '');
   const pos = $derived(p ? interpolatePosition(p, store.tick) : 0);
   const idle = $derived(!p || p.state === 'stopped');
 </script>
 {#if p}
-  <section class="npc card" data-testid="panel-now-playing" aria-label="Now playing">
+  <section class="npc card" class:compact data-testid="panel-now-playing" aria-label="Now playing">
     <button class="cover" aria-label="Open Media" onclick={() => store.go({ page: 'media' })}>
       {#if p.artUrl && !idle}<img src={store.artSrc(p.artUrl)} alt="" />{:else}<Icon name="media" size="lg" />{/if}
     </button>
     <div class="meta">
       <div class="ttl">{idle ? 'Nothing playing' : p.title || p.name}</div>
-      <div class="sub">{idle ? p.name : [p.artist, p.album].filter(Boolean).join(' · ') || p.name}</div>
+      <div class="sub">{idle ? p.name : (compact ? [p.artist, where] : [p.artist, p.album]).filter(Boolean).join(' · ') || p.name}</div>
     </div>
+    {#if !compact && p.durationMs > 0}
     <div class="seek">
       <Slider value={p.durationMs > 0 ? Math.min(1, pos / p.durationMs) : 0} label="Seek" disabled={!store.online || p.durationMs <= 0 || idle} onchange={(v, fin) => { if (fin) store.playerSeek(p.id, v); }} />
     </div>
     <div class="times"><span>{formatTime(pos)}</span><span>{p.durationMs > 0 ? formatTime(p.durationMs) : '--:--'}</span></div>
+    {/if}
     <div class="tr">
       <button class="rb" aria-label="Previous" disabled={!p.canPrev || !store.online} onclick={() => store.playerTransport(p.id, 'prev')}><Icon name="prev" /></button>
       <button class="rb main" aria-label={p.state === 'playing' ? 'Pause' : 'Play'} disabled={!store.online} onclick={() => store.playerTransport(p.id, 'playPause')}><Icon name={p.state === 'playing' ? 'pause' : 'play'} /></button>
       <button class="rb" aria-label="Next" disabled={!p.canNext || !store.online} onclick={() => store.playerTransport(p.id, 'next')}><Icon name="next" /></button>
     </div>
+    {#if compact && p.volume !== null && p.volume !== undefined}
+      <div class="vol"><Icon name={p.volume === 0 ? 'mute' : 'speaker'} size="sm" /><Slider value={p.volume} label="{p.name} volume" disabled={!store.online} onchange={(v, fin) => store.playerVolume(p.id, v, fin)} /><span class="pct">{Math.round(p.volume * 100)}%</span></div>
+    {/if}
   </section>
 {/if}
 <style>
@@ -42,4 +52,14 @@
   .rb:active { transform: scale(.92); background: var(--glass-3); }
   .rb.main { width: 62px; height: 62px; background: var(--ink); color: var(--canvas); }
   .rb:disabled { opacity: .4; }
+  .rb { flex: none; }
+  .compact { --cv: 112px; display: grid; grid-template-columns: var(--cv) minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 8px var(--s4); padding: 14px; flex: none; }
+  .compact .cover { grid-row: 1 / 3; width: var(--cv); }
+  .compact .meta { align-self: end; padding: 0; }
+  .compact .tr { justify-content: flex-start; gap: 8px; }
+  .compact .rb { width: 44px; height: 44px; } .compact .rb.main { width: 52px; height: 52px; }
+  .vol { grid-column: 1 / -1; display: flex; align-items: center; padding: 0 4px; }
+  :global(.sp) .compact { --cv: 92px; column-gap: 12px; }
+  :global(.sp) .compact .tr { gap: 4px; }
+  @media (max-width: 800px) { :global(.sp:not(.fold)) .compact { --cv: 64px; } }
 </style>

@@ -30,6 +30,10 @@ describe('side panel content', () => {
     expect(idlePanelContent('auto', have(false, false))).toBe('none');
     expect(idlePanelContent('auto', have(false, true))).toBe('media');
   });
+  it('auto shows the home overview (media, last room) whenever there is a room to show', () => {
+    expect(idlePanelContent('auto', { ...have(true, false, true), room: true })).toBe('home');
+    expect(idlePanelContent('weather', { ...have(true, true), room: true })).toBe('weather');
+  });
   it('weather and media only show what exists', () => {
     expect(idlePanelContent('weather', have(true, true))).toBe('weather');
     expect(idlePanelContent('weather', have(false, true))).toBe('none');

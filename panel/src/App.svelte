@@ -22,7 +22,7 @@
   import { native, foldBox } from './lib/native.svelte';
   import { usesBottomNav } from './lib/formfactor';
   import { idlePanelContent, planSidePanels } from './lib/layout';
-  import { activePlayer, roomMedia, roomThermostats, roomLights, roomScenes } from './lib/model';
+  import { activePlayer, focusRoom, roomMedia, roomThermostats, roomLights, roomScenes } from './lib/model';
 
   const route = $derived(store.route);
   const np = $derived(store.data.players.find((x) => x.online && x.state !== 'stopped' && x.artUrl) ?? store.data.players.find((x) => x.online && x.artUrl));
@@ -41,7 +41,7 @@
   let rowW = $state(1200);
   const d = $derived(store.data);
   const roomId = $derived(ui.selectedRoom !== null && d.rooms.some((r) => r.id === ui.selectedRoom) ? ui.selectedRoom : null);
-  const idle = $derived(idlePanelContent(ui.tablet.sidePanel, { weather: d.weather.length > 0, playing: d.players.some((p) => p.online && p.state === 'playing'), player: !!activePlayer(d.players) }));
+  const idle = $derived(idlePanelContent(ui.tablet.sidePanel, { weather: d.weather.length > 0, playing: d.players.some((p) => p.online && p.state === 'playing'), player: !!activePlayer(d.players), room: focusRoom(d, store.lastRoom) !== null }));
   const panels = $derived(planSidePanels({
     width: foldAxis ? 0 : rowW, roomSelected: roomId !== null, idle, collapsed: ui.panelCollapsed && foldAxis === null,
     roomHasLeft: roomId !== null && (roomThermostats(d, roomId).length > 0 || roomMedia(d, roomId).length > 0),
@@ -87,7 +87,7 @@
     <!-- one structure for every layout, so rotating or folding never remounts the page -->
     <div class="stage-row" class:folded data-testid="stage" bind:clientWidth={rowW} use:foldBox={{ fold: folded ? fold : null }}>
       {#if panelAvailable && !folded}<SidePanel slot={panels.left} {roomId} {idle} />{/if}
-      <main class="content" class:bleed={plan} class:fit={route.page === 'media'} class:hasfav={favRow}>
+      <main class="content" class:bleed={plan} class:fit={route.page === 'media'} class:hasfav={favRow} class:pull={nav && !plan && foldAxis !== 'horizontal'} class:pullt={!(formBn && home) && store.online}>
         {#if favRow}<div class="favrow"><FavouritesRow /></div>{/if}
         {@render pages()}
       </main>

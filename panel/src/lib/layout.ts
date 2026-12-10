@@ -32,16 +32,17 @@ export function resolveLayout(form: FormFactor, param: string | null | undefined
   return parseLayout(param) ?? stored;
 }
 
-export type PanelContent = 'weather' | 'media' | 'both' | 'none';
+/** `home` = what is playing, then the room last controlled. */
+export type PanelContent = 'home' | 'weather' | 'media' | 'both' | 'none';
 
 /** Side panel content with no room selected. Auto: music when a player is playing, else the weather. */
-export function idlePanelContent(mode: SidePanelMode, have: { weather: boolean; playing: boolean; player: boolean }): PanelContent {
+export function idlePanelContent(mode: SidePanelMode, have: { weather: boolean; playing: boolean; player: boolean; room?: boolean }): PanelContent {
   switch (mode) {
     case 'none': return 'none';
     case 'weather': return have.weather ? 'weather' : 'none';
     case 'media': return have.player ? 'media' : 'none';
     case 'both': return have.weather && have.player ? 'both' : have.weather ? 'weather' : have.player ? 'media' : 'none';
-    default: return have.playing ? 'media' : have.weather ? 'weather' : 'none';
+    default: return have.room ? 'home' : have.playing ? 'media' : have.weather ? 'weather' : 'none';
   }
 }
 

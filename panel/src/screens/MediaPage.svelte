@@ -40,10 +40,12 @@
   const narrow = $derived(libW < 470), stack = $derived(!fv && !fh && (mpW < 520 || (mpW < 760 && mpH > mpW * 1.15) || mpH < 400));
   // upright tablets and foldables: art, library and volume fit the page without scrolling (the library keeps at least 200 px)
   let s2H = $state(110);
-  const fitSide = $derived(mpH - 76 - 200 - 40 - s2H);
+  const fitSide = $derived(mpH - 90 - 200 - 40 - s2H);
   const fits = $derived(stack && ui.form !== 'phone' && ui.form !== 'phone-landscape' && fitSide >= 220);
   /** The cover is always a square: as wide as its column, but never so big that art + transport bar overflow the page height. */
-  const side = $derived(fh ? Math.max(120, Math.min(mpW - 8, (tr?.first ?? mpH / 2) - 90)) : fits ? Math.min(440, mpW - 8, fitSide) : stack ? Math.max(160, Math.min(440, mpW - 8, mpH - 92)) : Math.max(200, Math.min(artW, mpH - 100)));
+  const side = $derived(fh ? Math.max(120, Math.min(mpW - 8, (tr?.first ?? mpH / 2) - 90)) : fits ? Math.min(440, mpW - 8, fitSide) : stack ? Math.max(160, Math.min(440, mpW - 8, mpH * 0.5)) : Math.max(200, Math.min(artW, mpH - 100)));
+  /** Scrolling page and no cover (TV, line-in): a low strip with the title instead of a large empty square. */
+  const bare = $derived(stack && !fits && !!p && !p.artUrl && p.state !== 'stopped');
 
   // ---- search: debounced 300 ms while typing, Enter searches at once, X clears and goes back
   let q = $state(''); let timer: ReturnType<typeof setTimeout> | null = null;
@@ -125,9 +127,10 @@
     </div>
   </section>
 {:else}
-  <div class="mp" class:stack class:slim={!stack && mpW < 700} class:fits class:fv class:fh bind:clientWidth={mpW} bind:clientHeight={mpH} use:foldBox={{ fold: native.axis ? native.fold : null, on: (t) => (tr = t) }}>
-    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${(idle && !fits ? 560 : side) + 76}px` : undefined}>
-      <div class="stage" style={idle ? undefined : `width: ${side}px; height: ${side}px`}>
+  <div class="mpw" bind:clientWidth={mpW} bind:clientHeight={mpH}>
+  <div class="mp" class:stack class:scroll={stack && !fits} class:slim={!stack && mpW < 700} class:fits class:fv class:fh use:foldBox={{ fold: native.axis ? native.fold : null, on: (t) => (tr = t) }}>
+    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack && idle ? `height: ${fits ? side + 90 : Math.min(560, Math.max(320, mpH - 40))}px` : undefined}>
+      <div class="stage" class:bare style={idle || bare ? undefined : `width: ${side}px; height: ${side}px`}>
       {#if idle}
         <div class="recent glass" data-testid="recent">
           <div class="rh"><span class="rt">{rs?.path === 'recent-added' ? 'Recently added' : 'Recently played'}</span><button class="more-l" onclick={moreRecent}>More<Icon name="chevron" size="sm" /></button></div>
@@ -154,10 +157,12 @@
           <div class="ttl">{p.title || 'Nothing playing'}</div>
           <div class="sub">{[p.artist, p.album].filter(Boolean).join(' · ') || p.name}</div>
         </div>
+        {#if p.durationMs > 0}
         <div class="seek" data-testid="seek">
           <Slider value={p.durationMs > 0 ? Math.min(1, pos / p.durationMs) : 0} label="Seek" disabled={!store.online || p.durationMs <= 0 || p.state === 'stopped'} onchange={(v, fin) => { if (fin) store.playerSeek(p.id, v); }} />
         </div>
         <div class="times"><span>{formatTime(pos)}</span><span>{p.durationMs > 0 ? formatTime(p.durationMs) : '--:--'}</span></div>
+        {/if}
       </div>
       </div>
       <div class="transport glass" data-testid="transport" style={idle ? undefined : `width: ${Math.max(side, artW < 340 ? 300 : 340)}px; max-width: 100%`}>
@@ -258,16 +263,28 @@
     </section>
 
   </div>
+  </div>
 {/if}
 
 <style>
   .offline .big-t { font-size: 26px; font-weight: 300; }
   .grow-l { margin-left: auto; }
-  .mp { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(320px, 32vw, 520px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 14px 20px; padding: 4px 4px 0 0; }
+  /* large panels without a drop shadow: next to each other (and at the edge of a scroll area) the shadows showed as dark bands */
+  .mpw { --glass-shadow: 0 0 0 transparent; position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; }
+  .mp { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: clamp(320px, 32vw, 520px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 14px 20px; padding: 4px 4px 0 0; }
   .mp.slim { grid-template-columns: minmax(250px, 42fr) minmax(0, 58fr); column-gap: 14px; }
-  .mp.stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-y: auto; align-content: start; padding-right: 0; padding-bottom: 96px; }
+  .mp.stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-content: start; padding: 0; }
+  /* One scroll area, as large as the page itself including its margins: the library is part of it, not a second scroll area inside. */
+  .mp.scroll { display: flex; flex-direction: column; position: absolute; inset: calc(-1 * (var(--ct) + var(--bt))) calc(-1 * var(--cr)) calc(-1 * (var(--cb) + var(--bb))) calc(-1 * var(--cl)); padding: calc(var(--ct) + var(--bt)) var(--cr) calc(var(--cb) + var(--bb)) var(--cl); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  .mp.scroll > section { flex: none; }
+  .mp.scroll .side2 { order: 1; }
+  .mp.scroll .lib { order: 2; min-height: 0; max-height: none; overflow: visible; }
+  .mp.scroll .blist { overflow: visible; flex: none; }
+  .stage.bare { width: 100%; height: 132px; }
+  .stage.bare .noart { inset: 0 18px auto auto; height: 100%; }
+  .stage.bare .over { top: 0; justify-content: center; padding: 0 76px 0 20px; background: none; }
   .art { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 0; min-width: 0; }
-  .stage { flex: none; max-width: 100%; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
+  .stage { flex: none; max-width: 100%; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); box-shadow: inset 0 0 0 1px var(--glass-edge); }
   .mp.fits { overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 8px; }
   .mp.fits .lib { min-height: 0; max-height: none; }
   .mp.fv { grid-template-columns: var(--f1) var(--fg) minmax(0, 1fr); column-gap: 0; padding-right: 0; }
@@ -329,7 +346,7 @@
   .one { position: absolute; font-size: 11px; font-weight: 700; right: 11px; bottom: 10px; }
 
   .lib { grid-column: 2; grid-row: 1; border-radius: 30px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; padding-top: 10px; }
-  .stack .lib { grid-column: 1; grid-row: auto; min-height: 460px; max-height: 70vh; }
+  .stack .lib { grid-column: 1; grid-row: auto; }
   .lib .search { margin: 0 12px 4px; }
   .lh { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 14px 8px 16px; flex: none; }
   .lh-top { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }

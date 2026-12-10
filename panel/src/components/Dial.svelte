@@ -7,7 +7,7 @@
   import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from '../lib/dial';
   import type { Thermostat } from '../lib/protocol';
 
-  let { t, compact = false, uniform = false }: { t: Thermostat; compact?: boolean; uniform?: boolean } = $props();
+  let { t, compact = false, uniform = false, small = false }: { t: Thermostat; compact?: boolean; uniform?: boolean; small?: boolean } = $props();
   type Which = 'single' | 'heat' | 'cool';
   const off = $derived(!t.online || !store.online);
   const range = $derived(dialRange(t.units));
@@ -33,16 +33,15 @@
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
     return pointToValue(C, C, p.x, p.y, range.min, range.max, t.step || 1);
   }
-  function down(e: PointerEvent) {
-    if (off || handles.length === 0) return;
-    const v = touchValue(e);
-    // nearest handle wins
-    drag = handles.filter((h) => h.value !== null).sort((a, b) => Math.abs((a.value ?? 0) - v) - Math.abs((b.value ?? 0) - v))[0]?.which ?? null;
-    if (!drag) return;
-    svg.setPointerCapture(e.pointerId); apply(v, false);
+  // Only a handle takes a drag: the rest of the ring belongs to the page, so a swipe across a dial scrolls and never changes a setpoint.
+  let last = 0;
+  function down(e: PointerEvent, which: Which, value: number) {
+    if (off) return;
+    drag = which; last = value;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
-  function move(e: PointerEvent) { if (drag && svg.hasPointerCapture(e.pointerId)) apply(touchValue(e), false); }
-  function up(e: PointerEvent) { if (!drag) return; apply(touchValue(e), true); drag = null; }
+  function move(e: PointerEvent) { if (drag) { last = touchValue(e); apply(last, false); } }
+  function up() { if (!drag) return; apply(last, true); drag = null; }
   function apply(v: number, final: boolean) {
     if (!drag) return;
     let x = v;
@@ -54,9 +53,9 @@
   const status = $derived(!t.online ? 'Offline' : t.mode ? modeLabel(t.mode) : 'Off');
 </script>
 
-<div class="dial" class:compact class:uni={uniform}>
+<div class="dial" class:compact class:uni={uniform} class:small class:few={t.availableModes.length <= 2}>
   <div class="ring">
-    <svg bind:this={svg} viewBox="0 18 300 244" role="group" aria-label="{t.name} dial" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    <svg bind:this={svg} viewBox="0 18 300 244" role="group" aria-label="{t.name} dial">
       <path d={arcPath(C, C, R, 135, 405)} class="track" />
       {#if lit}<path d={lit} class="lit" style="stroke: {tone}" />{/if}
       {#if tempAng !== null}{@const p = polar(C, C, R - 20, tempAng)}<circle class="cur" cx={p.x} cy={p.y} r="5" />{/if}
@@ -64,6 +63,10 @@
         {#if h.value !== null}{@const p = polar(C, C, R, ang(h.value))}<circle class="handle" cx={p.x} cy={p.y} r="12" style="fill: {h.which === 'cool' ? '#4fc3f7' : h.which === 'heat' ? '#ffab40' : '#fff'}" />{/if}
       {/each}
     </svg>
+    {#each handles as h (h.which)}
+      {#if h.value !== null}{@const p = polar(C, C, R, ang(h.value))}
+        <div class="grab" aria-hidden="true" data-testid="dial-handle" style="left: {p.x / 3}%; top: {(p.y - 18) / 2.44}%" onpointerdown={(e) => down(e, h.which, h.value!)} onpointermove={move} onpointerup={up} onpointercancel={up}></div>{/if}
+    {/each}
     <div class="center">
       <div class="mode">{status}</div>
       <div class="big"><span class="w">{temp.whole}</span>{#if temp.whole !== '--'}<sup><span class="u">°{t.units}</span>{#if temp.frac}<span class="f">.{temp.frac}</span>{/if}</sup>{/if}</div>
@@ -98,7 +101,8 @@
   .uni .v { min-width: 40px; }
   .uni .sp :global(.btn.icon-only) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .uni .modes { margin-top: auto; min-height: 44px; }
-  svg { width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+  svg { width: 100%; height: 100%; }
+  .grab { position: absolute; z-index: 1; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; touch-action: none; cursor: grab; }
   .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 14; stroke-linecap: round; }
   .lit { fill: none; stroke-width: 14; stroke-linecap: round; opacity: .9; }
   .cur { fill: var(--ink); opacity: .85; }
@@ -116,4 +120,18 @@
   .v .l { font-size: 12px; color: var(--muted); }
   .v .n { font-size: 22px; font-variant-numeric: tabular-nums; }
   .modes { justify-content: center; }
+  /* Climate on phones and in the app: a small ring with the buttons beside it, so several thermostats fit on the screen */
+  .small { --w: 138px; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); gap: 10px var(--s4); align-items: center; justify-items: center; }
+  .small .name { display: none; }
+  .small .mode { font-size: 12px; }
+  .small .big { font-size: 36px; } .small sup { font-size: 13px; }
+  .small .sps { flex-direction: column; gap: 6px; }
+  .small .sp :global(.btn.icon-only) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
+  .small .v { min-width: 52px; }
+  .small .modes { grid-column: 1 / -1; gap: 6px; }
+  .small .modes .chip { padding: 0 13px; }
+  .small.few .modes { grid-column: 2; }
+  .small.few .ring { grid-row: 1 / span 2; }
+  .small.few .sps:empty { display: none; }
+  .small.few:not(:has(.sp)) .modes { grid-row: 1 / span 2; }
 </style>
