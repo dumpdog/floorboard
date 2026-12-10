@@ -75,3 +75,18 @@ describe('bottom navigation items', () => {
     expect(scrollEdges(200, 360, 560)).toEqual({ start: true, end: false });
   });
 });
+
+describe('form factor: iPhone Duo and iPads', () => {
+  it('an upright near-square inner display is foldable-open, landscape stays tablet', () => {
+    expect(formFactor(669, 951)).toBe('foldable-open');
+    expect(formFactor(951, 669)).toBe('tablet');
+    expect(formFactor(951, 585)).toBe('tablet');
+  });
+  it('the outer display is a phone', () => {
+    expect(formFactor(466, 678)).toBe('phone');
+    expect(formFactor(678, 466)).toBe('phone-landscape');
+  });
+  it('iPads do not change', () => {
+    for (const [w, h] of [[744, 1133], [820, 1180], [1024, 1366], [1366, 1024]] as const) expect(formFactor(w, h)).toBe('tablet');
+  });
+});

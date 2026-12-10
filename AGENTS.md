@@ -6,7 +6,7 @@ This guide is for a coding agent, or a person working like one. It covers two jo
 2. **Extending the app**: new device types, pages and sources.
 
 Read [README.md](README.md) first (it indexes every document), then [docs/STATE-BUS.md](docs/STATE-BUS.md) (the contract between host and panel) and
-[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format). Build, test and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); what the panel does for a user is in [docs/PANEL.md](docs/PANEL.md).
+[docs/FLOORPLAN.md](docs/FLOORPLAN.md) (the floor plan format). Build, test and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); what the panel does for a user is in [docs/PANEL.md](docs/PANEL.md). The iOS app shell and the panel talk through [docs/NATIVE-BRIDGE.md](docs/NATIVE-BRIDGE.md) (change both sides together).
 
 Current state and next steps are in [docs/ROADMAP.md](docs/ROADMAP.md). Update it in the same change when you finish or add an item.
 

@@ -93,6 +93,7 @@ The app (iOS prepared) lives in [app/](app): a small Capacitor shell that finds 
 | [docs/STATE-BUS.md](docs/STATE-BUS.md) | the wire protocol between host and panel, with its change log |
 | [docs/SECURITY-CONTRACT.md](docs/SECURITY-CONTRACT.md) | the original bus draft for cameras, alarms and sensors (v1.8) |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | building, running, testing, mock hosts, CI, image tags, releasing the app |
+| [docs/NATIVE-BRIDGE.md](docs/NATIVE-BRIDGE.md) | the messages between the iOS app shell (real tab bar and toolbar, iPhone Duo fold) and the panel |
 | [AGENTS.md](AGENTS.md) | guide for coding agents: building a floor plan, extending the app, updating an install |
 | [app/README.md](app/README.md), [app/IOS.md](app/IOS.md) | the Android and iOS app: behaviour, building, signing |
 | [panel/README.md](panel/README.md) | the panel project: structure and scripts |
