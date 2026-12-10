@@ -1,8 +1,9 @@
-# Floorboard mobile app
+# Floorboard mobile app (Android)
 
-The Android and iOS app: what it does, how it connects, how to build, sign and release it; for people who install it and for developers.
+The Android app: what it does, how it connects, how to build, sign and release it; for people who install it and for developers.
+The iPhone app is a separate native one in `ios/`: [IOS.md](IOS.md).
 
-A thin native shell (Capacitor 9) for Android now and iOS next. It does **not** bundle the panel. A small bundled setup screen finds your
+A thin native shell (Capacitor 9). It does **not** bundle the panel. A small bundled setup screen finds your
 Floorboard host on the LAN (or takes an address you type), remembers it, and then loads the host's own panel (`http://<host>:8095/`) in the
 WebView. The panel UI and the protocol therefore always match the server version: updating the Docker container updates what the app shows,
 and the native shell rarely needs a release.
@@ -15,7 +16,7 @@ app/
     lib/               pure, unit-tested logic: url.ts, validate.ts, subnet.ts, storage.ts
   capacitor.config.ts  app id io.github.dumpdog.floorboard, plugins, navigation
   android/             Android project (MainActivity, LocalNetworkPlugin, shortcuts, theme, icon)
-  ios/                 iOS project (generated on Windows, not yet built: see IOS.md)
+  ios/                 the iPhone app: a Swift package, nothing shared with the code above (see IOS.md)
 ```
 
 ## Behaviour
@@ -25,7 +26,7 @@ app/
 - **Setup**: **Search** probes `GET /healthz` on port 8095 across the device's /24 (48 requests at a time, about 4 s). An optional "other subnet"
   field covers VLANs. Or type an address: `10.0.0.5`, `floorboard.local`, `http://host:8095`, `https://panel.example.com`.
 - **Back to setup from the panel**: Android launcher shortcut **Server settings** (long-press the app icon), also deep link `floorboard://setup`.
-  The page the host serves can call `window.FloorboardApp.openSetup()` (Android) to offer a "Change server" item; the panel does not use it yet. The same Android-only JavaScript interface has `isDebug()` (true in the debug build) and `version()` (the app's `versionName`), which the setup screen uses for its title and footer.
+  The page the host serves can call `window.FloorboardApp.openSetup()` (Android) to offer a "Change server" item, which the panel's Status page does. The same Android-only JavaScript interface has `isDebug()` (true in the debug build) and `version()` (the app's `versionName`), which the setup screen uses for its title and footer.
 - **Keep screen on** (setup screen, default on): for wall-panel use on tablets and foldables.
 - **Back** walks the panel's history; at the root the app exits.
 - **Foldables**: no orientation lock, `resizeableActivity`, and `configChanges` for size, density and orientation, so folding or rotating does not
@@ -41,7 +42,7 @@ and the app enforces the rule in code instead: `normaliseHostInput` accepts `htt
 names ending in `.local`, `.lan`, `.home`, `.internal`, `.localdomain` or `.home.arpa`, and bare host names (private means the RFC 1918 ranges, loopback, and IPv4 or IPv6 link-local; IPv6 unique-local counts too); any other host must be `https://` (for example a reverse proxy with a certificate).
 The check runs on entry and again on every stored value. The app only ever navigates to the address the user chose. The panel has no login: keep
 the host on a trusted LAN or behind an authenticating proxy (see the root README).
-iOS uses `NSAllowsLocalNetworking` for the same effect.
+The iPhone app has the same rules in Swift (`ios/Core`) and, in its `Info.plist`, App Transport Security exceptions for the private ranges and local names.
 
 ## Prerequisites
 
@@ -74,7 +75,7 @@ key: create one outside the repo (`keytool -genkeypair -v -keystore floorboard.j
 then create `app/android/keystore.properties` (git-ignored) with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Never commit a
 keystore or passwords.
 
-**Releasing.** Alpha builds are published by hand as GitHub pre-releases tagged `floorboard-alpha-<version>` (not `v*`, which builds Docker images), with `floorboard-alpha-<version>.apk`, `floorboard-alpha-debug-<version>.apk` and `SHA256SUMS.txt`: steps in [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md#releasing-the-android-app). CI does not build or test the app.
+**Releasing.** Alpha builds are published by hand as GitHub pre-releases tagged `floorboard-alpha-<version>` (not `v*`, which builds Docker images), with `floorboard-alpha-<version>.apk`, `floorboard-alpha-debug-<version>.apk` and `SHA256SUMS.txt`: steps in [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md#releasing-the-android-app). CI runs the unit tests and the web build, but does not build the APK.
 
 ## Emulator notes
 

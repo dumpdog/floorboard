@@ -20,7 +20,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Admin page | Working. The floors and the doors and windows editors have not been saved against a real server yet |
 | Home-screen install (web app) | Built, not checked on a real iPhone or iPad |
 | Android app (Floorboard Alpha 0.1.0) | Pre-release APK, tested on emulators only |
-| iOS app | Project prepared, never built |
+| iPhone app, with iPhone Duo support | Builds without a Mac. Not yet run on a phone |
 
 ## Next: check on real devices
 
@@ -28,16 +28,15 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 2. iPad: thermostat card and cover art sizes, also with the browser's tab sidebar open.
 3. Home-screen install on iPhone and iPad: icon, and the clock and status bar clear of the page.
 4. Admin page on a real server: add a floor, place doors and windows, link sensors, save.
-5. Android app on a real Pixel and Galaxy, and a real fold and unfold.
-6. Arm and disarm a real alarm, with the owner present.
-7. Speaker grouping and Plex on Sonos.
+5. iPhone app on a real iPhone Duo: the list in [app/IOS.md](../app/IOS.md#what-to-check-on-a-phone).
+6. Android app on a real Pixel and Galaxy, and a real fold and unfold.
+7. Arm and disarm a real alarm, with the owner present.
+8. Speaker grouping and Plex on Sonos.
 
 ## Next: to build
 
 1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
-2. **Highlight the selected room** on the plan in the Top bar and Bottom bar layouts. It is only named in the side panel today.
-3. **New Android build.** The 0.1.0 APK predates a fix for a broken character on the setup screen.
-4. **"Change server" inside the panel** when it runs in the app. The hook (`window.FloorboardApp.openSetup()`) exists; the panel does not call it yet.
+2. **New Android build.** The 0.1.0 APK predates a fix for a broken character on the setup screen.
 
 ## Ideas, not decided
 
@@ -51,7 +50,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 ## Needs the owner
 
 - A release signing key for the Android app, before a Play Store release. Moving to it means uninstalling the alpha once.
-- A Mac to build the iOS app: [app/IOS.md](../app/IOS.md).
+- `xtool setup` with an Apple ID, and an iPhone on USB, to install the iPhone app: [app/IOS.md](../app/IOS.md#put-it-on-your-iphone). With a free Apple ID it must be reinstalled every 7 days.
 
 ## Keeping this file current
 

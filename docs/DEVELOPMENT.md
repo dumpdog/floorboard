@@ -10,7 +10,7 @@ How to build, run, test and release Floorboard: repository layout, dev servers, 
 | `src/Floorboard.Host` | the .NET 8 host: HTTP and WebSocket server (`HostServer.cs`), config (`Config.cs`), wiring, the admin API (`Admin/`) |
 | `src/Floorboard.Sources.CrestronHome` | optional Crestron Home source (`"source": "crestron"`), see [HOST.md](HOST.md#optional-source-crestron-home) |
 | `panel/` | the touch panel (Svelte 5, Vite, TypeScript): `src/` (panel), `src/admin/` and `admin/` (admin page, a second Vite entry), `tools/` (mock hosts, fixtures), `public/floorplans/` (fallback plan) |
-| `app/` | Android and iOS shell (Capacitor): [app/README.md](../app/README.md) |
+| `app/` | Android app (Capacitor): [app/README.md](../app/README.md), and the iPhone app (Swift, `app/ios`): [app/IOS.md](../app/IOS.md) |
 | `tests/` | xUnit tests: `Floorboard.Core.Tests`, `Floorboard.Host.Tests`, `Floorboard.Sources.CrestronHome.Tests` (JSON fixtures are in the test folders) |
 | `samples/` | example `config.json`, `players.json` and the sample floor plan (`samples/floorplans/`, embedded in `Floorboard.Core` and copied to `panel/public/floorplans/`) |
 | `deploy/` | Unraid template and `deploy-unraid.ps1` |
@@ -108,7 +108,7 @@ The app is released by hand as a GitHub **pre-release** while it is alpha. Its t
 4. Copy the APKs to `floorboard-alpha-<version>.apk` (release) and `floorboard-alpha-debug-<version>.apk` (debug build, named "Floorboard Alpha Debug"), and write `SHA256SUMS.txt` for both.
 5. `gh release create floorboard-alpha-<version> --prerelease --title "Floorboard Alpha <version> (Android)" <files>` with release notes: what the files are, how to install, known limitations.
 
-The release and debug builds share the package name `io.github.dumpdog.floorboard`, so installing one replaces the other. Server updates reach the app by themselves, because it loads the panel from the server; only changes to the native shell need a new APK. iOS: [app/IOS.md](../app/IOS.md).
+The release and debug builds share the package name `io.github.dumpdog.floorboard`, so installing one replaces the other. Server updates reach the app by themselves, because it loads the panel from the server; only changes to the native shell need a new APK. The iPhone app is not released anywhere: each owner builds and installs it ([app/IOS.md](../app/IOS.md)). Its version is in `app/ios/Info.plist`.
 
 ## Where to change things
 

@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**iPhone app**
+- New native app in `app/ios` (Swift, built with xtool on Linux or WSL): finds and remembers the host, shows the panel with the system's tab bar and toolbar, and tells the panel where the fold of an iPhone Duo is. Replaces the prepared Capacitor iOS project. Not yet run on a phone. See [app/IOS.md](app/IOS.md).
+
 Everything after the Floorboard Alpha 0.1.0 app release (commit `337d2e6`).
 
 **Panel polish from iPad testing** (no bus change)
