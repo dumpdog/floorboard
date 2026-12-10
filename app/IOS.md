@@ -3,7 +3,8 @@
 How the iPhone app works, how to build it and how to put it on a phone, for developers and coding agents. No Mac is needed: it is a Swift package
 built with [xtool](https://github.com/xtool-org/xtool) on Linux or in WSL on Windows.
 
-State: it builds, its logic is tested and it installs on an iPhone Duo (iOS 27.3). **How it behaves there has not been checked yet**; see [What to check](#what-to-check-on-a-phone).
+State: it builds, its logic is tested and it runs on an iPhone Duo (iOS 27.3): system bars in the side strip and full screen, closed and open. The bent poses
+have not been checked on a phone yet; see [What to check](#what-to-check-on-a-phone).
 
 ## What it is
 
@@ -63,9 +64,27 @@ With a free Apple ID the app stops opening after **7 days**; run step 5 again. I
 
 - **`Device busy (exported)`** from `usbipd attach`: Windows is using the phone. Run `Stop-Service "Apple Mobile Device Service"` as administrator and attach again.
 - **Stuck at `[Connecting] 100%`** in WSL: `usbmuxd` ends each large packet with an empty USB packet, which gets lost between usbipd and WSL; the phone then rejects the upload
-  (`journalctl -u usbmuxd` shows `message was too large`). Seen with usbmuxd 1.1.1. It needs a usbmuxd that never sends a packet whose size is a multiple of 512: in
-  `device_client_process` (`src/device.c`), send the last few bytes separately when payload plus headers would be one.
+  (`journalctl -u usbmuxd` shows `message was too large`). Seen with usbmuxd 1.1.1. It needs a usbmuxd that never sends a packet whose size is a multiple of 512:
+  [`ios/tools/usbmuxd-wsl.patch`](ios/tools/usbmuxd-wsl.patch), steps below.
 - **`maximum number of installed apps`**: a free Apple ID allows three self-installed apps on a phone. Delete one.
+
+#### Building the patched usbmuxd (WSL)
+
+This replaces a system service, so let the owner decide. The distribution's own usbmuxd stays in place.
+
+```sh
+sudo apt install build-essential autoconf automake libtool pkg-config libusb-1.0-0-dev libplist-dev libimobiledevice-dev libimobiledevice-glue-dev
+git clone https://github.com/libimobiledevice/usbmuxd && cd usbmuxd
+git checkout 78a75a31a6c016782a7aeb82cc14b331a7adbc83
+git apply <floorboard>/app/ios/tools/usbmuxd-wsl.patch
+./autogen.sh && make
+sudo install -m 755 src/usbmuxd /usr/local/sbin/usbmuxd-wsl
+sudo mkdir -p /etc/systemd/system/usbmuxd.service.d
+printf '[Service]\nExecStart=\nExecStart=/usr/local/sbin/usbmuxd-wsl --user usbmux --systemd\n' | sudo tee /etc/systemd/system/usbmuxd.service.d/wsl.conf
+sudo systemctl daemon-reload && sudo systemctl restart usbmuxd
+```
+
+To undo: delete `wsl.conf`, then `sudo systemctl daemon-reload`.
 
 ## Using it
 
@@ -77,11 +96,12 @@ With a free Apple ID the app stops opening after **7 days**; run step 5 again. I
 
 ## What to check on a phone
 
-There is no simulator on Linux, so these are open until somebody does them:
+There is no simulator on Linux. The panel side of most of this is covered by browser checks with simulated sizes, insets and folds
+([`panel/tools/duo-check`](../docs/DEVELOPMENT.md#iphone-duo-checks)). On a real Duo so far: the bars and full screen, closed upright and open sideways, and scrolling. Still open:
 
 1. Search finds the host on the first try, also while iOS asks for Local Network access.
-2. Duo closed, upright and sideways: tab bar and buttons in the side strip, nothing of the panel under them.
-3. Duo open, sideways and upright, flat.
+2. Duo closed and sideways: tab bar and buttons in the side strip, nothing of the panel under them.
+3. Duo open and upright, flat.
 4. Bent like a book on Home, Media and with a popup open; bent like a laptop on Home and Media: nothing to tap on the fold.
 5. Open, close and rotate with a room selected and with a popup open: both are still there.
 6. Tabs, the Scenes and Status buttons, and taps just beside the bars reach the right thing.

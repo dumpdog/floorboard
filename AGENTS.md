@@ -10,6 +10,20 @@ Read [README.md](README.md) first (it indexes every document), then [docs/STATE-
 
 Current state and next steps are in [docs/ROADMAP.md](docs/ROADMAP.md). Update it in the same change when you finish or add an item.
 
+## Starting a session
+
+1. Read [docs/ROADMAP.md](docs/ROADMAP.md): what works, what is unverified, what comes next. [CHANGELOG.md](CHANGELOG.md) has the history, `git log` the details.
+2. `git pull`, and check `git status` and `gh pr list` for work in progress. Finished work goes to `main`; there are no long-lived branches.
+3. Check that the tree is healthy before changing it: the commands under **Tests** below, set up as in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+4. Develop the panel without a home: `cd panel && npm run build && node tools/mock-home-host.mjs 8095`, then open `http://localhost:8095/`.
+5. Layout, scrolling or bridge changes: also run [the Duo checks](docs/DEVELOPMENT.md#iphone-duo-checks).
+
+Shipping: a push to `main` runs CI and publishes `ghcr.io/dumpdog/floorboard:latest`. Before updating an install, wait for the run of exactly your commit
+(`gh run list --commit <sha>`) and compare the image label `org.opencontainers.image.revision` with it. `/status` shows the build number.
+The phone apps load the panel from the server, so panel changes reach them without a new app build.
+
+Facts about one particular home (addresses, names, its open tasks) do not belong in this public repository; keep them with the owner.
+
 ## Ground rules
 
 - **Secrets**: never print, log, commit or paste them anywhere. That covers Home Assistant tokens, Plex tokens and passwords.
@@ -23,7 +37,7 @@ Current state and next steps are in [docs/ROADMAP.md](docs/ROADMAP.md). Update i
 - **Bus contract**: the panel and host change together.
   - Additive changes only: new optional fields, new message types and new commands.
   - Bump the version and log the change in `docs/STATE-BUS.md`.
-- **Tests**: keep them green. Run `dotnet test Floorboard.sln`, then in `panel/` run `npx vitest run`, `npx svelte-check` and `npm run build`.
+- **Tests**: keep them green. Run `dotnet test Floorboard.sln`, then in `panel/` run `npx vitest run`, `npx svelte-check` and `npm run build`, in `app/` `npx vitest run`, and `swift test` in `app/ios/Core` when you touch it.
 - **Matching by name**: the panel matches rooms and devices by name, case-insensitively. Rooms are Home Assistant **areas**. A device's
   name is the entity registry name if one is set, otherwise its `friendly_name`.
 

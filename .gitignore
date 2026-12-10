@@ -36,3 +36,6 @@ app/ios/App/CapApp-SPM/symlinks/
 *.keystore
 *.jks
 local.properties
+
+# browser checks of the app layouts
+panel/tools/duo-check/shots/

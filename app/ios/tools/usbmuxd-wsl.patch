@@ -1,0 +1,29 @@
+Splits USB transfers that would need a zero length packet, which usbip loses between usbipd and WSL (see app/IOS.md).
+For usbmuxd at commit 78a75a31a6c016782a7aeb82cc14b331a7adbc83. usbmuxd is licensed under GPL-2.0-only or GPL-3.0-only, and so is this patch; it is not part of Floorboard.
+
+diff --git a/src/device.c b/src/device.c
+index 5177f00..8bad643 100644
+--- a/src/device.c
++++ b/src/device.c
+@@ -509,7 +509,20 @@ void device_client_process(int device_id, struct mux_client *client, short event
+ 			connection_teardown(conn);
+ 			return;
+ 		}
+-		res = send_tcp(conn, TH_ACK, conn->ob_buf, size);
++		// WSL/usbip drops the zero length packet that ends a transfer whose size is a multiple of the USB packet size, and the
++		// phone then glues two transfers together. Never send such a size: split off the last 4 bytes.
++		int sent = 0;
++		int headers = ((conn->dev->version < 2) ? 8 : sizeof(struct mux_header)) + sizeof(struct tcphdr);
++		if(size > 4 && (size + headers) % 512 == 0) {
++			sent = size - 4;
++			if(send_tcp(conn, TH_ACK, conn->ob_buf, sent) < 0) {
++				connection_teardown(conn);
++				return;
++			}
++			conn->tx_seq += sent;
++			size = 4;
++		}
++		res = send_tcp(conn, TH_ACK, conn->ob_buf + sent, size);
+ 		if(res < 0) {
+ 			connection_teardown(conn);
+ 			return;

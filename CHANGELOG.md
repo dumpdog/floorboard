@@ -10,6 +10,7 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 - Media on phones: one scroll area for the whole page, volume and zones directly under the buttons, a low strip instead of an empty square when there is no cover, no seek bar for sources without a length, no drop shadows between the panels.
 - Climate on phones and in the app: small cards with the ring beside its buttons.
 - Thermostats with several modes have the same two buttons as the others: Off, and one with the active or last used mode that opens the list.
+- Repeatable browser checks for the Duo sizes and poses in `panel/tools/duo-check`, and the usbmuxd patch for installing from WSL in `app/ios/tools`.
 - No scrollbars on touch screens. In the app, pages scroll to the edge of the screen instead of being cut off at the safe area.
 
 **iPhone app**

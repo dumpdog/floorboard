@@ -68,6 +68,24 @@ Small Node scripts in `panel/tools/` (no dependencies, Node 22) serve invented d
 
 Fixtures (`panel/tools/fixtures/`): `openings` (a plan with doors and windows plus `mock.json` with rooms and sensors, for the security mock) and `three-floors` (basement, ground floor, upstairs). A fixture folder holds `floorplan.json` and its SVGs.
 
+## iPhone Duo checks
+
+`panel/tools/duo-check/` opens the built panel in Chromium the way the iPhone app does (screen sizes, insets, fold and native bars are simulated) against the mock home. There is no iOS simulator on Linux or Windows, so run these after any change to layout, scrolling or the bridge. They are not part of CI.
+
+```sh
+cd panel && npm run build
+cd tools/duo-check && npm install && npm run setup   # once: Playwright and its Chromium
+npm test                                             # layout, bridge and touch; about 4 minutes
+```
+
+| Script | Checks |
+|---|---|
+| `layout.mjs` | every page in eight sizes and poses: nothing off screen, under the bars or on the fold; 44 px hit targets. Screenshots in `shots/` (git-ignored) |
+| `bridge.mjs` | messages to and from the app; room, popup and search text survive folding and rotating |
+| `touch.mjs` | swipes over sliders and dials scroll without changing anything; drags, taps, the mode menu and the last used room work. It changes values, so it only runs against its own mock |
+
+`BASE=http://<host>:8095/ node layout.mjs` looks at a real server; it only opens pages. Chromium is not WebKit: a pass here does not replace a look at the phone.
+
 ## Host tests
 
 The test projects use fake sockets and recorded JSON (`tests/.../fixtures`), so no Home Assistant, Plex or network is needed. Look at `tests/Floorboard.Core.Tests/Ha/HaTests.cs` for how a fake Home Assistant connection is driven, `tests/Floorboard.Host.Tests` for the HTTP and admin API tests. Use invented entity ids and documentation addresses (`192.0.2.x`, `example.com`) in tests and docs.
@@ -82,7 +100,7 @@ Workflow `.github/workflows/docker.yml` ("test and publish image"):
 | push to `main` | runs | runs after `test` passes |
 | push of a tag `v*` | runs | runs after `test` passes |
 
-`test`: `dotnet test Floorboard.sln`, then in `panel/`: `npm ci`, `npx vitest run`, `npx svelte-check`, `npm run build`, then in `app/`: `npm ci`, `npx vitest run`, `npm run build`. The APK itself is not built in CI.
+`test`: `dotnet test Floorboard.sln`, then in `panel/`: `npm ci`, `npx vitest run`, `npx svelte-check`, `npm run build`, then in `app/`: `npm ci`, `npx vitest run`, `npm run build`, and `swift test` in `app/ios/Core`. Neither app is built in CI.
 
 `image` builds the `Dockerfile` for `linux/amd64` and `linux/arm64` and pushes to `ghcr.io/dumpdog/floorboard` with these tags:
 

@@ -16,7 +16,7 @@ const rooms = names.map((name, i) => ({ id: i + 1, name }));
 const roomId = (n) => rooms.find((r) => r.name === n).id;
 const lightDefs = [['Living Room Lights', 'Living Room', 1], ['Kitchen Pendant', 'Kitchen', 0], ['Office Lamp', 'Office', 0], ['Bedroom Lamp', 'Bedroom', 0], ['Bathroom Light', 'Bathroom', 0],
   ['Loft Lamp', 'Loft', 1], ['Guest Room Light', 'Guest Room', 0], ['Study Lamp', 'Study', 0], ['Rec Room Lights', 'Rec Room', 0], ['Laundry Light', 'Laundry', 0], ['Shed Light', 'Garden Shed', 0]];
-const extraLights = [['Plug-In Outlet Switch', 'Living Room', 0], ['Dining Table Light', 'Living Room', 1], ['Floor Lamp', 'Living Room', 0], ['lightcore1_000FFF9DE227 Ceiling Fixture', 'Living Room', 0],
+const extraLights = [['Plug-In Outlet Switch', 'Living Room', 0], ['Dining Table Light', 'Living Room', 1], ['Floor Lamp', 'Living Room', 0], ['dimmer_unit_0000000000A1 Ceiling Fixture', 'Living Room', 0],
   ['Under Cabinet', 'Kitchen', 1], ['Island Pendants', 'Kitchen', 1], ['Sink Spot', 'Kitchen', 0], ['Hallway Strip', 'Kitchen', 0], ['Desk Strip', 'Office', 1], ['Bookshelf', 'Office', 0], ['Bedside Left', 'Bedroom', 0], ['Bedside Right', 'Bedroom', 1], ['Mirror', 'Bathroom', 0]];
 const lights = [...lightDefs, ...extraLights].map(([name, room, on], i) => ({ id: 100 + i, name, roomId: roomId(room), level: on ? 0.8 : 0, on: !!on, online: true }));
 const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0 }));

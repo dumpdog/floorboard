@@ -2,7 +2,7 @@
 
 Where Floorboard is and what comes next, for owners, contributors and coding agents picking up the work. What already changed is in the [changelog](../CHANGELOG.md).
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-10. Nothing is half done: everything that exists is on `main`.
 
 ## Where it is
 
@@ -13,14 +13,14 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Server, Home Assistant source, Docker and Unraid | Working on a real home |
 | Floor plan, rooms, lights, climate, weather | Working on a real home |
 | Media: Home Assistant speakers, Plexamp | Working. Speaker grouping and Plex on Sonos still need a live test |
-| Phone and tablet layouts, favourites | Built. iPhone and iPad checks in progress |
+| Phone and tablet layouts, favourites | Built. Home, Media and Climate reworked after use on an iPhone Duo; iPad checks in progress |
 | Several floors | Built, tested on an invented three-floor house only |
 | Security tab: alarm, cameras, sensors | Shows live data. Arming and disarming not yet tested on a real alarm |
 | Doors and windows on the plan | Built, tested on an invented house only |
 | Admin page | Working. The floors and the doors and windows editors have not been saved against a real server yet |
 | Home-screen install (web app) | Built, not checked on a real iPhone or iPad |
 | Android app (Floorboard Alpha 0.1.0) | Pre-release APK, tested on emulators only |
-| iPhone app, with iPhone Duo support | Builds without a Mac and installs on an iPhone Duo. Bars and full-screen layout confirmed on the Duo, open and closed; bent poses not yet checked |
+| iPhone app, with iPhone Duo support | In use on an iPhone Duo. Bars, full screen and scrolling confirmed, open and closed; bent poses not yet checked. Each owner builds and installs it, see below |
 
 ## Next: check on real devices
 
@@ -36,7 +36,8 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 ## Next: to build
 
 1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
-2. **New Android build.** The 0.1.0 APK predates a fix for a broken character on the setup screen.
+2. **Fold, remaining pages.** Bent like a book, some buttons on Devices, Security and Status sit on the fold (Home, Media, Climate and popups avoid it). Bent like a laptop, Climate, Devices, Security and Status scroll across it. Listed as `KNOWN` in `panel/tools/duo-check/layout.mjs`.
+3. **New Android build**, with the next change to the app itself. The 0.1.0 APK works with every server update, because it loads the panel from the server; it only lacks a fix for a broken character after "Checking" and "Searching" on its setup screen.
 
 ## Ideas, not decided
 
