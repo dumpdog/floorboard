@@ -142,7 +142,7 @@
     </div>
 
     <div class="stage">
-      <div class="vwrap" class:reserve={multi && vwW < 600} bind:clientWidth={vwW}>
+      <div class="vwrap" class:reserve={multi && vwW < 720} bind:clientWidth={vwW}>
         <div class="slides">
           {#key floor.id}
             <div class="slide" in:fly={{ y: floorplan.slide * 140, duration: floorSlideMs() }} out:fly={{ y: -floorplan.slide * 140, duration: floorSlideMs() }}
