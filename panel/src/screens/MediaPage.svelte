@@ -11,6 +11,8 @@
   import { PAGE, groupResults, headerKey, isSearchPath, shuffleable } from '../lib/browse';
   import type { BrowseItem } from '../lib/protocol';
   import { mediaIcon } from '../lib/media-icons';
+  import { native, foldBox } from '../lib/native.svelte';
+  import type { FoldTracks } from '../lib/native-core';
 
   const players = $derived(store.data.players);
   const now = $derived(store.tick);
@@ -32,9 +34,16 @@
   function allRooms() { if (p) store.applyZoneOps(planGroup(zones, p.id, new Set(zones.map((z) => z.m.id)))); }
   let sel = $state('');   // last tapped library row
   let libW = $state(400), mpW = $state(900), mpH = $state(700), artW = $state(460);
-  const narrow = $derived(libW < 470), stack = $derived(mpW < 600 || (mpW < 760 && mpH > mpW) || mpH < 420);
+  // A fold (the app reports it): the cover on the first page, library and volume on the second. Vertical: left | right, horizontal: above | below.
+  let tr = $state<FoldTracks | null>(null);
+  const fv = $derived(native.axis === 'vertical' && tr !== null), fh = $derived(native.axis === 'horizontal' && tr !== null);
+  const narrow = $derived(libW < 470), stack = $derived(!fv && !fh && (mpW < 600 || (mpW < 760 && mpH > mpW) || mpH < 420));
+  // upright tablets and foldables: art, library and volume fit the page without scrolling (the library keeps at least 200 px)
+  let s2H = $state(110);
+  const fitSide = $derived(mpH - 76 - 200 - 40 - s2H);
+  const fits = $derived(stack && ui.form !== 'phone' && ui.form !== 'phone-landscape' && fitSide >= 220);
   /** The cover is always a square: as wide as its column, but never so big that art + transport bar overflow the page height. */
-  const side = $derived(stack ? Math.max(260, Math.min(440, mpW - 8, mpH - 8)) : Math.max(200, Math.min(artW, mpH - 100)));
+  const side = $derived(fh ? Math.max(120, Math.min(mpW - 8, (tr?.first ?? mpH / 2) - 90)) : fits ? Math.min(440, mpW - 8, fitSide) : stack ? Math.max(260, Math.min(440, mpW - 8, mpH - 8)) : Math.max(200, Math.min(artW, mpH - 100)));
 
   // ---- search: debounced 300 ms while typing, Enter searches at once, X clears and goes back
   let q = $state(''); let timer: ReturnType<typeof setTimeout> | null = null;
@@ -116,8 +125,8 @@
     </div>
   </section>
 {:else}
-  <div class="mp" class:stack bind:clientWidth={mpW} bind:clientHeight={mpH}>
-    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${(idle ? 560 : side) + 76}px` : undefined}>
+  <div class="mp" class:stack class:fits class:fv class:fh bind:clientWidth={mpW} bind:clientHeight={mpH} use:foldBox={{ fold: native.axis ? native.fold : null, on: (t) => (tr = t) }}>
+    <section class="art" class:idle class:tight={artW < 340} bind:clientWidth={artW} data-testid="now-playing" style={stack ? `height: ${(idle && !fits ? 560 : side) + 76}px` : undefined}>
       <div class="stage" style={idle ? undefined : `width: ${side}px; height: ${side}px`}>
       {#if idle}
         <div class="recent glass" data-testid="recent">
@@ -151,7 +160,7 @@
         <div class="times"><span>{formatTime(pos)}</span><span>{p.durationMs > 0 ? formatTime(p.durationMs) : '--:--'}</span></div>
       </div>
       </div>
-      <div class="transport glass" data-testid="transport" style={idle ? undefined : `width: ${Math.max(side, 300)}px; max-width: 100%`}>
+      <div class="transport glass" data-testid="transport" style={idle ? undefined : `width: ${Math.max(side, artW < 340 ? 300 : 340)}px; max-width: 100%`}>
           <button class="rbtn" aria-label="Stop" disabled={!store.online || p.state === 'stopped'} onclick={() => store.playerTransport(p.id, 'stop')}><Icon name="stop" /></button>
           <button class="rbtn" aria-label="Previous" disabled={!p.canPrev || !store.online} onclick={() => store.playerTransport(p.id, 'prev')}><Icon name="prev" /></button>
           <button class="rbtn main" aria-label={p.state === 'playing' ? 'Pause' : 'Play'} disabled={!store.online} onclick={() => store.playerTransport(p.id, 'playPause')}><Icon name={p.state === 'playing' ? 'pause' : 'play'} /></button>
@@ -220,7 +229,7 @@
       </div>
     </section>
 
-    <section class="side2 glass-flat">
+    <section class="side2 glass-flat" bind:clientHeight={s2H}>
       {#if p.volume !== null && p.volume !== undefined}
         <div class="vol">
           <Icon name={p.volume === 0 ? 'mute' : 'speaker'} />{#if members.length > 1}<span class="gv">Group</span>{/if}
@@ -258,6 +267,14 @@
   .mp.stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-y: auto; align-content: start; padding-right: 0; padding-bottom: 96px; }
   .art { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 0; min-width: 0; }
   .stage { flex: none; max-width: 100%; position: relative; border-radius: 30px; overflow: hidden; background: linear-gradient(160deg, #39454d, #20272c); box-shadow: 0 18px 44px rgba(0,0,0,.4), inset 0 0 0 1px var(--glass-edge); }
+  .mp.fits { overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 8px; }
+  .mp.fits .lib { min-height: 0; max-height: none; }
+  .mp.fv { grid-template-columns: var(--f1) var(--fg) minmax(0, 1fr); column-gap: 0; padding-right: 0; }
+  .mp.fv .lib, .mp.fv .side2 { grid-column: 3; }
+  .mp.fh { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--f1) var(--fg) minmax(0, 1fr) auto; row-gap: 0; padding: 0; }
+  .mp.fh .art { grid-row: 1; grid-column: 1; }
+  .mp.fh .lib { grid-column: 1; grid-row: 3; }
+  .mp.fh .side2 { grid-column: 1; grid-row: 4; margin-top: 10px; }
   .stack .art { grid-row: auto; width: 100%; justify-self: center; }
   .stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .art.idle .stage { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; padding: 12px; }

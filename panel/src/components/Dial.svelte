@@ -96,7 +96,7 @@
   .uni .sps { min-height: 56px; align-items: center; flex-wrap: nowrap; gap: var(--s2); }
   .uni .sp { gap: 4px; }
   .uni .v { min-width: 40px; }
-  .uni .sp :global(.btn.icon-only) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+  .uni .sp :global(.btn.icon-only) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .uni .modes { margin-top: auto; min-height: 44px; }
   svg { width: 100%; height: 100%; touch-action: none; cursor: pointer; }
   .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 14; stroke-linecap: round; }

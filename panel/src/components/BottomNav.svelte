@@ -43,7 +43,7 @@
   </div>
 </nav>
 <style>
-  .bnav { position: absolute; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); z-index: 30; border-radius: 30px; overflow: hidden; }
+  .bnav { position: absolute; left: calc(var(--sa-l) + 8px); right: calc(var(--sa-r) + 8px); bottom: calc(var(--sa-b) + 8px); z-index: 30; border-radius: 30px; overflow: hidden; }
   /* One row like a normal tab bar: items are flex: 1 0 64px, so when they fit they share the bar evenly (no empty tail); when they do not, they keep 64 px and the row scrolls. */
   .row { display: flex; gap: 2px; padding: 4px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 28px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-x; --fl: 0px; --fr: 0px;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
@@ -60,5 +60,5 @@
   /* Safari on iPhone and iPad floats its own round buttons over the bottom right corner; only when the row scrolls does it get room at its end, so the last item can scroll out from under them. */
   .endpad { flex: none; width: 0; }
   :global(html.ios) .endpad { width: 60px; }
-  @media (orientation: landscape) and (max-height: 520px) { .bi { min-height: 48px; flex-direction: row; gap: 8px; justify-content: center; flex-basis: 120px; } .bl { font-size: 14px; } .bnav { bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); } }
+  @media (orientation: landscape) and (max-height: 520px) { .bi { min-height: 48px; flex-direction: row; gap: 8px; justify-content: center; flex-basis: 120px; } .bl { font-size: 14px; } .bnav { bottom: calc(var(--sa-b) + 4px); } }
 </style>

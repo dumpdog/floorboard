@@ -103,6 +103,15 @@ An offline player shows a notice and returns by itself when the host reaches it 
 
 Every thermostat is the same size card (a grid that never stretches a lone card), whatever its mode count or setpoints, with the dial sized from the card. A dial per thermostat: drag the ring or use the minus and plus buttons; a heat/cool pair has two handles. The mode chips are the modes the thermostat supports. The host keeps its own limits and deadband, so the value after a press can differ from the one you sent.
 
+## In the app / iPhone Duo
+
+The iOS app shows the panel in a web view and draws the real tab bar and toolbar itself ([NATIVE-BRIDGE.md](NATIVE-BRIDGE.md)). Then the panel has no navigation of its own: Home keeps its Rooms | Plan switch, the weather and now playing are in the side panel next to the plan (tablet form and folds), favourites sit in a slim row on the plan, and the Status page shows **Change server** (any app that defines `FloorboardApp.openSetup`, Android too).
+
+- An upright 669x951 inner display counts as `foldable-open`; landscape 951x669 is `tablet` and shows the plan with the side panel of the selected room (or weather / media).
+- With the fold active (book pose): the plan on the left page, the side panel on the right page, Media has the cover on the left and the library and volume on the right, Climate one card per page, popups on the right page. Laptop pose: the same, above and below the fold.
+- The room shown in the side panel is outlined on the plan.
+- All four safe-area edges are respected (`--sa-t/-r/-b/-l`), also with the side strip on the left or right.
+
 ## Install on the home screen
 
 Run the panel full screen, without the browser's toolbars (they take space and float buttons over the page), by installing it as a web app. The host serves `manifest.webmanifest` and the icons; nothing is cached by a service worker, so the host stays the source of truth and an update shows at the next open.

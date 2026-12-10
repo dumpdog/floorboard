@@ -4,6 +4,14 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**iOS app shell / iPhone Duo** (no bus change; [docs/NATIVE-BRIDGE.md](docs/NATIVE-BRIDGE.md))
+- Bridge to the iOS shell (`lib/native.svelte.ts`): tabs, toolbar, modal and theme messages (deduplicated, capped), tab, toolbar and layout events. With `nav` the panel draws no navigation of its own.
+- Fold aware layouts: plan and side panel on the two pages, Media cover and library, Climate one card per page, popups on the second page; state survives fold and rotation without remounting.
+- Safe areas: `--sa-t/-r/-b/-l` everywhere, all four edges, in every form factor and popup (left and right were ignored before).
+- Form factor: an upright near-square display with a 600-700 px short side is `foldable-open` (was `tablet` with a 300 px sidebar).
+- Duo sizes: Climate shows two cards per row at 951 px, Media art stays square without page scroll, hit targets are 44 px in the app, the level indicator no longer covers a narrow plan.
+- Status page: **Change server** when the app offers it; the selected room is outlined on the plan.
+
 Everything after the Floorboard Alpha 0.1.0 app release (commit `337d2e6`).
 
 **Panel polish from iPad testing** (no bus change)
