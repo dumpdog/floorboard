@@ -20,7 +20,7 @@ namespace Floorboard.Host.Tests
         public const string Sentinel = "SENTINEL-TOKEN-9f3a1c77d2e4b6a8";
         public readonly string Dir = Path.Combine(Path.GetTempPath(), "fb-api-" + Guid.NewGuid().ToString("N"));
         public readonly Config Cfg; public readonly AdminApi Api; public readonly AdminContext Ctx; public readonly LogRing Logs = new LogRing(500);
-        public readonly FloorplanStore Fp; public readonly List<long> FpChanged = new List<long>(); public int Restarts;
+        public readonly FloorplanStore Fp; public readonly List<long> FpChanged = new List<long>(); public readonly List<(string Style, string Theme)> PanelChanged = new List<(string, string)>(); public int Restarts;
         public DateTime Now = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
         public HaSnapshot Snapshot = new HaSnapshot(); public Func<HaOptions, Exception> HaFail = o => null; public readonly List<HaOptions> HaCalls = new List<HaOptions>();
         public string Cookie;
@@ -37,7 +37,7 @@ namespace Floorboard.Host.Tests
                 Cfg = Cfg, Version = "9.9.9", Log = log, Logs = Logs, Floorplans = Fp, Now = () => Now,
                 Account = new AdminAccount(Path.Combine(Dir, "secrets", "admin.json"), 1000), Sessions = new SessionStore(() => Now), Limiter = new RateLimiter(5, TimeSpan.FromMinutes(1), () => Now), Secrets = new SecretStore(Cfg),
                 Model = () => new HomeModel(), SourceName = () => "ha", SourceHealth = () => "HA UP", StatusText = () => "status text", PlayerCount = () => 0,
-                FloorplanChanged = rev => FpChanged.Add(rev), Restart = () => Restarts++, RestartDelayMs = 0,
+                FloorplanChanged = rev => FpChanged.Add(rev), PanelDefaultsChanged = (style, theme) => PanelChanged.Add((style, theme)), Restart = () => Restarts++, RestartDelayMs = 0,
                 HaFetch = (o, t) => { HaCalls.Add(o); var e = HaFail(o); if (e != null) throw e; return Task.FromResult(Snapshot); },
             };
             Api = new AdminApi(Ctx);
@@ -201,6 +201,11 @@ namespace Floorboard.Host.Tests
         [InlineData("{\"security\":{\"allowArm\":\"yes\"}}")]
         [InlineData("{\"source\":\"crestron\"}")]
         [InlineData("{\"crestron\":{\"host\":\"a b\"}}")]
+        [InlineData("{\"panel\":\"studio\"}")]
+        [InlineData("{\"panel\":{\"style\":\"neon\"}}")]
+        [InlineData("{\"panel\":{\"style\":123}}")]
+        [InlineData("{\"panel\":{\"theme\":\"sepia\"}}")]
+        [InlineData("{\"panel\":{\"theme\":null}}")]
         public void InvalidSettingsAreRejectedAndNothingIsWritten(string body)
         {
             using (var t = new Rig().SignIn())
@@ -249,6 +254,94 @@ namespace Floorboard.Host.Tests
             Assert.False(GlobRules.Matches(new[] { "light.*_test" }, "light.kitchen"));
             Assert.True(GlobRules.Matches(new[] { "light.kitchen" }, "light.kitchen")); Assert.False(GlobRules.Matches(new[] { "light.kitchen" }, "light.kitchen2"));
             Assert.False(GlobRules.Matches(new string[0], "light.x"));
+        }
+
+        [Fact]
+        public void ConfigLoadReadsPanelDefaultsAndIgnoresInvalidValues()
+        {
+            using (var t = new Rig())
+            {
+                var def = Config.Defaults(t.Dir);
+                Assert.Equal("glass", def.PanelStyle); Assert.Equal("dark", def.PanelTheme);
+                Assert.Equal("glass", (string)def.ToJson()["panel"]["style"]); Assert.Equal("dark", (string)def.ToJson()["panel"]["theme"]);
+
+                string path = Path.Combine(t.Dir, "config.json");
+                File.WriteAllText(path, "{\"port\":8095}");
+                var missing = Config.Load(t.Dir, _ => { });
+                Assert.Equal("glass", missing.PanelStyle); Assert.Equal("dark", missing.PanelTheme);
+
+                File.WriteAllText(path, "{\"panel\":{\"style\":\" Studio \",\"theme\":\" LIGHT \"}}");
+                var valid = Config.Load(t.Dir, _ => { });
+                Assert.Equal("studio", valid.PanelStyle); Assert.Equal("light", valid.PanelTheme);
+
+                File.WriteAllText(path, "{\"panel\":{\"style\":\"retro\",\"theme\":\"midnight\"}}");
+                var invalid = Config.Load(t.Dir, _ => { });
+                Assert.Equal("glass", invalid.PanelStyle); Assert.Equal("dark", invalid.PanelTheme);
+
+                File.WriteAllText(path, "{\"panel\":{\"style\":42,\"theme\":true}}");
+                var wrongTypes = Config.Load(t.Dir, _ => { });
+                Assert.Equal("glass", wrongTypes.PanelStyle); Assert.Equal("dark", wrongTypes.PanelTheme);
+            }
+        }
+
+        [Fact]
+        public void PutPanelDefaultsAppliesLiveWithoutRestart()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                var get0 = t.Call("GET", "config");
+                Assert.Equal("glass", (string)get0.Json["config"]["panel"]["style"]);
+                Assert.Equal("dark", (string)get0.Json["config"]["panel"]["theme"]);
+                Assert.False((bool)get0.Json["restartNeeded"]);
+
+                var r = t.Call("PUT", "config", new { panel = new { style = " Studio ", theme = "Light" } });
+                Assert.Equal(200, r.Status);
+                Assert.False((bool)r.Json["restartNeeded"]);
+                Assert.False(t.Api.RestartNeeded);
+                Assert.Equal("studio", t.Cfg.PanelStyle);
+                Assert.Equal("light", t.Cfg.PanelTheme);
+                Assert.Equal("studio", (string)r.Json["config"]["panel"]["style"]);
+                Assert.Equal("light", (string)r.Json["config"]["panel"]["theme"]);
+                Assert.Equal(new[] { ("studio", "light") }, t.PanelChanged);
+
+                var disk = JObject.Parse(File.ReadAllText(Path.Combine(t.Dir, "config.json")));
+                Assert.Equal("studio", (string)disk["panel"]["style"]);
+                Assert.Equal("light", (string)disk["panel"]["theme"]);
+
+                var r2 = t.Call("PUT", "config", new { panel = new { theme = "dark" } });
+                Assert.Equal(200, r2.Status);
+                Assert.False((bool)r2.Json["restartNeeded"]);
+                Assert.Equal("studio", t.Cfg.PanelStyle);
+                Assert.Equal("dark", t.Cfg.PanelTheme);
+                Assert.Equal(new[] { ("studio", "light"), ("studio", "dark") }, t.PanelChanged);
+
+                var badStyle = t.Call("PUT", "config", new { panel = new { style = "bogus" } });
+                Assert.Equal(422, badStyle.Status);
+                Assert.Contains("panel.style must be \"glass\" or \"studio\"", ((JArray)badStyle.Json["errors"]).Select(x => (string)x));
+
+                var badTheme = t.Call("PUT", "config", new { panel = new { theme = "bogus" } });
+                Assert.Equal(422, badTheme.Status);
+                Assert.Contains("panel.theme must be \"dark\" or \"light\"", ((JArray)badTheme.Json["errors"]).Select(x => (string)x));
+            }
+        }
+
+        [Fact]
+        public void PutPanelDefaultsWithHaUrlAppliesPanelLiveAndSetsRestartNeeded()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                var r = t.Call("PUT", "config", new { panel = new { style = "studio", theme = "light" }, ha = new { url = "http://ha2.example:8123" } });
+                Assert.Equal(200, r.Status);
+                Assert.True((bool)r.Json["restartNeeded"]);
+                Assert.True(t.Api.RestartNeeded);
+                Assert.Equal("studio", t.Cfg.PanelStyle);
+                Assert.Equal("light", t.Cfg.PanelTheme);
+                Assert.Equal(new[] { ("studio", "light") }, t.PanelChanged);
+                var disk = JObject.Parse(File.ReadAllText(Path.Combine(t.Dir, "config.json")));
+                Assert.Equal("studio", (string)disk["panel"]["style"]);
+                Assert.Equal("light", (string)disk["panel"]["theme"]);
+                Assert.Equal("http://ha2.example:8123", (string)disk["ha"]["url"]);
+            }
         }
     }
 

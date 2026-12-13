@@ -267,5 +267,31 @@ namespace Floorboard.Core.Tests.Bus
             Assert.Equal(124, c.Messages().Last(m => (string)m["type"] == "snapshot")["lights"].Count());
             bus.Dispose();
         }
+
+        [Fact]
+        public async Task SnapshotIncludesPanelDefaultsWhenConfiguredAndBroadcastWorks()
+        {
+            var (bus, c, _, _) = await Make();
+            Assert.Null(JObject.Parse(bus.SnapshotJson())["panelDefaults"]);
+
+            string style = "glass", theme = "dark";
+            bus.PanelDefaults = () => new JObject { ["style"] = style, ["theme"] = theme };
+            await bus.OnCommandAsync(c, "{\"cmd\":\"hello\",\"client\":\"web\"}");
+            Assert.True(await Until(() => c.Messages().Any(m => (string)m["type"] == "snapshot")));
+            var snap = c.Messages().Last(m => (string)m["type"] == "snapshot");
+            Assert.Equal("glass", (string)snap["panelDefaults"]["style"]);
+            Assert.Equal("dark", (string)snap["panelDefaults"]["theme"]);
+
+            style = "studio"; theme = "light";
+            bus.Broadcast(Wire.PanelDefaultsMsg(style, theme));
+            Assert.True(await Until(() => c.Messages().Any(m => (string)m["type"] == "panelDefaults")));
+            var msg = c.Messages().Last(m => (string)m["type"] == "panelDefaults");
+            Assert.Equal(1, (int)msg["v"]);
+            Assert.Equal("studio", (string)msg["style"]);
+            Assert.Equal("light", (string)msg["theme"]);
+            Assert.Equal("studio", (string)JObject.Parse(bus.SnapshotJson())["panelDefaults"]["style"]);
+            Assert.Equal("light", (string)JObject.Parse(bus.SnapshotJson())["panelDefaults"]["theme"]);
+            bus.Dispose();
+        }
     }
 }

@@ -33,10 +33,10 @@ Only the `tablet` layout has a choice (set it on the **Status** page, card **Tab
 
 ## Style themes (Glass and Studio)
 
-Switch between **Glass** (default) and **Studio** under **Status** -> **Appearance** (kept per device in `fb_style`). `?style=studio` or `?style=glass` forces a style for one page load.
+Switch between **Glass** and **Studio**, and **Dark** or **Light** color mode, under **Status** -> **Appearance** (per-device overrides are stored in `fb_style` and `hp_theme`). Devices without a local override automatically follow the server-wide default set in `/admin` -> **Panel** and update live when the host broadcasts a change; devices with a local override show a **Use server default** button on the Status page to clear both overrides and follow the host again. `?style=studio|glass` and `?theme=dark|light` override both local and server settings for that page load.
 
-- **Studio** replaces translucent glass and ambient gradients with matte architectural surfaces (cool light grey or dark charcoal), crisp rounded-rectangle corners, and restrained indigo/amber accents.
-- On tablets and desktop browsers, Studio uses its own shell: a top header with brand mark, page title, clock, and circular quick-action icons on the top right (**Weather**, **Favorites & scenes**, **Edit** on the floor plan, and **Settings**); a slim left icon navigation rail where **pressing and holding any icon** (~0.4 s) opens a labeled popout menu; and on Home, a left column for **Media** and **Room controls** beside the floor plan on the right. Tapping a room on the floor plan updates the left column inline instead of opening a modal popup.
+- **Studio** replaces translucent glass and ambient gradients with matte architectural surfaces (cool light grey or charcoal dark), crisp rounded-rectangle corners, and restrained indigo/amber accents.
+- On tablets and desktop browsers, Studio uses its own shell: a top header with a bold-hour 24h time display on the top left beside the page title and circular **Edit** (Home floor plan only) and **Settings** quick-action icons on the top right; a slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), **Devices**, **Media**, **Climate**, and **Security**, plus a dynamic **Weather** condition button at the bottom — **pressing and holding any rail icon** (~0.4 s) opens a labeled popout menu; and on Home, a left column for **Media** and **Room controls** beside the floor plan on the right. Tapping a room on the floor plan updates the left column inline instead of opening a modal popup.
 - Phones and the native iOS app keep their own bottom or native navigation while adopting Studio's matte light and charcoal dark colors, radii, and controls.
 
 ## Favourites
@@ -131,7 +131,7 @@ Run the panel full screen, without the browser's toolbars (they take space and f
 
 ## Status page
 
-Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Style: **Glass** or **Studio**, **Dark** or **Light** color mode, and **Low-power mode**: Automatic, Always on, Always off) and recent errors.
+Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Style: **Glass** or **Studio**, **Dark** or **Light** color mode, **Use server default** when overriding host defaults, and **Low-power mode**: Automatic, Always on, Always off) and recent errors.
 
 **Low-power mode** removes the blur behind popups and all animation (floor slides, bounces, pulsing sensors) and refreshes camera pictures every 10 s instead of 2 s. Automatic follows the browser's reduced-motion setting.
 
@@ -141,15 +141,15 @@ Connection (host online, transport, message counter, a model summary and **Refre
 |---|---|
 | `?form=...` | force a layout (above) |
 | `?layout=sidebar` / `top` / `bottom` | force the tablet layout for this page load |
-| `?style=studio` / `glass` | force the visual style theme for this page load |
-| `?theme=light` / `dark` | start in the light or dark theme (the Status page choice is remembered) |
+| `?style=studio` / `glass` | force the visual style theme for this page load (beats local and server defaults) |
+| `?theme=light` / `dark` | force the light or dark color mode for this page load (beats local and server defaults) |
 | `?lowpower=on`, `off`, `auto` | set low-power mode for this page load (overrides the stored choice) |
 | `?ws=ws://host:port/` | connect to another host's state bus (development) |
 
 | `localStorage` key | Holds |
 |---|---|
-| `hp_theme` | `dark` or `light` |
-| `fb_style` | visual style theme: `glass` or `studio` |
+| `hp_theme` | per-device color mode override: `dark` or `light` (absent = follow server default) |
+| `fb_style` | per-device visual style override: `glass` or `studio` (absent = follow server default) |
 | `hp_lowpower` | `auto`, `on` or `off` |
 | `fb_home_view` | the Rooms or Plan choice per layout, for example `{"phone":"plan"}` |
 | `fb_tablet` | tablet layout and side panel choice: `{"layout":"top","sidePanel":"auto"}` |

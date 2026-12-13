@@ -2,12 +2,12 @@ import '../app.css';
 import './admin.css';
 import { api, ApiError, onRestartNeeded, onSignedOut } from './api';
 import { clear, field, h, statusLine } from './dom';
-import { adminPage, floorplan, homeAssistant, logs, overview, security, speakers, type Shell } from './pages';
+import { adminPage, floorplan, homeAssistant, logs, overview, panelPage, security, speakers, type Shell } from './pages';
 import { validatePassword } from './logic';
 
 const app = document.getElementById('admin')!;
 const TABS: [string, string, (root: HTMLElement, shell: Shell) => Promise<void>][] = [
-  ['overview', 'Overview', overview], ['ha', 'Home Assistant', homeAssistant], ['speakers', 'Speakers', speakers],
+  ['overview', 'Overview', overview], ['panel', 'Panel', panelPage], ['ha', 'Home Assistant', homeAssistant], ['speakers', 'Speakers', speakers],
   ['floorplan', 'Floor plan', floorplan], ['security', 'Security', security], ['logs', 'Logs', logs], ['admin', 'Admin', adminPage],
 ];
 

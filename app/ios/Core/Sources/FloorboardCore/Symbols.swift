@@ -23,7 +23,7 @@ public enum Symbols {
     private static let byIcon = [
         "camera": "video", "bulb": "lightbulb", "bolt": "bolt", "door": "door.left.hand.closed", "window": "window.vertical.closed",
         "flame": "flame", "drop": "drop", "sliders": "slider.horizontal.3", "list": "list.bullet", "heart": "heart",
-        "thermo": "thermometer.medium", "grid": "square.grid.2x2", "plan": "house", "media": "music.note", "shield": "shield",
+        "thermo": "thermometer.medium", "grid": "square.grid.2x2", "home": "house", "plan": "house", "media": "music.note", "shield": "shield",
     ]
     public static var all: [String] { Array(byId.values) + Array(byIcon.values) + ["lock.shield", "exclamationmark.shield", "shield.lefthalf.filled", "shield"] }
 }

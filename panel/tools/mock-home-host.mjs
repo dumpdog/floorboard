@@ -42,7 +42,10 @@ function wsSend(sock, text) {
   else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(b.length), 2); }
   sock.write(Buffer.concat([h, b]));
 }
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, scenes, media, thermostats, players, cameras: [], alarms, sensors: [], weather, floorplanRev: rev });
+const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
+  ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
+  : undefined;
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, scenes, media, thermostats, players, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;

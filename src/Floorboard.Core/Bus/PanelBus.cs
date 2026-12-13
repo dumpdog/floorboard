@@ -35,6 +35,7 @@ namespace Floorboard.Core.Bus
         /// <summary>Pause between the frames of one message (0 for WebSocket clients, which receive every frame in order).</summary>
         public int FrameDelayMs = 10;
         public int ChunkSize = Frames.ChunkSize;
+        public Func<JObject> PanelDefaults { get; set; }
         public long MessagesSent, FramesSent, CommandsReceived, CommandErrors;
 
         public PanelBus(IHomeControl engine, Action<string> log = null, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null)
@@ -73,7 +74,7 @@ namespace Floorboard.Core.Bus
         /// <summary>Queue any bus message for every client (used by the media module for player deltas).</summary>
         public void Broadcast(string json) { _queue.Add(new Item { Json = json }); }
 
-        public string SnapshotJson() { return Wire.Snapshot(_engine.Model, _players == null ? null : _players.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev); }
+        public string SnapshotJson() { var pd = PanelDefaults; return Wire.Snapshot(_engine.Model, _players == null ? null : _players.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev, pd == null ? null : pd()); }
 
         private void OnModelChanged(long seq, IReadOnlyList<Delta> d)
         {

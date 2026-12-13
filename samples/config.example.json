@@ -8,6 +8,7 @@
   },
   "security": { "allowArm": true, "allowDisarm": true },
   "admin": { "enabled": true },
+  "panel": { "style": "glass", "theme": "dark" },
   "playersFile": "/data/players.json",
   "floorplansDir": "/data/floorplans",
   "plexTokenFile": "/data/secrets/plex-token"

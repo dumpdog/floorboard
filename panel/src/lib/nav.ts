@@ -6,7 +6,7 @@ export interface NavItem { page: NavPage; label: string; icon: string }
 /** The pages of the main navigation. Climate only exists when the host reports a thermostat. */
 export function navItems(m: Pick<ModelData, 'thermostats'>): NavItem[] {
   return [
-    { page: 'home', label: 'Home', icon: 'plan' },
+    { page: 'home', label: 'Home', icon: 'home' },
     { page: 'devices', label: 'Devices', icon: 'grid' },
     { page: 'media', label: 'Media', icon: 'media' },
     ...(m.thermostats.length > 0 ? [{ page: 'climate', label: 'Climate', icon: 'thermo' } as NavItem] : []),

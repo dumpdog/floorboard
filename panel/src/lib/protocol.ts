@@ -47,7 +47,10 @@ export interface Weather {
 export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
 export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number }
+/** STATE-BUS v1.11: server-wide default panel style and color mode. */
+export interface PanelDefaults { style?: string; theme?: string }
+
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
@@ -55,7 +58,9 @@ export interface BrowseItem { title: string; subtitle: string; artUrl: string; k
 export interface Browse { v: 1; type: 'browse'; reqId: string; player: string; path: string; title: string; items: BrowseItem[]; total: number; start: number }
 /** Floor plan changed on the host (STATE-BUS v1.2): reload floorplan.json and the SVGs. */
 export interface FloorplanMsg { v: 1; type: 'floorplan'; rev: number; reqId?: string }
-export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg;
+/** Server-wide default panel style or color mode changed on the host (STATE-BUS v1.11). */
+export interface PanelDefaultsMsg { v: 1; type: 'panelDefaults'; style?: string; theme?: string }
+export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg;
 
 export type Command =
   | { cmd: 'hello'; client: string }

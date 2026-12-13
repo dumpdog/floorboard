@@ -1,6 +1,6 @@
 import { encodeFrames, FrameAssembler } from './frames';
 import { applyDelta, applySnapshot, type ModelData } from './model';
-import type { CommandInput, Message } from './protocol';
+import type { CommandInput, Message, PanelDefaults } from './protocol';
 import type { Transport } from './transport';
 
 export interface BusEvents {
@@ -13,6 +13,8 @@ export interface BusEvents {
   browse?(m: Extract<Message, { type: 'browse' }>): void;
   /** The host's floor plan revision (from a snapshot or a `floorplan` message). */
   floorplan?(rev: number): void;
+  /** The host's default style and color mode (from a snapshot or a `panelDefaults` message). */
+  panelDefaults?(d: PanelDefaults): void;
 }
 
 /** Commands longer than this go out as HP1 frames (a serial join is not meant for 100 KB strings). */
@@ -71,8 +73,13 @@ export class BusClient {
     try { m = JSON.parse(json) as Message; } catch { this.ev.note?.('bad JSON from host'); return; }
     this.messages++;
     switch (m.type) {
-      case 'snapshot': applySnapshot(this.model, m); if (typeof m.floorplanRev === 'number') this.ev.floorplan?.(m.floorplanRev); break;
+      case 'snapshot':
+        applySnapshot(this.model, m);
+        if (typeof m.floorplanRev === 'number') this.ev.floorplan?.(m.floorplanRev);
+        if (m.panelDefaults && typeof m.panelDefaults === 'object') this.ev.panelDefaults?.(m.panelDefaults);
+        break;
       case 'floorplan': if (typeof m.rev === 'number') this.ev.floorplan?.(m.rev); break;
+      case 'panelDefaults': this.ev.panelDefaults?.({ style: m.style, theme: m.theme }); break;
       case 'delta': {
         const r = applyDelta(this.model, m);
         if (r === 'gap' || r === 'unknown' || r === 'notloaded') this.hello();

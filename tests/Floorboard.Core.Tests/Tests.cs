@@ -77,6 +77,25 @@ namespace Floorboard.Core.Tests
         }
 
         [Fact]
+        public void WirePanelDefaultsSnapshotAndMessage()
+        {
+            var m = Loaded();
+            var without = JObject.Parse(Wire.Snapshot(m));
+            Assert.Null(without["panelDefaults"]);
+
+            var pd = new JObject { ["style"] = "studio", ["theme"] = "light" };
+            var with = JObject.Parse(Wire.Snapshot(m, panelDefaults: pd));
+            Assert.Equal("studio", (string)with["panelDefaults"]["style"]);
+            Assert.Equal("light", (string)with["panelDefaults"]["theme"]);
+
+            var msg = JObject.Parse(Wire.PanelDefaultsMsg("studio", "light"));
+            Assert.Equal(1, (int)msg["v"]);
+            Assert.Equal("panelDefaults", (string)msg["type"]);
+            Assert.Equal("studio", (string)msg["style"]);
+            Assert.Equal("light", (string)msg["theme"]);
+        }
+
+        [Fact]
         public void WebSocketFrameIsMaskedAndSized()
         {
             var f = RawWebSocket.BuildClientFrame(1, System.Text.Encoding.UTF8.GetBytes("hi"));

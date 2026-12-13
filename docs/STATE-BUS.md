@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.10 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.11 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -16,12 +16,13 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 ### Messages (host -> panel)
 - Snapshot (on `hello`, and again when the source reconnects):
-  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"weather":[...],"players":[...],"floorplanRev":N}` (`thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8 and `weather` v1.9, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store)
+  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"weather":[...],"players":[...],"floorplanRev":N,"panelDefaults":{"style":"glass"|"studio","theme":"dark"|"light"}}` (`thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8 and `weather` v1.9, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store; `panelDefaults` v1.11, optional server-wide panel defaults, omitted when not configured)
 - Delta: `{"v":1,"type":"delta","seq":N,"changes":[{"k":"light","id":53430,"prop":"level","value":0.3}, ...]}`
   `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `camera`, `alarm`, `sensor`, `weather`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
   Player deltas (`k:"player"`) come from the media module, not the model, so they have **no `seq`**: `{"v":1,"type":"delta","changes":[{"k":"player",...}]}`. The panel applies a delta without `seq` immediately and leaves its model `seq` alone (v1.1).
 - Browse result (players, v1.1: sent to every panel, the one with the matching `reqId` uses it): `{"v":1,"type":"browse","reqId":"...","player":"plexamp-1","path":"...","title":"...","items":[...],"total":N,"start":N}`
 - Floor plan changed (v1.2): `{"v":1,"type":"floorplan","rev":N}` to every panel after a successful `floorplan.save` / `floorplan.svg.save`; also the reply to `floorplan.get` (only to the asker, carrying its `reqId`). `rev` starts at 1 on first seed and grows by 1 per save; it survives restarts (`rev.txt`). A panel that holds a different rev than the one in a snapshot or message reloads the plan.
+- Panel defaults changed (v1.11): `{"v":1,"type":"panelDefaults","style":"glass"|"studio","theme":"dark"|"light"}` broadcast to every connected panel when the server-wide panel defaults are updated live via the admin API.
 - Error: `{"v":1,"type":"error","reqId":"...","message":"..."}`
 
 ### Entities
@@ -122,3 +123,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.10: security sensors carry `entityId` and `changed` (additive props, also sent as deltas). `floorplan.json` gains optional `openings[]` (doors and windows, see docs/FLOORPLAN.md); `floorplan.save` validates it. No new commands.
 - Later (no wire change): `hello.client` is a free string.
 - Later (document format only, no wire change): `floorplan.json` floors may carry optional `level` (integer -9 to 99, 0 = ground) and `short` (1 to 3 characters); `floorplan.save` validates them. The panel links `#/home?floor=<id>` to a floor. See docs/FLOORPLAN.md.
+- v1.11: server-wide panel defaults. Optional snapshot field `panelDefaults` (`{"style":"glass"|"studio","theme":"dark"|"light"}`) and broadcast message `{"v":1,"type":"panelDefaults","style":"...","theme":"..."}` when updated live via the admin API. Additive; older panels ignore both. No new commands.

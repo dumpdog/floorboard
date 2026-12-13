@@ -29,7 +29,7 @@ namespace Floorboard.Core
         }
 
         /// <param name="players">Optional JSON array text for "players" (the media module); default empty.</param>
-        public static string Snapshot(HomeModel m, string players = null, long? floorplanRev = null)
+        public static string Snapshot(HomeModel m, string players = null, long? floorplanRev = null, JObject panelDefaults = null)
         {
             var o = new JObject
             {
@@ -46,7 +46,13 @@ namespace Floorboard.Core
                 ["players"] = string.IsNullOrEmpty(players) ? new JArray() : JArray.Parse(players),
             };
             if (floorplanRev.HasValue) o["floorplanRev"] = floorplanRev.Value;
+            if (panelDefaults != null) o["panelDefaults"] = panelDefaults;
             return o.ToString(Formatting.None);
+        }
+
+        public static string PanelDefaultsMsg(string style, string theme)
+        {
+            return new JObject { ["v"] = 1, ["type"] = "panelDefaults", ["style"] = style, ["theme"] = theme }.ToString(Formatting.None);
         }
 
         public static string DeltaJson(long seq, IEnumerable<Delta> changes)

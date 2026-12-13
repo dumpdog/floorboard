@@ -53,6 +53,14 @@ describe('BusClient', () => {
     for (const f of frames(1, JSON.stringify({ v: 1, type: 'error', reqId: 'r1', message: 'nope' }))) t.h.onFrame(f);
     expect(errs).toEqual(['nope/r1']);
   });
+
+  it('delivers panelDefaults from both snapshots and live panelDefaults messages', () => {
+    const t = new Fake(); const defaults: Array<{ style?: string; theme?: string }> = [];
+    const c = new BusClient(t, emptyModel(), { panelDefaults: (d) => defaults.push(d) }); c.start();
+    for (const f of frames(1, JSON.stringify({ ...snapshot, panelDefaults: { style: 'studio', theme: 'light' } }))) t.h.onFrame(f);
+    for (const f of frames(2, JSON.stringify({ v: 1, type: 'panelDefaults', style: 'glass', theme: 'dark' }))) t.h.onFrame(f);
+    expect(defaults).toEqual([{ style: 'studio', theme: 'light' }, { style: 'glass', theme: 'dark' }]);
+  });
 });
 
 describe('route', () => {

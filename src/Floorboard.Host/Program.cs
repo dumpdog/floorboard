@@ -10,6 +10,7 @@ using Floorboard.Core.Bus;
 using Floorboard.Core.Floorplan;
 using Floorboard.Core.Media;
 using Floorboard.Host.Admin;
+using Newtonsoft.Json.Linq;
 
 namespace Floorboard.Host
 {
@@ -65,7 +66,7 @@ namespace Floorboard.Host
 
                     // 4. bus + server
                     using (hook)
-                    using (var bus = new PanelBus(src.Engine, Log, hook, fps, src.Climate) { FrameDelayMs = 0 })
+                    using (var bus = new PanelBus(src.Engine, Log, hook, fps, src.Climate) { FrameDelayMs = 0, PanelDefaults = () => new JObject { ["style"] = cfg.PanelStyle, ["theme"] = cfg.PanelTheme } })
                     {
                         hook.Attach(bus); bus.Start(); hook.Start();
                         bus.ReadyChanged += r => { if (r) src.OnModelReady(hook); };
@@ -79,6 +80,7 @@ namespace Floorboard.Host
                                 Account = new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json")), Sessions = new SessionStore(), Limiter = new RateLimiter(), Secrets = new SecretStore(cfg),
                                 Model = () => src.Engine.Model, SourceName = () => src.Name, SourceHealth = src.Health, StatusText = () => Status(cfg, src, bus, hook, fps), PlayerCount = () => hook.Configs.Count,
                                 FloorplanChanged = rev => bus.Broadcast(CommandDispatcher.FloorplanMsg(rev, null)),
+                                PanelDefaultsChanged = (style, theme) => bus.Broadcast(Wire.PanelDefaultsMsg(style, theme)),
                                 Restart = () => { restartRequested = true; cts.Cancel(); },
                             });
                             Log("INFO admin GUI at /admin (" + (new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json")).IsSet ? "password set" : "no password yet: the first visitor sets it") + ")");

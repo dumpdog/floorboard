@@ -7,11 +7,7 @@ import { ui } from './lib/ui.svelte';
 import { native, startNative } from './lib/native.svelte';
 import { floorplan } from './lib/floorplan/floorplan.svelte';
 
-try {
-  const t = localStorage.getItem('hp_theme');
-  if (t === 'light' || t === 'dark') store.setTheme(t);
-} catch { /* ignore */ }
-
+store.initTheme();
 ui.init();
 native.init();
 store.start();

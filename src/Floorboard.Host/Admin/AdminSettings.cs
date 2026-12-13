@@ -68,6 +68,8 @@ namespace Floorboard.Host.Admin
         public string Source, HaUrl, CrestronHost;
         public List<string> HaExclude;
         public bool? AllowArm, AllowDisarm;
+        public string PanelStyle, PanelTheme;
+        public bool NeedsRestart { get { return Source != null || HaUrl != null || HaExclude != null || AllowArm != null || AllowDisarm != null || CrestronHost != null; } }
     }
 
     public static class ConfigEditor
@@ -86,6 +88,7 @@ namespace Floorboard.Host.Admin
                 ["crestron"] = new JObject { ["host"] = c.CrestronHost },
                 ["port"] = c.Port, ["playersFile"] = c.PlayersFile, ["floorplansDir"] = c.FloorplansDir,
                 ["admin"] = new JObject { ["enabled"] = c.AdminEnabled },
+                ["panel"] = new JObject { ["style"] = c.PanelStyle, ["theme"] = c.PanelTheme },
             };
         }
 
@@ -144,6 +147,23 @@ namespace Floorboard.Host.Admin
                 string h = cr["host"].Type == JTokenType.String ? ((string)cr["host"]).Trim() : null;
                 if (h == null || (h != "" && !HostName.IsMatch(h))) errs.Add("crestron.host must be a host name or IP address (optionally :port)"); else edit.CrestronHost = h;
             }
+            var pan = body["panel"] as JObject;
+            if (body["panel"] != null && pan == null) errs.Add("panel must be an object");
+            if (pan != null)
+            {
+                var st = pan["style"];
+                if (st != null)
+                {
+                    string s = st.Type == JTokenType.String ? Config.NormalizePanelStyle((string)st) : null;
+                    if (s == null) errs.Add("panel.style must be \"glass\" or \"studio\""); else edit.PanelStyle = s;
+                }
+                var th = pan["theme"];
+                if (th != null)
+                {
+                    string s = th.Type == JTokenType.String ? Config.NormalizePanelTheme((string)th) : null;
+                    if (s == null) errs.Add("panel.theme must be \"dark\" or \"light\""); else edit.PanelTheme = s;
+                }
+            }
             return errs;
         }
 
@@ -192,6 +212,12 @@ namespace Floorboard.Host.Admin
             {
                 var cr = j["crestron"] as JObject; if (cr == null) j["crestron"] = cr = new JObject();
                 cr["host"] = e.CrestronHost;
+            }
+            if (e.PanelStyle != null || e.PanelTheme != null)
+            {
+                var pan = j["panel"] as JObject; if (pan == null) j["panel"] = pan = new JObject();
+                if (e.PanelStyle != null) pan["style"] = e.PanelStyle;
+                if (e.PanelTheme != null) pan["theme"] = e.PanelTheme;
             }
             string text = j.ToString(Formatting.Indented) + "\n";
             SecureFile.WriteAtomic(path, new UTF8Encoding(false).GetBytes(text), true, false);

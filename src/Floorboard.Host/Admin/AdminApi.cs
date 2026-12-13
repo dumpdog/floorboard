@@ -43,6 +43,7 @@ namespace Floorboard.Host.Admin
         public FloorplanStore Floorplans;
         public Func<HomeModel> Model; public Func<string> SourceName, SourceHealth, StatusText; public Func<int> PlayerCount;
         public Action<long> FloorplanChanged = rev => { };
+        public Action<string, string> PanelDefaultsChanged = (style, theme) => { };
         public Action Restart = () => { };
         public int RestartDelayMs = 400;
         /// <summary>Test seam: fetch the Home Assistant snapshot. Default: <see cref="HaAdminClient"/>.</summary>
@@ -241,7 +242,14 @@ namespace Floorboard.Host.Admin
             if (errs.Count > 0) return Err(422, "the settings were not saved", errs);
             try { ConfigEditor.Save(_c.Cfg.DataDir, edit); }
             catch (Exception ex) { return Err(500, "could not write config.json: " + Redactor.Apply(ex.Message)); }
-            _restartNeeded = true; Invalidate(); _c.Log("INFO admin: config.json saved (previous kept as config.json.bak)");
+            if (edit.PanelStyle != null) _c.Cfg.PanelStyle = edit.PanelStyle;
+            if (edit.PanelTheme != null) _c.Cfg.PanelTheme = edit.PanelTheme;
+            if (edit.PanelStyle != null || edit.PanelTheme != null)
+            {
+                var cb = _c.PanelDefaultsChanged; if (cb != null) cb(_c.Cfg.PanelStyle, _c.Cfg.PanelTheme);
+            }
+            if (edit.NeedsRestart) { _restartNeeded = true; Invalidate(); }
+            _c.Log("INFO admin: config.json saved (previous kept as config.json.bak)");
             return GetConfig();
         }
 

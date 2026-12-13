@@ -63,11 +63,12 @@ The admin page keeps the previous `config.json` and `players.json` as `.bak` fil
   "ha": { "url": "http://homeassistant.local:8123", "tokenFile": "/data/secrets/ha-token", "exclude": ["climate.home_assistant_*"] },
   "security": { "allowArm": true, "allowDisarm": true },
   "admin": { "enabled": true },
+  "panel": { "style": "glass", "theme": "dark" },
   "crestron": { "host": "", "credentialsFile": "/data/secrets/crestron.json" },
   "playersFile": "/data/players.json", "floorplansDir": "/data/floorplans", "plexTokenFile": "/data/secrets/plex-token" }
 ```
 
-A missing file is created with the defaults on first start; missing keys keep their defaults. A sample is in `samples/config.example.json`. Changes need a restart (the admin page does this for you).
+A missing file is created with the defaults on first start; missing keys keep their defaults. A sample is in `samples/config.example.json`. Most changes need a restart (the admin page does this for you); `panel.style` and `panel.theme` apply live when saved through the admin API.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -78,6 +79,8 @@ A missing file is created with the defaults on first start; missing keys keep th
 | `ha.exclude` | `[]` | entity id patterns to leave out, `*` is a wildcard, case-insensitive: `light.test_*`, `camera.*_low`. Applies to every entity the host maps (lights, climate, cameras, sensors, weather...) |
 | `security.allowArm`, `security.allowDisarm` | `true` | when `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel ([SECURITY.md](SECURITY.md)) |
 | `admin.enabled` | `true` | `false` removes `/admin` and `/api/admin` ([ADMIN.md](ADMIN.md)) |
+| `panel.style` | `"glass"` | default visual style for panels: `"glass"` or `"studio"` (case-insensitive; unknown values keep `"glass"`). Applies live when changed in `/admin` |
+| `panel.theme` | `"dark"` | default color mode for panels: `"dark"` or `"light"` (case-insensitive; unknown values keep `"dark"`). Applies live when changed in `/admin` |
 | `crestron.host`, `crestron.credentialsFile` | `""`, `<data>/secrets/crestron.json` | only for source `crestron`; `host` is required then |
 | `playersFile`, `floorplansDir`, `plexTokenFile` | `<data>/players.json`, `<data>/floorplans`, `<data>/secrets/plex-token` | file locations. The admin page shows them but does not change them |
 

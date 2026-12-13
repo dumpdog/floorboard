@@ -10,6 +10,8 @@ import type { Transport } from './transport';
 import { armCommand, disarmCommand, SecurityRequests } from './security';
 import { parseHash, type Route } from './route';
 import { SaveTracker } from './floorplan/remote';
+import { THEME_KEY, parseColorTheme, resolveColorTheme, type ColorTheme } from './style';
+import { ui } from './ui.svelte';
 
 const LAST_ROOM_KEY = 'fb_last_room';
 function readLastRoom(): number | null {
@@ -24,7 +26,13 @@ class Store {
   notes = $state<string[]>([]);
   errors = $state<string[]>([]);
   route: Route = $state(parseHash(typeof location === 'undefined' ? '' : location.hash));
-  theme = $state<'dark' | 'light'>('dark');
+  /** Color mode: `?theme=` > local override (`hp_theme`) > host `panelDefaults` > fallback. */
+  private storedTheme = $state<ColorTheme | null>(null);
+  serverTheme = $state<ColorTheme | null>(null);
+  private themeParam = $state<string | null>(null);
+  get theme(): ColorTheme { return resolveColorTheme(this.themeParam, this.storedTheme, this.serverTheme); }
+  get hasThemeOverride(): boolean { return this.storedTheme !== null; }
+  get themeForced(): boolean { return parseColorTheme(this.themeParam) !== null; }
   transportLabel = $state('');
   /** ticks every second so progress bars and "ago" labels move */
   tick = $state(Date.now());
@@ -79,6 +87,10 @@ class Store {
       online: (o) => { this.online = o; },
       message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
       floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
+      panelDefaults: (d) => {
+        if (d.style !== undefined) ui.setServerStyle(d.style);
+        if (d.theme !== undefined) this.setServerTheme(d.theme);
+      },
       error: (m, reqId) => {
         if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
@@ -91,16 +103,40 @@ class Store {
     this.bus.start();
     setInterval(() => { this.tick = Date.now(); }, 1000);
     if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { this.route = parseHash(location.hash); });
-    const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
-    const qt = q?.get('theme');
-    if (qt === 'light' || qt === 'dark') this.setTheme(qt);
+    this.initTheme();
+  }
+
+  initTheme(): void {
+    try {
+      if (typeof location !== 'undefined') this.themeParam = new URLSearchParams(location.search).get('theme');
+    } catch { /* ignore */ }
+    try {
+      this.storedTheme = parseColorTheme(localStorage.getItem(THEME_KEY));
+    } catch { /* storage may be blocked */ }
+    this.applyTheme();
   }
 
   go(r: Route): void { location.hash = r.page === 'room' ? '#/room/' + r.roomId : '#/' + r.page; }
 
-  setTheme(t: 'dark' | 'light'): void {
-    this.theme = t; document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem('hp_theme', t); } catch { /* storage may be blocked */ }
+  setTheme(t: ColorTheme): void {
+    this.storedTheme = t;
+    try { localStorage.setItem(THEME_KEY, t); } catch { /* storage may be blocked */ }
+    this.applyTheme();
+  }
+
+  setServerTheme(t: string | null | undefined): void {
+    this.serverTheme = parseColorTheme(t);
+    this.applyTheme();
+  }
+
+  clearThemeOverride(): void {
+    this.storedTheme = null;
+    try { localStorage.removeItem(THEME_KEY); } catch { /* storage may be blocked */ }
+    this.applyTheme();
+  }
+
+  private applyTheme(): void {
+    if (typeof document !== 'undefined') document.documentElement.setAttribute('data-theme', this.theme);
   }
 
   refresh(): void { this.bus?.hello(true); }

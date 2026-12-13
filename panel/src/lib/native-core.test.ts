@@ -11,7 +11,7 @@ describe('tabs message', () => {
   it('uses the panel nav items and selects the page', () => {
     const m = tabsMessage(items, 'media', 'none');
     expect(m).toEqual({ type: 'tabs', selected: 'media', items: [
-      { id: 'home', title: 'Home', icon: 'plan' }, { id: 'devices', title: 'Devices', icon: 'grid' }, { id: 'media', title: 'Media', icon: 'media' },
+      { id: 'home', title: 'Home', icon: 'home' }, { id: 'devices', title: 'Devices', icon: 'grid' }, { id: 'media', title: 'Media', icon: 'media' },
       { id: 'climate', title: 'Climate', icon: 'thermo' }, { id: 'security', title: 'Security', icon: 'shield' }] });
   });
   it('room and floorplan routes select Home, status selects nothing', () => {

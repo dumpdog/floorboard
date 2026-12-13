@@ -5,8 +5,23 @@
   import FavouritesEditor from '../components/FavouritesEditor.svelte';
   import { favourites } from '../lib/favourites.svelte';
   import type { SidePanelMode, TabletLayout } from '../lib/layout';
+  import type { ColorTheme, StyleTheme } from '../lib/style';
   const LAYOUTS: [TabletLayout, string][] = [['sidebar', 'Sidebar'], ['top', 'Top bar'], ['bottom', 'Bottom bar']];
   const PANELS: [SidePanelMode, string][] = [['auto', 'Auto'], ['weather', 'Weather'], ['media', 'Media'], ['both', 'Both'], ['none', 'Nothing']];
+
+  const styleLabel = (s: StyleTheme) => s === 'studio' ? 'Studio' : 'Glass';
+  const themeLabel = (t: ColorTheme) => t === 'light' ? 'Light' : 'Dark';
+  const hasServerDefaults = $derived(ui.serverStyle !== null || store.serverTheme !== null);
+  const hasLocalOverride = $derived(ui.hasStyleOverride || store.hasThemeOverride);
+  const serverDefaultLabel = $derived([
+    ui.serverStyle ? styleLabel(ui.serverStyle) : null,
+    store.serverTheme ? themeLabel(store.serverTheme) : null,
+  ].filter(Boolean).join(' · '));
+
+  function useServerDefault() {
+    ui.clearStyleOverride();
+    store.clearThemeOverride();
+  }
 
   // The Android and iOS apps define FloorboardApp: "Change server" goes back to the app's setup screen.
   const app = typeof window === 'undefined' ? undefined : (window as unknown as { FloorboardApp?: { openSetup?: () => void; version?: () => string; isDebug?: () => boolean } }).FloorboardApp;
@@ -31,15 +46,20 @@
 
 <section class="card">
   <div class="card-title">Appearance</div>
-  <div class="hint small">Glass keeps the frosted look; Studio uses crisp matte corners, a slim left icon rail (hold any icon for page names), left controls beside the floor plan, and light or charcoal dark surfaces.{ui.styleForced ? ' The address has ?style=, which wins for this page load.' : ''}</div>
+  <div class="hint small">Glass keeps the frosted look; Studio uses crisp matte corners, a slim left icon rail (hold any icon for page names), left controls beside the floor plan, and light or charcoal dark surfaces.{hasServerDefaults && !hasLocalOverride && !ui.styleForced && !store.themeForced ? ` Following server default (${serverDefaultLabel}).` : ''}{ui.styleForced ? ' The address has ?style=, which wins for this page load.' : ''}{store.themeForced ? ' The address has ?theme=, which wins for this page load.' : ''}</div>
   <div class="seg" role="group" aria-label="Style">
     <button class="chip" data-testid="style-glass" class:active={ui.effectiveStyle === 'glass'} aria-pressed={ui.effectiveStyle === 'glass'} onclick={() => ui.setStyle('glass')}>Glass</button>
     <button class="chip" data-testid="style-studio" class:active={ui.effectiveStyle === 'studio'} aria-pressed={ui.effectiveStyle === 'studio'} onclick={() => ui.setStyle('studio')}>Studio</button>
   </div>
   <div class="seg" role="group" aria-label="Color mode">
-    <button class="chip" class:active={store.theme === 'dark'} aria-pressed={store.theme === 'dark'} onclick={() => store.setTheme('dark')}>Dark</button>
-    <button class="chip" class:active={store.theme === 'light'} aria-pressed={store.theme === 'light'} onclick={() => store.setTheme('light')}><Icon name="sun" size="sm" />Light</button>
+    <button class="chip" data-testid="theme-dark" class:active={store.theme === 'dark'} aria-pressed={store.theme === 'dark'} onclick={() => store.setTheme('dark')}>Dark</button>
+    <button class="chip" data-testid="theme-light" class:active={store.theme === 'light'} aria-pressed={store.theme === 'light'} onclick={() => store.setTheme('light')}><Icon name="sun" size="sm" />Light</button>
   </div>
+  {#if hasServerDefaults && hasLocalOverride}
+    <div class="seg">
+      <button class="btn" data-testid="use-server-default" onclick={useServerDefault}>Use server default ({serverDefaultLabel})</button>
+    </div>
+  {/if}
   <div class="card-title">Low-power mode</div>
   <div class="hint small">Plain dim instead of blur behind popups, no animation. Automatic when the browser prefers reduced motion ({ui.lowPower ? 'on now' : 'off now'}).</div>
   <div class="seg" role="group" aria-label="Low-power mode">

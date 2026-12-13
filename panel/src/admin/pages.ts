@@ -58,6 +58,37 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
   } catch (x) { detail.append(h('p', { class: 'status bad' }, err(x))); }
 }
 
+// ------------------------------------------------------------------------------------------ Panel
+export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> {
+  const cfg = (await api('GET', 'config')).config;
+  const cur = cfg.panel ?? { style: 'glass', theme: 'dark' };
+  const curStyle = cur.style === 'studio' ? 'studio' : 'glass';
+  const curTheme = cur.theme === 'light' ? 'light' : 'dark';
+  const styleSel = h('select', { 'data-testid': 'admin-panel-style' },
+    h('option', { value: 'glass', selected: curStyle === 'glass' }, 'Glass'),
+    h('option', { value: 'studio', selected: curStyle === 'studio' }, 'Studio'));
+  const themeSel = h('select', { 'data-testid': 'admin-panel-theme' },
+    h('option', { value: 'dark', selected: curTheme === 'dark' }, 'Dark'),
+    h('option', { value: 'light', selected: curTheme === 'light' }, 'Light'));
+  const st = statusLine();
+  const save = btn('Save defaults', async () => {
+    try {
+      const r = await api('PUT', 'config', { panel: { style: styleSel.value, theme: themeSel.value } });
+      if (r?.config?.panel?.style) styleSel.value = r.config.panel.style;
+      if (r?.config?.panel?.theme) themeSel.value = r.config.panel.theme;
+      if (r?.restartNeeded) shell.restartNeeded();
+      st.set('Saved. Open panels using the server default update now.', 'ok');
+    } catch (e) { st.set(err(e), 'bad'); }
+  }, 'primary');
+  save.dataset.testid = 'admin-panel-save';
+  root.append(
+    card('Default theme',
+      h('p', { class: 'hint small' }, 'Sets the default style and color mode for panels that have not chosen their own override. Individual tablets and phones can still override this on their Status page, or reset back to the server default.'),
+      h('div', { class: 'row wrap' }, field('Style', styleSel), field('Color mode', themeSel)),
+      h('div', { class: 'row wrap savebar' }, save, st.el)),
+  );
+}
+
 // ------------------------------------------------------------------------------------------ Home Assistant
 export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<void> {
   const [cfgRes, sec] = await Promise.all([api('GET', 'config'), api('GET', 'secrets')]);

@@ -16,57 +16,58 @@
   --r-tile: 12px;
   --r-full: 999px;
 
-  /* Matte dark obsidian & charcoal surfaces — zero colored ambient gradients */
-  --canvas: #0D0E10;
-  --ambient: #0D0E10;
-  --side: #0D0E10;
-  --bg-top: #0D0E10;
-  --bg-bot: #0D0E10;
-  --surface: #17191C;
-  --input: rgba(255, 255, 255, .07);
-  --sunken: #121417;
-  --popup: #1B1E22;
-  --scrim: rgba(0, 0, 0, .62);
+  /* Matte dark charcoal surfaces — zero colored ambient gradients */
+  --canvas: #17191D;
+  --ambient: #17191D;
+  --side: #17191D;
+  --bg-top: #17191D;
+  --bg-bot: #17191D;
+  --surface: #23262C;
+  --input: rgba(255, 255, 255, .09);
+  --sunken: #1C1F24;
+  --popup: #262A30;
+  --scrim: rgba(0, 0, 0, .58);
 
   /* Glass tokens repurposed as flat matte elevation tiers */
-  --glass-1: #17191C;
-  --glass-2: #212429;
-  --glass-3: #2B2F36;
+  --glass-1: #23262C;
+  --glass-2: #2D3139;
+  --glass-3: #383D47;
   --glass-sheen: none;
   --glass-hi: transparent;
   --glass-filter: none;
-  --glass-edge: rgba(255, 255, 255, .075);
-  --glass-shadow: 0 2px 8px rgba(0, 0, 0, .32);
+  --glass-edge: rgba(255, 255, 255, .09);
+  --glass-shadow: 0 2px 8px rgba(0, 0, 0, .28);
 
   /* Studio-specific elevation & stage tokens */
-  --st-elev-edge: rgba(255, 255, 255, .09);
-  --st-elev-shadow: 0 2px 10px rgba(0, 0, 0, .34);
-  --st-icon-bg: #1D2025;
-  --st-icon-hover: #272B31;
-  --st-icon-shadow: 0 2px 8px rgba(0, 0, 0, .28);
-  --st-pop-shadow: 0 14px 36px rgba(0, 0, 0, .52);
+  --st-elev-edge: rgba(255, 255, 255, .10);
+  --st-elev-shadow: 0 2px 10px rgba(0, 0, 0, .30);
+  --st-icon-bg: #262A31;
+  --st-icon-hover: #31363F;
+  --st-icon-shadow: 0 2px 8px rgba(0, 0, 0, .24);
+  --st-pop-shadow: 0 14px 36px rgba(0, 0, 0, .48);
   --st-rail-active-bg: #F2F3F5;
   --st-rail-active-ink: #111315;
   --st-rail-active-edge: transparent;
-  --st-rail-active-shadow: 0 2px 10px rgba(0, 0, 0, .36);
-  --st-on-ink: #0D0E10;
-  --st-track-off: rgba(255, 255, 255, .16);
-  --fp-stage: #111316;
+  --st-rail-active-shadow: 0 2px 10px rgba(0, 0, 0, .32);
+  --st-on-ink: #17191D;
+  --st-time-min: #9BA0AA;
+  --st-track-off: rgba(255, 255, 255, .18);
+  --fp-stage: #1C1F24;
 
   /* Typography & dividers */
   --ink: #F2F3F5;
-  --muted: #8E939C;
-  --border: rgba(255, 255, 255, .12);
-  --hairline: rgba(255, 255, 255, .08);
-  --header-bg: rgba(255, 255, 255, .03);
-  --card-border: rgba(255, 255, 255, .075);
+  --muted: #989DA7;
+  --border: rgba(255, 255, 255, .13);
+  --hairline: rgba(255, 255, 255, .09);
+  --header-bg: rgba(255, 255, 255, .04);
+  --card-border: rgba(255, 255, 255, .09);
 
-  /* Restrained accents — #0D0E10 on #6E8BFF gives 6.32:1 WCAG AA contrast */
+  /* Restrained accents — #17191D on #6E8BFF gives > 5.8:1 WCAG AA contrast */
   --accent: #6E8BFF;
   --accent-hover: #849DFF;
   --accent-press: #5877F5;
   --accent-soft: rgba(110, 139, 255, .18);
-  --on-accent: #0D0E10;
+  --on-accent: #111317;
   --glow: #6E8BFF;
   --warm: #F5A623;
   --lightglow: #F5A623;
@@ -78,18 +79,18 @@
   --ok-soft: rgba(52, 199, 123, .16);
   --warn-soft: rgba(245, 166, 35, .16);
   --danger-soft: rgba(242, 100, 87, .18);
-  --info-soft: rgba(255, 255, 255, .07);
+  --info-soft: rgba(255, 255, 255, .08);
 
   /* Interactive states */
   --btn-hover: rgba(255, 255, 255, .12);
   --btn-press: rgba(255, 255, 255, .18);
-  --disabled-bg: rgba(255, 255, 255, .04);
-  --disabled-fg: #5A606A;
+  --disabled-bg: rgba(255, 255, 255, .05);
+  --disabled-fg: #6E7480;
   --nav-active: rgba(255, 255, 255, .10);
 
   /* Device tiles */
-  --tile-off: #1E2126;
-  --tile-off-ink: #8A9099;
+  --tile-off: #292D34;
+  --tile-off-ink: #9BA0AA;
   --tile-on: #F2F3F5;
   --tile-ink: #111315;
   --tile-sub: #5B616A;
@@ -142,6 +143,7 @@
   --st-rail-active-edge: rgba(0, 0, 0, .06);
   --st-rail-active-shadow: 0 2px 8px rgba(0, 0, 0, .10);
   --st-on-ink: #FFFFFF;
+  --st-time-min: #555961;
   --st-track-off: rgba(0, 0, 0, .14);
   --fp-stage: #E5E6E8;
 
@@ -198,11 +200,11 @@ html[data-style="studio"][data-theme="dark"].lowpower {
   --glass-filter: none;
   --glass-shadow: none;
   --glass-sheen: none;
-  --glass-1: #17191C;
-  --glass-2: #212429;
-  --glass-3: #2B2F36;
-  --glass-edge: rgba(255, 255, 255, .09);
-  --ambient: #0D0E10;
+  --glass-1: #23262C;
+  --glass-2: #2D3139;
+  --glass-3: #383D47;
+  --glass-edge: rgba(255, 255, 255, .10);
+  --ambient: #17191D;
   --st-elev-shadow: none;
   --st-icon-shadow: none;
   --st-pop-shadow: none;
@@ -643,7 +645,7 @@ html[data-style="studio"] .app.studio-shell:has(> .banner) {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 
-/* Top header bar: brand mark + page title + clock + circular action cluster */
+/* Top header bar: bold-hour time + divider + page title + circular action cluster */
 html[data-style="studio"] .st-head {
   display: flex;
   align-items: center;
@@ -654,19 +656,40 @@ html[data-style="studio"] .st-head {
   z-index: 25;
 }
 
-html[data-style="studio"] .st-brand {
-  width: 34px;
-  height: 34px;
+html[data-style="studio"] .st-time {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 24px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
   flex: none;
-  display: grid;
-  place-items: center;
+  padding-left: 2px;
+}
+
+html[data-style="studio"] .st-hr {
+  font-weight: 700;
   color: var(--ink);
 }
 
-html[data-style="studio"] .st-brand svg {
-  width: 32px;
-  height: 32px;
-  display: block;
+html[data-style="studio"] .st-colon {
+  font-weight: 400;
+  color: var(--st-time-min, var(--muted));
+  opacity: .55;
+  margin: 0 1px;
+}
+
+html[data-style="studio"] .st-min {
+  font-weight: 400;
+  color: var(--st-time-min, var(--muted));
+}
+
+html[data-style="studio"] .st-head-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  flex: none;
 }
 
 html[data-style="studio"] .st-title {
@@ -680,16 +703,6 @@ html[data-style="studio"] .st-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-html[data-style="studio"] .st-clock {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  flex: none;
 }
 
 html[data-style="studio"] .st-actions {
@@ -829,6 +842,34 @@ html[data-style="studio"] .st-rail-btn .secdot {
   height: 8px;
 }
 
+html[data-style="studio"] .st-rail-sep {
+  width: 24px;
+  height: 1px;
+  background: var(--hairline);
+  margin: 2px 0;
+  flex: none;
+}
+
+html[data-style="studio"] .st-rail-btn.st-rail-weather {
+  margin-top: auto;
+  border-radius: 50%;
+  background: var(--st-icon-bg);
+  border-color: var(--st-elev-edge);
+  box-shadow: var(--st-icon-shadow);
+  color: var(--ink);
+}
+
+html[data-style="studio"] .st-rail-btn.st-rail-weather:hover {
+  background: var(--st-icon-hover);
+}
+
+html[data-style="studio"] .st-rail-btn.st-rail-weather.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  border-color: var(--st-rail-active-edge);
+  box-shadow: var(--st-rail-active-shadow);
+}
+
 /* Rail popout expanded menu */
 html[data-style="studio"] .st-popout-backdrop {
   position: fixed;
@@ -901,6 +942,29 @@ html[data-style="studio"] .st-popout-item.active {
 
 html[data-style="studio"] .st-popout-item .secdot {
   margin-left: auto;
+}
+
+html[data-style="studio"] .st-popout-sep {
+  height: 1px;
+  background: var(--hairline);
+  margin: 2px 8px;
+}
+
+html[data-style="studio"] .st-popout-item.st-popout-weather {
+  color: var(--ink);
+}
+
+html[data-style="studio"] .st-popout-val {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-style="studio"] .st-popout-item.active .st-popout-val {
+  color: inherit;
+  opacity: .75;
 }
 
 /* Main workspace to the right of the rail */
@@ -1039,12 +1103,12 @@ html[data-style="studio"] .app.studio-shell .fp .tools {
 
 /* Studio Dark floorplan architectural palette */
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan #walls {
-  stroke: #D6D8DC;
+  stroke: #E0E3E8;
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .room {
-  fill: rgba(255, 255, 255, .035);
-  stroke: rgba(255, 255, 255, .10);
+  fill: rgba(255, 255, 255, .045);
+  stroke: rgba(255, 255, 255, .11);
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan svg:has(#walls) .room {
@@ -1052,35 +1116,35 @@ html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan svg:has(#walls) .roo
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .room.yard {
-  fill: rgba(0, 0, 0, .24);
-  stroke: rgba(255, 255, 255, .10);
+  fill: rgba(0, 0, 0, .20);
+  stroke: rgba(255, 255, 255, .11);
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .foot {
-  fill: rgba(0, 0, 0, .36);
+  fill: rgba(0, 0, 0, .30);
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .fixture {
-  fill: rgba(255, 255, 255, .04);
-  stroke: rgba(255, 255, 255, .12);
+  fill: rgba(255, 255, 255, .045);
+  stroke: rgba(255, 255, 255, .13);
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .doors {
-  stroke: #111316;
+  stroke: #1C1F24;
 }
 
 html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .labels {
-  fill: rgba(255, 255, 255, .48);
+  fill: rgba(255, 255, 255, .54);
 }
 
 html[data-style="studio"] .viewport .overlay .bg {
-  fill: #1B1E22;
-  stroke: rgba(255, 255, 255, .14);
+  fill: #262A30;
+  stroke: rgba(255, 255, 255, .16);
 }
 
 html[data-style="studio"] .viewport .overlay .bg.lit {
   stroke: var(--lightglow);
-  stroke-opacity: .85;
+  stroke-opacity: .88;
 }
 
 html[data-style="studio"] .viewport .overlay .bg.on {
@@ -1088,7 +1152,7 @@ html[data-style="studio"] .viewport .overlay .bg.on {
 }
 
 html[data-style="studio"] .viewport .overlay .ic {
-  stroke: rgba(242, 243, 245, .72);
+  stroke: rgba(242, 243, 245, .78);
 }
 
 html[data-style="studio"] .viewport .overlay .ic.lit {
@@ -1100,8 +1164,8 @@ html[data-style="studio"] .viewport .overlay .ic.on {
 }
 
 html[data-style="studio"] .viewport .overlay .chip {
-  fill: #1B1E22;
-  stroke: rgba(255, 255, 255, .16);
+  fill: #262A30;
+  stroke: rgba(255, 255, 255, .18);
 }
 
 html[data-style="studio"] .viewport .overlay .chip.active {
@@ -1110,22 +1174,22 @@ html[data-style="studio"] .viewport .overlay .chip.active {
 
 html[data-style="studio"] .viewport .overlay .tbadge,
 html[data-style="studio"] .viewport .overlay .badge-bg {
-  fill: #1B1E22;
+  fill: #262A30;
   stroke: var(--accent);
 }
 
 html[data-style="studio"] .viewport .overlay .playing {
-  stroke: #111316;
+  stroke: #1C1F24;
 }
 
 html[data-style="studio"] .viewport .overlay .opn {
-  --oc: rgba(242, 243, 245, .44);
-  --of: #111316;
+  --oc: rgba(242, 243, 245, .48);
+  --of: #1C1F24;
 }
 
 html[data-style="studio"] .viewport .overlay .opn.mode-home.st-plain {
-  --oc: rgba(242, 243, 245, .40);
-  --of: #111316;
+  --oc: rgba(242, 243, 245, .44);
+  --of: #1C1F24;
 }
 
 /* Studio Light floorplan architectural palette (crisp charcoal walls on #E5E6E8) */

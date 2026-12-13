@@ -18,6 +18,8 @@ namespace Floorboard.Host
         public bool AllowArm = true, AllowDisarm = true;
         /// <summary>admin.enabled: serve the admin web GUI at /admin (default true). See docs/ADMIN.md.</summary>
         public bool AdminEnabled = true;
+        /// <summary>panel.style ("glass"|"studio") and panel.theme ("dark"|"light"): server-wide defaults for connected panels.</summary>
+        public string PanelStyle = "glass", PanelTheme = "dark";
         public string CrestronHost = "", CrestronCredentialsFile;
         public string PlayersFile, FloorplansDir, PlexTokenFile;
 
@@ -36,6 +38,9 @@ namespace Floorboard.Host
             };
         }
 
+        public static string NormalizePanelStyle(string v) { var s = (v ?? "").Trim().ToLowerInvariant(); return s == "glass" || s == "studio" ? s : null; }
+        public static string NormalizePanelTheme(string v) { var s = (v ?? "").Trim().ToLowerInvariant(); return s == "dark" || s == "light" ? s : null; }
+
         public JObject ToJson()
         {
             return new JObject
@@ -45,6 +50,7 @@ namespace Floorboard.Host
                 ["security"] = new JObject { ["allowArm"] = AllowArm, ["allowDisarm"] = AllowDisarm },
                 ["crestron"] = new JObject { ["host"] = CrestronHost, ["credentialsFile"] = CrestronCredentialsFile },
                 ["admin"] = new JObject { ["enabled"] = AdminEnabled },
+                ["panel"] = new JObject { ["style"] = PanelStyle, ["theme"] = PanelTheme },
                 ["playersFile"] = PlayersFile, ["floorplansDir"] = FloorplansDir, ["plexTokenFile"] = PlexTokenFile,
             };
         }
@@ -64,6 +70,14 @@ namespace Floorboard.Host
             var ha = j["ha"] as JObject; if (ha != null) { c.HaUrl = (string)ha["url"] ?? c.HaUrl; c.HaTokenFile = (string)ha["tokenFile"] ?? c.HaTokenFile; var ex = ha["exclude"] as JArray; if (ex != null) foreach (var e in ex) c.HaExclude.Add((string)e); }
             var sec = j["security"] as JObject; if (sec != null) { c.AllowArm = (bool?)sec["allowArm"] ?? c.AllowArm; c.AllowDisarm = (bool?)sec["allowDisarm"] ?? c.AllowDisarm; }
             var adm = j["admin"] as JObject; if (adm != null) c.AdminEnabled = (bool?)adm["enabled"] ?? c.AdminEnabled;
+            var pan = j["panel"] as JObject;
+            if (pan != null)
+            {
+                var st = pan["style"] != null && pan["style"].Type == JTokenType.String ? NormalizePanelStyle((string)pan["style"]) : null;
+                if (st != null) c.PanelStyle = st;
+                var th = pan["theme"] != null && pan["theme"].Type == JTokenType.String ? NormalizePanelTheme((string)pan["theme"]) : null;
+                if (th != null) c.PanelTheme = th;
+            }
             var cr = j["crestron"] as JObject; if (cr != null) { c.CrestronHost = (string)cr["host"] ?? c.CrestronHost; c.CrestronCredentialsFile = (string)cr["credentialsFile"] ?? c.CrestronCredentialsFile; }
             c.PlayersFile = (string)j["playersFile"] ?? c.PlayersFile; c.FloorplansDir = (string)j["floorplansDir"] ?? c.FloorplansDir; c.PlexTokenFile = (string)j["plexTokenFile"] ?? c.PlexTokenFile;
             return c;

@@ -3,7 +3,7 @@ import { HOME_VIEW_KEY, parseHomeViews, resolveHomeView, storeHomeView, type Hom
 import { DEFAULT_TABLET, TABLET_KEY, parseLayout, parseTabletPrefs, resolveLayout, type SidePanelMode, type TabletLayout, type TabletPrefs } from './layout';
 import { isIosBrowser } from './platform';
 import { parseSetting, resolveLowPower, type LowPowerSetting } from './lowpower';
-import { DEFAULT_STYLE, STYLE_KEY, parseStyle, resolveStyle, type StyleTheme } from './style';
+import { STYLE_KEY, parseStyle, resolveStyle, type StyleTheme } from './style';
 
 export type Popup =
   | { t: 'room'; roomId: number }
@@ -40,11 +40,14 @@ class Ui {
     if (typeof document !== 'undefined') { document.documentElement.dataset.form = this.form; document.documentElement.dataset.layout = this.layout; }
   }
 
-  /** Visual style theme (`fb_style`) and `?style=` override. */
-  style = $state<StyleTheme>(DEFAULT_STYLE);
-  private styleParam: string | null = null;
-  get effectiveStyle(): StyleTheme { return resolveStyle(this.styleParam, this.style); }
+  /** Visual style theme: `?style=` > local override (`fb_style`) > host `panelDefaults` > fallback. */
+  private storedStyle = $state<StyleTheme | null>(null);
+  serverStyle = $state<StyleTheme | null>(null);
+  private styleParam = $state<string | null>(null);
+  get effectiveStyle(): StyleTheme { return resolveStyle(this.styleParam, this.storedStyle, this.serverStyle); }
+  get style(): StyleTheme { return this.effectiveStyle; }
   get studio(): boolean { return this.effectiveStyle === 'studio'; }
+  get hasStyleOverride(): boolean { return this.storedStyle !== null; }
   get styleForced(): boolean { return parseStyle(this.styleParam) !== null; }
   /** Tablet/desktop browser in Studio uses the full Studio shell; phones and native iOS keep their own navigation. */
   get studioShell(): boolean { return this.studio && !this.nativeNav && !usesBottomNav(this.form); }
@@ -99,7 +102,7 @@ class Ui {
         storedTab = localStorage.getItem(TABLET_KEY);
       } catch { /* storage may be blocked */ }
       this.lowPowerSetting = parseSetting(q ?? storedLp);
-      this.style = parseStyle(storedStyle) ?? DEFAULT_STYLE;
+      this.storedStyle = parseStyle(storedStyle);
       this.homeViews = parseHomeViews(storedHv);
       this.tablet = parseTabletPrefs(storedTab);
     } catch { /* ignore */ }
@@ -114,8 +117,20 @@ class Ui {
     this.apply();
   }
   setStyle(s: StyleTheme): void {
-    this.style = s;
+    this.storedStyle = s;
     try { localStorage.setItem(STYLE_KEY, s); } catch { /* ignore */ }
+    this.applyStyle();
+  }
+  setServerStyle(s: string | null | undefined): void {
+    this.serverStyle = parseStyle(s);
+    this.applyStyle();
+  }
+  clearStyleOverride(): void {
+    this.storedStyle = null;
+    try { localStorage.removeItem(STYLE_KEY); } catch { /* ignore */ }
+    this.applyStyle();
+  }
+  private applyStyle(): void {
     if (typeof document !== 'undefined') document.documentElement.dataset.style = this.effectiveStyle;
   }
   setLowPower(s: LowPowerSetting): void {

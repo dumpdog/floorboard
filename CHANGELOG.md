@@ -4,10 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
-**Studio theme** (no bus change)
-- New matte architectural **Studio** style theme alongside classic **Glass** (`Status` > **Appearance**, `?style=studio|glass`, persisted in `fb_style`), with cool light-grey and charcoal-dark palettes, crisp corner radii, and clean light/dark floor plan styling (`studio.css`).
-- Studio desktop/tablet shell: top header with Floorboard brand mark, page title, live clock, and circular Weather, Favorites & scenes, Edit (Home floor plan only), and Settings icons; slim left icon navigation rail with press-and-hold labeled popout menu (`lib/rail.ts`); and left Media + inline Room controls beside the floor plan on Home (tapping a room highlights it and updates the left column inline without opening a modal popup).
-- Phones and native iOS keep their own navigation while inheriting Studio colors, matte cards, and radii; `?theme=dark` is now supported alongside `?theme=light`.
+**Studio theme and server-wide default theme** (STATE-BUS 1.11)
+- New matte architectural **Studio** style theme alongside classic **Glass** (`Status` > **Appearance**, `?style=studio|glass`, persisted in `fb_style`), with cool light-grey and lifted neutral charcoal-dark palettes, crisp corner radii, and clean light/dark floor plan styling (`studio.css`).
+- Studio desktop/tablet shell: top header with bold-hour 24h time display on the top left beside the page title and circular Edit (Home floor plan only) and Settings icons on the top right; slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), Devices, Media, Climate, and Security, plus a dynamic **Weather** icon at the bottom (pressing and holding any rail icon opens the labeled popout menu); and left Media + inline Room controls beside the floor plan on Home (tapping a room highlights it and updates the left column inline without opening a modal popup).
+- Server-wide default panel style and color mode (`STATE-BUS v1.11` `panelDefaults` on `snapshot` and live `panelDefaults` broadcasts): configure defaults live from `/admin` -> **Panel** without restarting. Panels resolve `queryParam > localStorage override > serverDefault > fallback`, update live when following the server default, and offer **Use server default** on the Status page to clear per-device overrides.
+- Phones and native iOS keep their own navigation while inheriting Studio colors, matte cards, and radii; `?theme=dark` is now supported alongside `?theme=light` as a page-load override.
 
 **Admin floor plan layout and open-plan room strokes** (no bus change)
 - Admin Floor plan > Floors rows now stack floor metadata and Delete above the Name, Level, and Short fields so long floor IDs or SVG paths never overlap inputs; long filenames and pills in other admin rows wrap cleanly, and the Doors and windows hint includes `bifold`.

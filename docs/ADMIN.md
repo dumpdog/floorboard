@@ -47,6 +47,7 @@ The Floor plan tab has a "Doors and windows" card that edits `openings[]` (docs/
 | Change | Effect |
 |---|---|
 | Floor plan JSON and SVG uploads or deletes | **live**: the store bumps its revision and every connected panel is told to reload |
+| Panel defaults (`panel.style`, `panel.theme`) | **live**: saved to `config.json`, updated in memory, and broadcast (`panelDefaults`) to every connected panel with no restart needed |
 | `config.json` settings (source, HA address, excludes, arm/disarm, Crestron host) | restart |
 | Secrets (HA token, Plex token, Crestron login) | restart |
 | `players.json` | restart |
@@ -77,7 +78,7 @@ All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok
 | Route | |
 |---|---|
 | `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth |
-| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude` (up to 500 patterns), `security.allowArm/allowDisarm`, `crestron.host` (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. The reply has the saved `config`, `restartNeeded` and what is `running`. Invalid input is 422 with `errors` |
+| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude` (up to 500 patterns), `security.allowArm/allowDisarm`, `crestron.host`, `panel.style` (`"glass"` or `"studio"`), `panel.theme` (`"dark"` or `"light"`) (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. Changing only `panel.style`/`panel.theme` applies live and broadcasts `panelDefaults` to connected panels without setting `restartNeeded`. The reply has the saved `config`, `restartNeeded` and what is `running`. Invalid input is 422 with `errors` |
 | `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets |
 | `POST test/ha {url, token?}` | connects, authenticates, returns HA version and counts (the stored token is used when `token` is omitted) |
 | `GET/PUT players`, `GET discover/media-players` | speakers (`{players, haAutoPlayers}`; up to 64 players and 256 KB; a `token`, `password`, `secret`, `plexToken` or `apiKey` key is refused); discovery uses a one-off Home Assistant session with the stored token. The Home Assistant lists are cached for 15 s; a failure is 502 |
