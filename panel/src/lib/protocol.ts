@@ -20,6 +20,8 @@ export interface Player {
   id: string; name: string; kind: string; online: boolean; state: 'playing' | 'paused' | 'stopped';
   title: string; artist: string; album: string; artUrl: string | null; durationMs: number; positionMs: number; positionAt: number;
   shuffle: boolean; repeat: 'off' | 'one' | 'all'; canNext: boolean; canPrev: boolean; volume: number | null;
+  /** STATE-BUS v1.12: active TV / Android TV app package id and friendly name when a TV-linked speaker is playing an app. */
+  appId?: string; appName?: string;
 }
 
 /** STATE-BUS v1.8 (docs/SECURITY-CONTRACT.md). */

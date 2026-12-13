@@ -25,6 +25,8 @@ namespace Floorboard.Core.Ha
         event Action Disconnected;
         /// <summary>Calls onState with the current state object ({entity_id, state, attributes...}) now when known and on every change; null when the entity does not exist. Dispose to stop.</summary>
         IDisposable Watch(string entityId, Action<JObject> onState);
+        /// <summary>Calls onState(entityId, state) for every media_player.* or remote.* entity matching the case-insensitive * glob pattern (now for cached matches when connected, and on every subsequent connect or state_changed; state is null when removed). Dispose to stop.</summary>
+        IDisposable WatchPattern(string pattern, Action<string, JObject> onState);
         /// <summary>One websocket command (browse_media, call_service...). Throws <see cref="FloorboardException"/> when HA refuses or is not connected.</summary>
         Task<JToken> CallAsync(JObject cmd, CancellationToken ct);
         /// <summary>GET a Home Assistant relative path (the bearer token is added) or an absolute http(s) URL (no token unless it points at HA itself).</summary>
@@ -36,7 +38,8 @@ namespace Floorboard.Core.Ha
         private readonly HaOptions _o; private readonly IMediaHttp _http;
         private readonly object _gate = new object();
         private readonly Dictionary<string, List<Action<JObject>>> _watch = new Dictionary<string, List<Action<JObject>>>(StringComparer.Ordinal);
-        private readonly Dictionary<string, JObject> _cache = new Dictionary<string, JObject>(StringComparer.Ordinal);   // media_player.* states
+        private readonly List<PatternWatcher> _patternWatch = new List<PatternWatcher>();
+        private readonly Dictionary<string, JObject> _cache = new Dictionary<string, JObject>(StringComparer.Ordinal);   // media_player.* and remote.* states
         private volatile HaConnection _conn; private volatile bool _up;
         private CancellationTokenSource _cts; private Task _run;
         public string LastError = "";
@@ -74,6 +77,44 @@ namespace Floorboard.Core.Ha
             }
             if (up) { try { onState(now); } catch (Exception) { } }
             return new Unwatch(() => { lock (_gate) { List<Action<JObject>> l; if (_watch.TryGetValue(entityId, out l)) l.Remove(onState); } });
+        }
+
+        public IDisposable WatchPattern(string pattern, Action<string, JObject> onState)
+        {
+            if (string.IsNullOrWhiteSpace(pattern) || onState == null) return new Unwatch(() => { });
+            var pw = new PatternWatcher(pattern, onState);
+            List<KeyValuePair<string, JObject>> initial = null;
+            lock (_gate)
+            {
+                _patternWatch.Add(pw);
+                if (_up)
+                {
+                    initial = new List<KeyValuePair<string, JObject>>();
+                    foreach (var kv in _cache) if (pw.Regex.IsMatch(kv.Key)) initial.Add(kv);
+                }
+            }
+            if (initial != null)
+            {
+                foreach (var kv in initial) { try { onState(kv.Key, kv.Value); } catch (Exception) { } }
+            }
+            return new Unwatch(() => { lock (_gate) _patternWatch.Remove(pw); });
+        }
+
+        public static Regex CompileGlob(string pattern)
+        {
+            return new Regex("^" + Regex.Escape((pattern ?? "").Trim()).Replace("\\*", ".*") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        }
+
+        private static bool IsTrackedEntity(string id)
+        {
+            return id != null && (id.StartsWith("media_player.", StringComparison.Ordinal) || id.StartsWith("remote.", StringComparison.Ordinal));
+        }
+
+        private sealed class PatternWatcher
+        {
+            public readonly Regex Regex;
+            public readonly Action<string, JObject> Callback;
+            public PatternWatcher(string pattern, Action<string, JObject> cb) { Regex = CompileGlob(pattern); Callback = cb; }
         }
 
         private sealed class Unwatch : IDisposable { private Action _a; public Unwatch(Action a) { _a = a; } public void Dispose() { var a = Interlocked.Exchange(ref _a, null); if (a != null) a(); } }
@@ -138,30 +179,48 @@ namespace Floorboard.Core.Ha
         private void Load(JArray states)
         {
             var calls = new List<KeyValuePair<Action<JObject>, JObject>>();
+            var pcalls = new List<KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>>();
             lock (_gate)
             {
+                var prev = new HashSet<string>(_cache.Keys, StringComparer.Ordinal);
                 _cache.Clear();
-                foreach (var s in states) { var o = s as JObject; var id = o == null ? null : (string)o["entity_id"]; if (id != null && id.StartsWith("media_player.")) _cache[id] = o; }
+                foreach (var s in states) { var o = s as JObject; var id = o == null ? null : (string)o["entity_id"]; if (IsTrackedEntity(id)) _cache[id] = o; }
                 _up = true;
                 foreach (var kv in _watch) { JObject st; _cache.TryGetValue(kv.Key, out st); foreach (var a in kv.Value) calls.Add(new KeyValuePair<Action<JObject>, JObject>(a, st)); }
+                foreach (var pw in _patternWatch)
+                {
+                    foreach (var kv in _cache) if (pw.Regex.IsMatch(kv.Key)) pcalls.Add(new KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>(pw.Callback, kv));
+                    foreach (var oldId in prev) if (!_cache.ContainsKey(oldId) && pw.Regex.IsMatch(oldId)) pcalls.Add(new KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>(pw.Callback, new KeyValuePair<string, JObject>(oldId, null)));
+                }
             }
             foreach (var c in calls) { try { c.Key(c.Value); } catch (Exception) { } }
+            foreach (var c in pcalls) { try { c.Key(c.Value.Key, c.Value.Value); } catch (Exception) { } }
         }
 
         private void OnEvent(JObject m)
         {
             var ev = m["event"] as JObject; if (ev == null || (string)ev["event_type"] != "state_changed") return;
             var data = ev["data"] as JObject; if (data == null) return;
-            string id = (string)data["entity_id"]; if (id == null || !id.StartsWith("media_player.")) return;
+            string id = (string)data["entity_id"]; if (!IsTrackedEntity(id)) return;
             var ns = data["new_state"] as JObject;
-            List<Action<JObject>> list;
+            List<Action<JObject>> list = null;
+            List<Action<string, JObject>> plist = null;
             lock (_gate)
             {
                 if (ns == null) _cache.Remove(id); else _cache[id] = ns;
-                if (!_watch.TryGetValue(id, out list)) return;
-                list = list.ToList();
+                List<Action<JObject>> w;
+                if (_watch.TryGetValue(id, out w) && w.Count > 0) list = w.ToList();
+                foreach (var pw in _patternWatch)
+                {
+                    if (pw.Regex.IsMatch(id))
+                    {
+                        if (plist == null) plist = new List<Action<string, JObject>>();
+                        plist.Add(pw.Callback);
+                    }
+                }
             }
-            foreach (var a in list) { try { a(ns); } catch (Exception) { } }
+            if (list != null) foreach (var a in list) { try { a(ns); } catch (Exception) { } }
+            if (plist != null) foreach (var a in plist) { try { a(id, ns); } catch (Exception) { } }
         }
 
         // ------------------------------------------------------------------ discovery (haAutoPlayers)

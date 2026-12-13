@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
-import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord, unplacedDoorSensors, updateOpening, wallSegments } from './logic';
+import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, hasPlayerTv, parseLevel, parseTvEntities, setPlayerTv, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord, unplacedDoorSensors, updateOpening, wallSegments } from './logic';
 
 describe('exclude patterns', () => {
   it('matches like the host: case-insensitive, * wildcard, whole id', () => {
@@ -93,6 +93,40 @@ describe('speakers', () => {
     expect(playerProblems([{ id: 'p', kind: 'plexamp', url: 'nonsense' }])).toHaveLength(1);
     expect(playerProblems([{ id: 'p', kind: 'plexamp', url: 'http://pi:32500' }, { id: 'h', kind: 'ha' }])).toHaveLength(0);
     expect(playerProblems([{ id: 'bad id', kind: 'ha' }])).toHaveLength(1);
+    expect(playerProblems([{ id: 'h', kind: 'ha', tv: { appEntities: ['media_player.shield'], mediaEntities: ['media_player.plex_*shield*'] } }])).toHaveLength(0);
+    expect(playerProblems([{ id: 'h', kind: 'ha', tv: { appEntities: ['not an entity'] } }])).toHaveLength(1);
+  });
+  it('parses TV entity and source lists separated by commas or newlines and dedupes case-insensitively', () => {
+    expect(parseTvEntities('media_player.living_room_shield, remote.living_room_shield\nMEDIA_PLAYER.living_room_shield\n , ')).toEqual([
+      'media_player.living_room_shield',
+      'remote.living_room_shield',
+    ]);
+    expect(parseTvEntities('TV, HDMI 1\nNVIDIA Shield')).toEqual(['TV', 'HDMI 1', 'NVIDIA Shield']);
+    expect(parseTvEntities('   ')).toEqual([]);
+  });
+  it('sets and clears optional tv config cleanly while preserving when', () => {
+    const base = { id: 'living_room', name: 'Living Room', kind: 'ha', entityId: 'media_player.living_room' };
+    expect(hasPlayerTv(base)).toBe(false);
+    const linked = setPlayerTv(base, {
+      appEntities: 'media_player.living_room_shield, remote.living_room_shield',
+      mediaEntities: 'media_player.plex_*living_room_shield*\nmedia_player.*jellyfin*living_room*',
+      sources: 'TV, HDMI 1',
+    });
+    expect(hasPlayerTv(linked)).toBe(true);
+    expect(linked.tv).toEqual({
+      appEntities: ['media_player.living_room_shield', 'remote.living_room_shield'],
+      mediaEntities: ['media_player.plex_*living_room_shield*', 'media_player.*jellyfin*living_room*'],
+      sources: ['TV', 'HDMI 1'],
+    });
+    const withWhen = setPlayerTv({ ...linked, tv: { ...linked.tv, when: 'always' } }, {
+      appEntities: 'media_player.shield',
+      mediaEntities: '',
+      sources: '',
+    });
+    expect(withWhen.tv).toEqual({ appEntities: ['media_player.shield'], when: 'always' });
+    const cleared = setPlayerTv(withWhen, { appEntities: ' , ', mediaEntities: '\n', sources: 'TV' });
+    expect(hasPlayerTv(cleared)).toBe(false);
+    expect('tv' in cleared).toBe(false);
   });
 });
 

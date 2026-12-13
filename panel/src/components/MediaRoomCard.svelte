@@ -4,6 +4,7 @@
   import Icon from './Icon.svelte';
   import Slider from './Slider.svelte';
   import Switch from './Switch.svelte';
+  import TvAppIcon from './TvAppIcon.svelte';
   import { store } from '../lib/store.svelte';
   import { formatTime, interpolatePosition } from '../lib/model';
   import { ui } from '../lib/ui.svelte';
@@ -55,7 +56,7 @@
   {/if}
   {#if lp}
     <div class="mini" data-testid="mini-player">
-      <div class="art">{#if lp.online && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else}<Icon name="media" />{/if}</div>
+      <div class="art">{#if lp.online && lp.state !== 'stopped' && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else if lp.online && lp.state !== 'stopped' && (lp.appId?.trim() || lp.appName?.trim())}<TvAppIcon appId={lp.appId} appName={lp.appName} />{:else}<Icon name="media" />{/if}</div>
       <div class="txt">
         {#if lp.online}
           <div class="title">{lp.title || 'Nothing playing'}</div>

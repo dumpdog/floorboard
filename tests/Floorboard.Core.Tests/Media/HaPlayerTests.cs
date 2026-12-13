@@ -20,12 +20,28 @@ namespace Floorboard.Core.Tests.Media
         public List<string> Fetched = new List<string>();
         public Func<JObject, JToken> Answer = c => JValue.CreateNull();
         public Dictionary<string, Action<JObject>> Watchers = new Dictionary<string, Action<JObject>>();
+        public List<Tuple<System.Text.RegularExpressions.Regex, Action<string, JObject>>> PatternWatchers = new List<Tuple<System.Text.RegularExpressions.Regex, Action<string, JObject>>>();
+        public Dictionary<string, JObject> Cache = new Dictionary<string, JObject>(StringComparer.Ordinal);
         public event Action Connected; public event Action Disconnected;
         public void Start() { } public void Stop() { }
         public void Drop() { var d = Disconnected; if (d != null) d(); }
         public IDisposable Watch(string e, Action<JObject> cb) { Watchers[e] = cb; return new D(() => Watchers.Remove(e)); }
+        public IDisposable WatchPattern(string pattern, Action<string, JObject> cb)
+        {
+            var rx = HaLink.CompileGlob(pattern);
+            var entry = Tuple.Create(rx, cb);
+            PatternWatchers.Add(entry);
+            if (IsUp) foreach (var kv in Cache.ToList()) if (rx.IsMatch(kv.Key)) cb(kv.Key, kv.Value);
+            return new D(() => PatternWatchers.Remove(entry));
+        }
         sealed class D : IDisposable { Action a; public D(Action a) { this.a = a; } public void Dispose() { a(); } }
-        public void Push(string e, JObject st) { Watchers[e](st); }
+        public void Push(string e, JObject st)
+        {
+            if (st == null) Cache.Remove(e); else Cache[e] = st;
+            Action<JObject> cb;
+            if (Watchers.TryGetValue(e, out cb)) cb(st);
+            foreach (var pw in PatternWatchers.ToList()) if (pw.Item1.IsMatch(e)) pw.Item2(e, st);
+        }
         public Task<JToken> CallAsync(JObject cmd, CancellationToken ct) { lock (Cmds) Cmds.Add((JObject)cmd.DeepClone()); return Task.FromResult(Answer(cmd)); }
         public Task<MediaHttpResult> FetchAsync(string u, int t, CancellationToken ct) { Fetched.Add(u); return Task.FromResult(new MediaHttpResult { Status = 200, Bytes = new byte[] { 1, 2, 3 }, ContentType = "image/jpeg" }); }
         public List<JObject> Services { get { lock (Cmds) return Cmds.Where(c => (string)c["type"] == "call_service").ToList(); } }

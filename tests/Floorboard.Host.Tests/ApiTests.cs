@@ -536,11 +536,56 @@ namespace Floorboard.Host.Tests
         [InlineData("{\"players\":[1]}")]
         [InlineData("{\"players\":[],\"haAutoPlayers\":{\"exclude\":[\"bad pattern\"]}}")]
         [InlineData("\"text\"")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":\"bad\"}]}")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":{\"appEntities\":\"media_player.y\"}}]}")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":{\"appEntities\":[\"light.kitchen\"]}}]}")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":{\"appEntities\":[\"media_player.\"]}}]}")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":{\"mediaEntities\":[\"media_player.bad space\"]}}]}")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":{\"sources\":[\"\"]}}]}")]
+        [InlineData("{\"players\":[{\"id\":\"a\",\"kind\":\"ha\",\"entityId\":\"media_player.x\",\"tv\":{\"when\":\"sometimes\"}}]}")]
         public void InvalidPlayersAreRejected(string body)
         {
             using (var t = new Rig().SignIn())
             {
                 var r = t.Call("PUT", "players", body); Assert.Equal(422, r.Status); Assert.False(File.Exists(t.Cfg.PlayersFile));
+            }
+        }
+
+        [Fact]
+        public void ValidTvCompanionConfigIsAcceptedAndStored()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                var r = t.Call("PUT", "players", new
+                {
+                    players = new object[]
+                    {
+                        new
+                        {
+                            id = "sonos-living",
+                            name = "Living Room",
+                            kind = "ha",
+                            entityId = "media_player.living_room_sonos",
+                            tv = new
+                            {
+                                appEntities = new[] { "media_player.living_room_shield", "media_player.living_room_shield_cast", "remote.living_room_shield" },
+                                mediaEntities = new[] { "media_player.plex_*living_room_shield*", "media_player.*jellyfin*living_room*" },
+                                sources = new[] { "TV" },
+                                when = "tv"
+                            }
+                        }
+                    }
+                });
+                Assert.Equal(200, r.Status);
+                var got = t.Call("GET", "players").Json;
+                Assert.Equal("media_player.living_room_shield", (string)got["players"][0]["tv"]["appEntities"][0]);
+                Assert.Equal("media_player.plex_*living_room_shield*", (string)got["players"][0]["tv"]["mediaEntities"][0]);
+                Assert.Equal("tv", (string)got["players"][0]["tv"]["when"]);
+
+                // Over the 32-entry cap is rejected
+                var tooMany = Enumerable.Range(0, 33).Select(i => "media_player.tv_" + i).ToArray();
+                var bad = t.Call("PUT", "players", new { players = new object[] { new { id = "sonos-living", kind = "ha", entityId = "media_player.living_room_sonos", tv = new { appEntities = tooMany } } } });
+                Assert.Equal(422, bad.Status);
             }
         }
     }

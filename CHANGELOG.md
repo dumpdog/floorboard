@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**TV / Shield Now Playing app icons and Admin Speakers linking** (STATE-BUS 1.12)
+- Now Playing surfaces (`NowPlayingCard`, `MediaPage`, `MediaRoomCard`, and Glass `Sidebar`) now display built-in square vector app icons for active TV / Android TV apps (Netflix, YouTube, SmartTube, Plex, Plezy, Jellyfin, Disney+, Prime Video, Apple TV, Spotify, Twitch, Max, Kodi, Aerial Views, plus a clean TV fallback) whenever a player reports `appId` / `appName` without `artUrl`, seamlessly switching to live movie/show poster art when `artUrl` is present.
+- `/admin` -> **Speakers**: Home Assistant speaker rows now include a collapsible **TV / Shield now playing** section (with a `linked` badge when configured) to edit `tv.appEntities`, `tv.mediaEntities` (wildcard `*` supported), and optional `tv.sources`.
+
 **Studio theme and server-wide default theme** (STATE-BUS 1.11)
 - New matte architectural **Studio** style theme alongside classic **Glass** (`Status` > **Appearance**, `?style=studio|glass`, persisted in `fb_style`), with cool light-grey and lifted neutral charcoal-dark palettes, crisp corner radii, and clean light/dark floor plan styling (`studio.css`).
 - Studio desktop/tablet shell: top header with bold-hour 24h time display on the top left beside the page title and circular Edit (Home floor plan only) and Settings icons on the top right; slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), Devices, Media, Climate, and Security, plus a dynamic **Weather** icon at the bottom (pressing and holding any rail icon opens the labeled popout menu); and left Media + inline Room controls beside the floor plan on Home (tapping a room highlights it and updates the left column inline without opening a modal popup).

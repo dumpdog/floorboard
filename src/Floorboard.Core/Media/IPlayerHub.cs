@@ -54,6 +54,7 @@ namespace Floorboard.Core.Media
         public bool Online;
         public string State = "stopped";
         public string Title = "", Artist = "", Album = "", ArtUrl = "";
+        public string AppId = "", AppName = "";
         public long DurationMs, PositionMs, PositionAt;
         public bool Shuffle;
         public string Repeat = "off";
@@ -68,7 +69,7 @@ namespace Floorboard.Core.Media
             return new Dictionary<string, object>
             {
                 { "name", TextClean.Name(Name) }, { "kind", Kind }, { "online", Online }, { "state", State }, { "title", TextClean.Name(Title) }, { "artist", TextClean.Name(Artist) }, { "album", TextClean.Name(Album) },
-                { "artUrl", ArtUrl }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
+                { "artUrl", ArtUrl }, { "appId", AppId ?? "" }, { "appName", TextClean.Name(AppName) }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
                 { "volume", Volume }
             };
         }

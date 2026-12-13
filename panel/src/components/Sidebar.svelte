@@ -5,6 +5,7 @@
   import { securityLevel } from '../lib/security';
   import { navItems } from '../lib/nav';
   import WeatherChip from './WeatherChip.svelte';
+  import TvAppIcon from './TvAppIcon.svelte';
 
   const d = $derived(store.data);
   const route = $derived(store.route);
@@ -30,7 +31,7 @@
     {#if np && active !== 'media'}
       <button class="scard nowplaying" data-testid="side-now-playing" aria-label="Now playing: {np.title}. Open Media" onclick={() => store.go({ page: 'media' })}>
         <span class="t"><b>{np.title}</b><i>{np.artist || np.name}</i></span>
-        <span class="round-art">{#if np.artUrl}<img src={store.artSrc(np.artUrl)} alt="" />{:else}<Icon name="media" size="sm" />{/if}</span>
+        <span class="round-art">{#if np.artUrl}<img src={store.artSrc(np.artUrl)} alt="" />{:else if np.appId?.trim() || np.appName?.trim()}<TvAppIcon appId={np.appId} appName={np.appName} />{:else}<Icon name="media" size="sm" />{/if}</span>
       </button>
     {/if}
     <WeatherChip />

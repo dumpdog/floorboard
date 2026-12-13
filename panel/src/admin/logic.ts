@@ -63,7 +63,13 @@ export function validatePassword(pw: string, confirm?: string): string | null {
   return null;
 }
 
-export type Player = { id: string; name?: string; kind?: string; [k: string]: unknown };
+export interface PlayerTvConfig {
+  appEntities?: string[];
+  mediaEntities?: string[];
+  sources?: string[];
+  when?: 'tv' | 'always';
+}
+export type Player = { id: string; name?: string; kind?: string; tv?: PlayerTvConfig; [k: string]: unknown };
 
 export function slugId(base: string, taken: Iterable<string>): string {
   const used = new Set([...taken].map(x => x.toLowerCase()));
@@ -90,7 +96,47 @@ export function movePlayer(players: Player[], i: number, dir: -1 | 1): Player[] 
 }
 export function removePlayer(players: Player[], i: number): Player[] { return players.filter((_, k) => k !== i); }
 
-/** Client-side checks before a save (the host repeats them): unique ids, names, urls. */
+/** Parse a comma- or newline-separated list (entity ids, wildcards, or source names), trimming blanks and deduping case-insensitively. */
+export function parseTvEntities(text: string): string[] {
+  const out: string[] = [], seen = new Set<string>();
+  for (const raw of text.split(/[\n,]/)) {
+    const t = raw.trim(); if (!t) continue;
+    const k = t.toLowerCase(); if (seen.has(k)) continue;
+    seen.add(k); out.push(t);
+  }
+  return out;
+}
+
+/** True when a Home Assistant speaker has at least one linked TV/Shield or Plex/Jellyfin entity. */
+export function hasPlayerTv(p: Player): boolean {
+  return (p.tv?.appEntities?.length ?? 0) > 0 || (p.tv?.mediaEntities?.length ?? 0) > 0;
+}
+
+/** Update a speaker's optional `tv` block from text or string arrays; omits `tv` cleanly when both entity lists are empty. */
+export function setPlayerTv(
+  p: Player,
+  draft: { appEntities?: string | string[]; mediaEntities?: string | string[]; sources?: string | string[]; when?: 'tv' | 'always' },
+): Player {
+  const norm = (v?: string | string[]) => (Array.isArray(v) ? parseTvEntities(v.join('\n')) : parseTvEntities(v ?? ''));
+  const appEntities = norm(draft.appEntities);
+  const mediaEntities = norm(draft.mediaEntities);
+  const sources = norm(draft.sources);
+  const when = draft.when ?? p.tv?.when;
+  const next: Player = { ...p };
+  if (appEntities.length === 0 && mediaEntities.length === 0) {
+    delete next.tv;
+    return next;
+  }
+  const tv: PlayerTvConfig = {};
+  if (appEntities.length > 0) tv.appEntities = appEntities;
+  if (mediaEntities.length > 0) tv.mediaEntities = mediaEntities;
+  if (sources.length > 0) tv.sources = sources;
+  if (when === 'tv' || when === 'always') tv.when = when;
+  next.tv = tv;
+  return next;
+}
+
+/** Client-side checks before a save (the host repeats them): unique ids, names, urls, tv entity patterns. */
 export function playerProblems(players: Player[]): string[] {
   const out: string[] = [], ids = new Set<string>();
   players.forEach((p, i) => {
@@ -98,6 +144,11 @@ export function playerProblems(players: Player[]): string[] {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(p.id || '')) out.push(`${at}: the id must be 1-40 letters, digits, - or _`);
     else if (ids.has(p.id.toLowerCase())) out.push(`${at}: the id '${p.id}' is used twice`); else ids.add(p.id.toLowerCase());
     if ((p.kind || 'plexamp') === 'plexamp') { const e = validateUrl(String(p.url || '')); if (e) out.push(`${at}: url ${e}`); }
+    if (p.tv) {
+      for (const e of [...(p.tv.appEntities ?? []), ...(p.tv.mediaEntities ?? [])]) {
+        if (!isValidPattern(e)) out.push(`${at}: '${e}' is not an entity id pattern (like media_player.living_room_shield)`);
+      }
+    }
   });
   return out;
 }

@@ -2,6 +2,7 @@
   // Compact now-playing card for the tablet side panel: cover, title and artist, seek bar, transport buttons. Tap the cover to open the Media page.
   import Icon from './Icon.svelte';
   import Slider from './Slider.svelte';
+  import TvAppIcon from './TvAppIcon.svelte';
   import { store } from '../lib/store.svelte';
   import { activePlayer, formatTime, interpolatePosition } from '../lib/model';
   import { groupMembers, zonesFor } from '../lib/zones';
@@ -16,7 +17,7 @@
 {#if p}
   <section class="npc card" class:compact data-testid="panel-now-playing" aria-label="Now playing">
     <button class="cover" aria-label="Open Media" onclick={() => store.go({ page: 'media' })}>
-      {#if p.artUrl && !idle}<img src={store.artSrc(p.artUrl)} alt="" />{:else}<Icon name="media" size="lg" />{/if}
+      {#if p.artUrl && !idle && p.online}<img src={store.artSrc(p.artUrl)} alt="" />{:else if !idle && p.online && (p.appId?.trim() || p.appName?.trim())}<TvAppIcon appId={p.appId} appName={p.appName} />{:else}<Icon name="media" size="lg" />{/if}
     </button>
     <div class="meta">
       <div class="ttl">{idle ? 'Nothing playing' : p.title || p.name}</div>

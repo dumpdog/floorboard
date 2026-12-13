@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.11 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.12 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -57,10 +57,11 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   The host subscribes to `weather/subscribe_forecast` (daily and hourly, when the entity's `supported_features` has bit 1 / 2) and keeps the latest forecast; `daily` and `hourly` travel as whole-array props,
   the current values as normal deltas. An entity without forecast support has empty arrays.
 - player (a native media player the host controls directly) `{id, name, kind "plexamp"|"ha" (v1.7), online, state "playing"|"paused"|"stopped",
-  title, artist, album, artUrl, durationMs, positionMs, positionAt (host epoch ms when positionMs was read), shuffle, repeat
+  title, artist, album, artUrl, appId (v1.12), appName (v1.12), durationMs, positionMs, positionAt (host epoch ms when positionMs was read), shuffle, repeat
   "off"|"one"|"all", canNext, canPrev, volume 0..1|null}`
   The panel interpolates the progress bar from `positionMs` + (now - `positionAt`) while playing; the host only sends a
   position delta on seek, track change or every 10 s.
+  `appId` and `appName` (v1.12) carry the active TV companion app package/id (e.g. `"com.netflix.ninja"`, `"org.jellyfin.androidtv"`) and clean display name (e.g. `"Netflix"`, `"Jellyfin"`) when a TV companion overlay is active; both are `""` otherwise.
   `artUrl` is a host-served URL (never a Plex URL with a token): `/api/art/<playerId>/<hash>`, relative to the host origin. `hash` is 20 lowercase hex.
   `Cache-Control: public, max-age=86400`, 404 for anything unknown, no login. A panel that is not served from the host (dev mode, a locally loaded project) must prefix the host origin; the URL itself never contains a host.
 
@@ -124,3 +125,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - Later (no wire change): `hello.client` is a free string.
 - Later (document format only, no wire change): `floorplan.json` floors may carry optional `level` (integer -9 to 99, 0 = ground) and `short` (1 to 3 characters); `floorplan.save` validates them. The panel links `#/home?floor=<id>` to a floor. See docs/FLOORPLAN.md.
 - v1.11: server-wide panel defaults. Optional snapshot field `panelDefaults` (`{"style":"glass"|"studio","theme":"dark"|"light"}`) and broadcast message `{"v":1,"type":"panelDefaults","style":"...","theme":"..."}` when updated live via the admin API. Additive; older panels ignore both. No new commands.
+- v1.12: TV companion now-playing fields on `player`: `appId` and `appName` (both `""` when no TV companion app/media overlay is active; sent in snapshots and `player` deltas). Additive; older panels ignore both. No new commands.

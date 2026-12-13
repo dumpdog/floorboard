@@ -2,8 +2,8 @@ import { api, ApiError, getText } from './api';
 import { openingsEditor } from './openings';
 import { clear, field, h, statusLine, toggle } from './dom';
 import {
-  addHaPlayer, addPlexamp, formatBytes, formatUptime, healthLevel, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
-  previewExcludes, removePlayer, safeSvgName, validatePassword, validateUrl, type EntityRow, type Player,
+  addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
+  previewExcludes, removePlayer, safeSvgName, setPlayerTv, validatePassword, validateUrl, type EntityRow, type Player,
   addFloor, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc,
 } from './logic';
 
@@ -210,14 +210,37 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
     if (players.length === 0) listEl.append(h('p', { class: 'hint' }, 'No speakers yet. Add one from Home Assistant below, or add Plexamp.'));
     players.forEach((p, i) => {
       const name = h('input', { type: 'text', value: p.name || '', 'aria-label': 'Name', maxlength: '80' });
-      name.addEventListener('input', () => { p.name = name.value; });
+      name.addEventListener('input', () => { players[i].name = name.value; });
       const detail = p.kind === 'ha' ? String(p.entityId || '') : String(p.url || '');
+      let tvCfg: HTMLElement | null = null;
+      if (p.kind === 'ha') {
+        const badge = h('span', { class: 'pill ok tight', hidden: !hasPlayerTv(p) }, 'linked');
+        const appIn = h('textarea', { rows: '2', class: 'mono', spellcheck: 'false', placeholder: 'media_player.living_room_shield, remote.living_room_shield', 'data-testid': `tv-app-entities-${p.id}` });
+        appIn.value = (p.tv?.appEntities ?? []).join(', ');
+        const mediaIn = h('textarea', { rows: '2', class: 'mono', spellcheck: 'false', placeholder: 'media_player.plex_*living_room_shield*, media_player.*jellyfin*living_room*', 'data-testid': `tv-media-entities-${p.id}` });
+        mediaIn.value = (p.tv?.mediaEntities ?? []).join(', ');
+        const srcIn = h('input', { type: 'text', value: (p.tv?.sources ?? []).join(', '), placeholder: 'TV', 'data-testid': `tv-sources-${p.id}` });
+        const syncTv = () => {
+          players[i] = setPlayerTv(players[i], { appEntities: appIn.value, mediaEntities: mediaIn.value, sources: srcIn.value });
+          badge.hidden = !hasPlayerTv(players[i]);
+        };
+        appIn.addEventListener('input', syncTv);
+        mediaIn.addEventListener('input', syncTv);
+        srcIn.addEventListener('input', syncTv);
+        tvCfg = h('details', { class: 'tv-cfg' },
+          h('summary', {}, 'TV / Shield now playing', badge),
+          h('div', { class: 'stack tv-fields' },
+            field('TV / Android TV entities', appIn, 'Comma or newline separated entity IDs that report the active TV app (e.g. Nvidia Shield media_player or remote).'),
+            field('Plex / Jellyfin entities', mediaIn, 'Optional movie/show poster sources, comma or newline separated (* wildcard supported).'),
+            field('Trigger sources (optional)', srcIn, 'Speaker source names that show TV apps instead of music. Defaults to TV when blank.')));
+      }
       listEl.append(h('div', { class: 'player' },
         h('div', { class: 'grow' }, name, h('div', { class: 'mono small muted' }, `${p.kind === 'ha' ? 'Home Assistant' : 'Plexamp'}  -  ${detail}  -  id ${p.id}`)),
         h('div', { class: 'row' },
           h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move up', disabled: i === 0, onclick: () => { players = movePlayer(players, i, -1); renderList(); } }, '↑'),
           h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move down', disabled: i === players.length - 1, onclick: () => { players = movePlayer(players, i, 1); renderList(); } }, '↓'),
-          h('button', { class: 'btn icon-only danger', type: 'button', 'aria-label': 'Remove', onclick: () => { players = removePlayer(players, i); renderList(); renderDiscovered(); } }, '×'))));
+          h('button', { class: 'btn icon-only danger', type: 'button', 'aria-label': 'Remove', onclick: () => { players = removePlayer(players, i); renderList(); renderDiscovered(); } }, '×')),
+        tvCfg));
     });
   }
 

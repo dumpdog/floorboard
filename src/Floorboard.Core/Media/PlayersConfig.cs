@@ -18,8 +18,23 @@ namespace Floorboard.Core.Media
         public string LibraryPlayer;
         /// <summary>kind "ha": machine identifier of the Plex server as Home Assistant knows it; empty = found by browsing HA's Plex node.</summary>
         public string PlexServerId = "";
+        /// <summary>kind "ha": optional TV companion config (Android TV / Shield app detection and Plex/Plezy/Jellyfin rich media overlay).</summary>
+        public TvCompanionConfig Tv;
         /// <summary>Resolved at load time, in memory only.</summary>
         public string Token;
+    }
+
+    /// <summary>Optional "tv" block on a kind "ha" player: companion entities for active TV app and rich video/media metadata overlay.</summary>
+    public sealed class TvCompanionConfig
+    {
+        /// <summary>Entity IDs or * glob patterns on media_player.* or remote.* (e.g. Android TV Remote, Cast, remote).</summary>
+        public List<string> AppEntities = new List<string>();
+        /// <summary>Entity IDs or * glob patterns on media_player.* (e.g. Plex, Plezy, Jellyfin, Emby).</summary>
+        public List<string> MediaEntities = new List<string>();
+        /// <summary>Primary speaker source names (case-insensitive) that indicate TV mode; defaults to ["TV"].</summary>
+        public List<string> Sources = new List<string>();
+        /// <summary>"tv" (default: activate when primary speaker is in TV mode) or "always" (activate whenever primary speaker is online and not off/standby).</summary>
+        public string When = "tv";
     }
 
     public static class PlayersConfig
@@ -75,6 +90,7 @@ namespace Floorboard.Core.Media
                     c.EntityId = S(o, "entityId"); c.PlexServerId = S(o, "plexServerId");
                     var lp = o["libraryPlayer"]; if (lp != null && lp.Type == JTokenType.String) c.LibraryPlayer = (string)lp;
                     if (c.Id == "" || !c.EntityId.StartsWith("media_player.")) throw new FormatException("each ha player needs id and entityId (media_player.xxx)");
+                    c.Tv = ParseTv(o["tv"], c.Id);
                     list.Add(c); continue;
                 }
                 if (c.Id == "" || c.Url == "") throw new FormatException("each player needs id and url");
@@ -107,6 +123,40 @@ namespace Floorboard.Core.Media
                 res.Add(new PlayerConfig { Id = id, Name = string.IsNullOrWhiteSpace(f.Name) ? f.EntityId : f.Name, Kind = "ha", EntityId = f.EntityId, LibraryPlayer = auto.LibraryPlayer });
             }
             return res;
+        }
+
+        private static TvCompanionConfig ParseTv(JToken tok, string playerId)
+        {
+            if (tok == null || tok.Type == JTokenType.Null) return null;
+            var o = tok as JObject;
+            if (o == null) throw new FormatException("player " + playerId + ": tv must be an object");
+            var tv = new TvCompanionConfig();
+            ReadStringList(o["appEntities"], tv.AppEntities, "player " + playerId + ": tv.appEntities");
+            ReadStringList(o["mediaEntities"], tv.MediaEntities, "player " + playerId + ": tv.mediaEntities");
+            ReadStringList(o["sources"], tv.Sources, "player " + playerId + ": tv.sources");
+            if (tv.Sources.Count == 0) tv.Sources.Add("TV");
+            var wt = o["when"];
+            if (wt != null && wt.Type != JTokenType.Null)
+            {
+                if (wt.Type != JTokenType.String) throw new FormatException("player " + playerId + ": tv.when must be \"tv\" or \"always\"");
+                string w = ((string)wt).Trim().ToLowerInvariant();
+                if (w != "" && w != "tv" && w != "always") throw new FormatException("player " + playerId + ": tv.when must be \"tv\" or \"always\"");
+                tv.When = w == "" ? "tv" : w;
+            }
+            return tv;
+        }
+
+        private static void ReadStringList(JToken tok, List<string> target, string label)
+        {
+            if (tok == null || tok.Type == JTokenType.Null) return;
+            var arr = tok as JArray;
+            if (arr == null) throw new FormatException(label + " must be an array of strings");
+            foreach (var item in arr)
+            {
+                if (item.Type != JTokenType.String) throw new FormatException(label + " must contain only strings");
+                string s = ((string)item).Trim();
+                if (s != "") target.Add(s);
+            }
         }
 
         private static string S(JObject o, string k) { var v = o[k]; return v == null || v.Type == JTokenType.Null ? "" : (string)v; }

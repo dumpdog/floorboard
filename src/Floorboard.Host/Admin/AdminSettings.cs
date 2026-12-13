@@ -288,7 +288,7 @@ namespace Floorboard.Host.Admin
     /// <summary>players.json validation (on top of the parser the host itself uses) and storage.</summary>
     public static class PlayersEditor
     {
-        public const int MaxPlayers = 64, MaxBytes = 256 * 1024;
+        public const int MaxPlayers = 64, MaxBytes = 256 * 1024, MaxTvEntries = 32;
         private static readonly Regex Id = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$", RegexOptions.Compiled);
         private static readonly Regex Entity = new Regex(@"^media_player\.[a-z0-9_]{1,100}$", RegexOptions.Compiled);
         private static readonly string[] Kinds = { "plexamp", "ha" };
@@ -333,6 +333,7 @@ namespace Floorboard.Host.Admin
                     string e = Str(o, "entityId");
                     if (!Entity.IsMatch(e)) errs.Add(at + ".entityId must look like media_player.living_room");
                     else if (!ents.Add(e)) errs.Add(at + ".entityId '" + e + "' is used twice");
+                    ValidateTv(o["tv"], at, errs);
                 }
                 else
                 {
@@ -359,6 +360,53 @@ namespace Floorboard.Host.Admin
             try { PlayersConfig.LoadFile(text, null, _ => null); }   // the parser the host really uses
             catch (Exception ex) { errs.Add(ex.Message); return errs; }
             json = text; return errs;
+        }
+
+        private static void ValidateTv(JToken tvTok, string at, List<string> errs)
+        {
+            if (tvTok == null || tvTok.Type == JTokenType.Null) return;
+            var tv = tvTok as JObject;
+            if (tv == null) { errs.Add(at + ".tv must be an object"); return; }
+            foreach (var key in new[] { "appEntities", "mediaEntities" })
+            {
+                var tok = tv[key]; if (tok == null || tok.Type == JTokenType.Null) continue;
+                var arr = tok as JArray;
+                if (arr == null) { errs.Add(at + ".tv." + key + " must be an array of entity id patterns"); continue; }
+                if (arr.Count > MaxTvEntries) { errs.Add(at + ".tv." + key + ": too many entries (limit " + MaxTvEntries + ")"); continue; }
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (arr[i].Type != JTokenType.String) { errs.Add(at + ".tv." + key + "[" + i + "] must be a string"); continue; }
+                    string p = ((string)arr[i]).Trim();
+                    if (string.IsNullOrEmpty(p)) { errs.Add(at + ".tv." + key + "[" + i + "] is empty"); continue; }
+                    bool okDomain = (p.StartsWith("media_player.", StringComparison.OrdinalIgnoreCase) && p.Length > "media_player.".Length)
+                        || (p.StartsWith("remote.", StringComparison.OrdinalIgnoreCase) && p.Length > "remote.".Length);
+                    if (!okDomain || !GlobRules.IsValid(p))
+                        errs.Add(at + ".tv." + key + "[" + i + "] '" + Clip(p) + "' must be a media_player.* or remote.* entity id pattern");
+                }
+            }
+            var srcTok = tv["sources"];
+            if (srcTok != null && srcTok.Type != JTokenType.Null)
+            {
+                var arr = srcTok as JArray;
+                if (arr == null) errs.Add(at + ".tv.sources must be an array of strings");
+                else if (arr.Count > MaxTvEntries) errs.Add(at + ".tv.sources: too many entries (limit " + MaxTvEntries + ")");
+                else
+                {
+                    for (int i = 0; i < arr.Count; i++)
+                    {
+                        if (arr[i].Type != JTokenType.String) { errs.Add(at + ".tv.sources[" + i + "] must be a string"); continue; }
+                        string s = ((string)arr[i]).Trim();
+                        if (string.IsNullOrEmpty(s)) errs.Add(at + ".tv.sources[" + i + "] is empty");
+                        else if (s.Length > 80) errs.Add(at + ".tv.sources[" + i + "] is longer than 80 characters");
+                    }
+                }
+            }
+            var whenTok = tv["when"];
+            if (whenTok != null && whenTok.Type != JTokenType.Null)
+            {
+                string w = whenTok.Type == JTokenType.String ? ((string)whenTok).Trim().ToLowerInvariant() : null;
+                if (w != "tv" && w != "always") errs.Add(at + ".tv.when must be \"tv\" or \"always\"");
+            }
         }
 
         public static void Save(string file, string json) { SecureFile.WriteAtomic(file, new UTF8Encoding(false).GetBytes(json), true, false); }

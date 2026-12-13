@@ -13,7 +13,20 @@
       "id": "sonos-living",
       "name": "Living Room",
       "kind": "ha",
-      "entityId": "media_player.living_room_sonos"
+      "entityId": "media_player.living_room_sonos",
+      "tv": {
+        "appEntities": [
+          "media_player.living_room_shield",
+          "media_player.living_room_shield_cast",
+          "remote.living_room_shield"
+        ],
+        "mediaEntities": [
+          "media_player.plex_*living_room_shield*",
+          "media_player.*jellyfin*living_room*"
+        ],
+        "sources": [ "TV" ],
+        "when": "tv"
+      }
     }
   ],
   "haAutoPlayers": {

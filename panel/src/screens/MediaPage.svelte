@@ -3,6 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import Equaliser from '../components/Equaliser.svelte';
   import Slider from '../components/Slider.svelte';
+  import TvAppIcon from '../components/TvAppIcon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { formatTime, interpolatePosition } from '../lib/model';
@@ -44,8 +45,9 @@
   const fits = $derived(stack && ui.form !== 'phone' && ui.form !== 'phone-landscape' && fitSide >= 220);
   /** The cover is always a square: as wide as its column, but never so big that art + transport bar overflow the page height. */
   const side = $derived(fh ? Math.max(120, Math.min(mpW - 8, (tr?.first ?? mpH / 2) - 90)) : fits ? Math.min(440, mpW - 8, fitSide) : stack ? Math.max(160, Math.min(440, mpW - 8, mpH * 0.5)) : Math.max(200, Math.min(artW, mpH - 100)));
-  /** Scrolling page and no cover (TV, line-in): a low strip with the title instead of a large empty square. */
-  const bare = $derived(stack && !fits && !!p && !p.artUrl && p.state !== 'stopped');
+  /** Scrolling page and no cover or TV app icon (plain line-in): a low strip with the title instead of a large empty square. */
+  const hasTvApp = $derived(!!p && !!(p.appId?.trim() || p.appName?.trim()));
+  const bare = $derived(stack && !fits && !!p && !p.artUrl && !hasTvApp && p.state !== 'stopped');
 
   // ---- search: debounced 300 ms while typing, Enter searches at once, X clears and goes back
   let q = $state(''); let timer: ReturnType<typeof setTimeout> | null = null;
@@ -151,7 +153,7 @@
             {/if}
           </div>
         </div>
-      {:else if p.artUrl}<img src={store.artSrc(p.artUrl)} alt="" />{:else}<div class="noart"><Icon name="media" size="lg" /></div>{/if}
+      {:else if p.artUrl}<img src={store.artSrc(p.artUrl)} alt="" />{:else if hasTvApp}<TvAppIcon appId={p.appId} appName={p.appName} />{:else}<div class="noart"><Icon name="media" size="lg" /></div>{/if}
       <div class="over">
         <div class="meta">
           <div class="ttl">{p.title || 'Nothing playing'}</div>
@@ -294,7 +296,8 @@
   .mp.fh .lib { grid-column: 1; grid-row: 3; }
   .mp.fh .side2 { grid-column: 1; grid-row: 4; margin-top: 10px; }
   .stack .art { grid-row: auto; width: 100%; justify-self: center; }
-  .stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .stage > img, .stage > :global(.tv-app-icon) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage > img { object-fit: cover; }
   .art.idle .stage { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; padding: 12px; }
   .art.idle .over { display: none; }
   .art.idle .transport { align-self: stretch; }

@@ -38,8 +38,11 @@ namespace Floorboard.Core.Media
         private readonly Dictionary<string, ArtResult> _artCache = new Dictionary<string, ArtResult>();
         private readonly Queue<string> _artOrder = new Queue<string>();
         private readonly Dictionary<string, KeyValuePair<long, BrowseResult>> _browseCache = new Dictionary<string, KeyValuePair<long, BrowseResult>>();
+        private readonly List<IDisposable> _companionWatches = new List<IDisposable>();
+        private readonly Dictionary<string, JObject> _companionStates = new Dictionary<string, JObject>(StringComparer.Ordinal);
         private PlayerState _s; private int _features; private bool _havePos, _started;
         private IDisposable _watch; private string _plexServerId;
+        private JObject _primaryState;
 
         public event Action<IReadOnlyList<PlayerDelta>> Changed;
         public event Action<JObject> Message;
@@ -68,23 +71,59 @@ namespace Floorboard.Core.Media
             lock (_gate) { if (_started) return; _started = true; }
             _link.Disconnected += OnDisconnected;
             _watch = _link.Watch(_cfg.EntityId, OnState);
+            var tv = _cfg.Tv;
+            if (tv != null)
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in tv.AppEntities) if (!string.IsNullOrWhiteSpace(p) && seen.Add(p.Trim())) AddCompanionWatch(p.Trim());
+                foreach (var p in tv.MediaEntities) if (!string.IsNullOrWhiteSpace(p) && seen.Add(p.Trim())) AddCompanionWatch(p.Trim());
+            }
+        }
+
+        private void AddCompanionWatch(string pattern)
+        {
+            var w = _link.WatchPattern(pattern, OnCompanionState);
+            lock (_gate)
+            {
+                if (!_started) { w.Dispose(); return; }
+                _companionWatches.Add(w);
+            }
         }
 
         public void Stop()
         {
-            lock (_gate) { if (!_started) return; _started = false; }
+            List<IDisposable> cw;
+            lock (_gate)
+            {
+                if (!_started) return;
+                _started = false;
+                cw = _companionWatches.ToList();
+                _companionWatches.Clear();
+                _companionStates.Clear();
+                _primaryState = null;
+            }
             _link.Disconnected -= OnDisconnected;
             var w = _watch; _watch = null; if (w != null) w.Dispose();
+            foreach (var c in cw) { try { c.Dispose(); } catch (Exception) { } }
         }
 
         public void Dispose() { Stop(); }
 
-        private void OnDisconnected() { lock (_gate) { _havePos = false; SetOfflineLocked(); } }
+        private void OnDisconnected()
+        {
+            lock (_gate)
+            {
+                _havePos = false;
+                _primaryState = null;
+                _companionStates.Clear();
+                SetOfflineLocked();
+            }
+        }
 
         private void SetOfflineLocked()
         {
-            if (!_s.Online && _s.State == "stopped" && _s.Title == "") return;
-            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = ""; n.DurationMs = 0;
+            if (!_s.Online && _s.State == "stopped" && _s.Title == "" && _s.AppId == "" && _s.AppName == "") return;
+            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = ""; n.DurationMs = 0;
             Publish(n, false);
         }
 
@@ -98,38 +137,88 @@ namespace Floorboard.Core.Media
         {
             lock (_gate)
             {
+                _primaryState = st;
                 if (st == null) { _havePos = false; SetOfflineLocked(); return; }
-                var a = st["attributes"] as JObject ?? new JObject();
-                string hs = Str(st["state"]); var old = _s; var n = old.Clone();
-                int f; _features = f = a["supported_features"] != null && a["supported_features"].Type == JTokenType.Integer ? (int)a["supported_features"] : 0;
-                n.Online = hs != "unavailable";
-                n.State = hs == "playing" || hs == "buffering" ? "playing" : hs == "paused" ? "paused" : "stopped";
-                bool media = n.Online && hs != "off" && hs != "standby";
-                n.Title = media ? Str(a["media_title"]) : ""; n.Artist = media ? Str(a["media_artist"]) : ""; n.Album = media ? Str(a["media_album_name"]) : "";
-                n.ArtUrl = media ? ArtUrlFor(Str(a["entity_picture"])) : "";
-                double? dur = media ? Dbl(a["media_duration"]) : null; n.DurationMs = dur.HasValue ? (long)Math.Round(Math.Max(0, dur.Value) * 1000) : 0;
-                double? vol = n.Online ? Dbl(a["volume_level"]) : null;
-                n.Volume = vol.HasValue ? (Bool(a["is_volume_muted"]) ? 0 : Math.Max(0, Math.Min(1, vol.Value))) : (double?)null;
-                n.Shuffle = n.Online && Bool(a["shuffle"]);
-                string rp = Str(a["repeat"]); n.Repeat = rp == "one" || rp == "all" ? rp : "off";
+                RecomputeLocked();
+            }
+        }
+
+        /// <summary>Record a TV companion entity state update and recompute the overlay when the primary speaker is known.</summary>
+        public void OnCompanionState(string entityId, JObject st)
+        {
+            if (string.IsNullOrEmpty(entityId)) return;
+            lock (_gate)
+            {
+                if (st == null) _companionStates.Remove(entityId);
+                else _companionStates[entityId] = st;
+                if (_primaryState == null) return;
+                RecomputeLocked();
+            }
+        }
+
+        private void RecomputeLocked()
+        {
+            var st = _primaryState;
+            var a = st["attributes"] as JObject ?? new JObject();
+            string hs = Str(st["state"]); var old = _s; var n = old.Clone();
+            int f; _features = f = a["supported_features"] != null && a["supported_features"].Type == JTokenType.Integer ? (int)a["supported_features"] : 0;
+            n.Online = hs != "unavailable";
+            n.State = hs == "playing" || hs == "buffering" ? "playing" : hs == "paused" ? "paused" : "stopped";
+            bool media = n.Online && hs != "off" && hs != "standby";
+            n.Title = media ? Str(a["media_title"]) : ""; n.Artist = media ? Str(a["media_artist"]) : ""; n.Album = media ? Str(a["media_album_name"]) : "";
+            n.ArtUrl = media ? ArtUrlFor(Str(a["entity_picture"])) : "";
+            n.AppId = ""; n.AppName = "";
+            double? dur = media ? Dbl(a["media_duration"]) : null; n.DurationMs = dur.HasValue ? (long)Math.Round(Math.Max(0, dur.Value) * 1000) : 0;
+            double? vol = n.Online ? Dbl(a["volume_level"]) : null;
+            n.Volume = vol.HasValue ? (Bool(a["is_volume_muted"]) ? 0 : Math.Max(0, Math.Min(1, vol.Value))) : (double?)null;
+            n.Shuffle = n.Online && Bool(a["shuffle"]);
+            string rp = Str(a["repeat"]); n.Repeat = rp == "one" || rp == "all" ? rp : "off";
+            n.CanNext = n.Online && n.State != "stopped" && (f & FNext) != 0;
+            n.CanPrev = n.Online && n.State != "stopped" && (f & FPrev) != 0;
+
+            long now = _now(); long pos = 0, at = now;
+            bool hasPos = false; string posUpdatedAt = "";
+            var overlay = _cfg.Tv != null ? TvOverlay.Resolve(_cfg.Tv, st, _companionStates) : null;
+            if (overlay != null)
+            {
+                if (!string.IsNullOrEmpty(overlay.State)) n.State = overlay.State;
+                n.Title = overlay.Title ?? "";
+                n.Artist = overlay.Artist ?? "";
+                n.Album = overlay.Album ?? "";
+                n.ArtUrl = ArtUrlFor(overlay.ArtUrlRaw);
+                n.AppId = overlay.AppId ?? "";
+                n.AppName = overlay.AppName ?? "";
+                n.DurationMs = overlay.DurationMs;
                 n.CanNext = n.Online && n.State != "stopped" && (f & FNext) != 0;
                 n.CanPrev = n.Online && n.State != "stopped" && (f & FPrev) != 0;
-
-                long now = _now(); long pos = 0, at = now;
+                if (overlay.PositionMs.HasValue)
+                {
+                    hasPos = true;
+                    pos = overlay.PositionMs.Value;
+                    posUpdatedAt = overlay.PositionUpdatedAt ?? "";
+                }
+            }
+            else
+            {
                 double? mp = media ? Dbl(a["media_position"]) : null;
                 if (mp.HasValue)
                 {
+                    hasPos = true;
                     pos = (long)Math.Round(Math.Max(0, mp.Value) * 1000);
-                    DateTimeOffset t;
-                    if (DateTimeOffset.TryParse(Str(a["media_position_updated_at"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out t)) at = Math.Min(now, t.ToUnixTimeMilliseconds());
+                    posUpdatedAt = Str(a["media_position_updated_at"]);
                 }
-                bool trackChanged = n.Title != old.Title || n.Artist != old.Artist || n.Album != old.Album || n.DurationMs != old.DurationMs;
-                bool stateChanged = n.State != old.State || !old.Online;
-                long predicted = old.PositionMs + (old.State == "playing" ? now - old.PositionAt : 0);
-                bool emitPos = !_havePos || trackChanged || stateChanged || (mp.HasValue && Math.Abs(pos - predicted) > 2500);
-                if (emitPos) { n.PositionMs = pos; n.PositionAt = at; _havePos = true; }
-                Publish(n, emitPos);
             }
+            if (hasPos)
+            {
+                DateTimeOffset t;
+                if (DateTimeOffset.TryParse(posUpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out t)) at = Math.Min(now, t.ToUnixTimeMilliseconds());
+            }
+            bool trackChanged = n.Title != old.Title || n.Artist != old.Artist || n.Album != old.Album || n.DurationMs != old.DurationMs || n.AppId != old.AppId || n.AppName != old.AppName;
+            bool stateChanged = n.State != old.State || !old.Online;
+            long predicted = old.PositionMs + (old.State == "playing" ? now - old.PositionAt : 0);
+            bool emitPos = !_havePos || trackChanged || stateChanged || (hasPos && Math.Abs(pos - predicted) > 2500);
+            if (emitPos) { n.PositionMs = pos; n.PositionAt = at; _havePos = true; }
+            Publish(n, emitPos);
         }
 
         /// <summary>Under the gate. Stores n and raises the real changes (position only when asked).</summary>
