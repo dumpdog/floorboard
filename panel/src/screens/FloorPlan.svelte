@@ -41,6 +41,7 @@
   onMount(() => { void floorplan.load(); });
 
   function setEditing(on: boolean) { floorplan.editing = on; ui.close(); selDev = null; selShape = null; note = ''; }
+  $effect(() => { void floorplan.editing; selDev = null; selShape = null; note = ''; });
 
   /** Switch floor (indicator tap, swipe, keys, deep link): clears the selection and shows the floor name for 1.2 s. */
   function goFloor(id: string) {
@@ -138,7 +139,9 @@
     </div>
     <div class="tools">
       <button class="round" aria-label="Fit the plan" onclick={() => view?.reset()}><Icon name="plan" /></button>
-      <button class="round" class:on={editing} aria-pressed={editing} aria-label={editing ? 'Done editing' : 'Edit the plan'} onclick={() => setEditing(!editing)}><Icon name="edit" /></button>
+      {#if !ui.studioShell}
+        <button class="round" class:on={editing} aria-pressed={editing} aria-label={editing ? 'Done editing' : 'Edit the plan'} onclick={() => setEditing(!editing)}><Icon name="edit" /></button>
+      {/if}
     </div>
 
     <div class="stage">
@@ -152,7 +155,7 @@
               {:else}
                 <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []} openings={doc.openings ?? []} openingMode="home"
                   {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
-                  onswipe={multi ? step : undefined} {canGo} highlightRoom={ui.barLayout && !editing && (!ui.panelCollapsed || ui.foldAxis !== null) ? ui.selectedRoom : null} />
+                  onswipe={multi ? step : undefined} {canGo} highlightRoom={ui.inlineRoom && !editing && (ui.studioShell || !ui.panelCollapsed || ui.foldAxis !== null) ? ui.selectedRoom : null} />
               {/if}
             </div>
           {/key}

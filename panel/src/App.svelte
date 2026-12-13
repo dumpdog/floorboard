@@ -6,6 +6,9 @@
   import EdgeButtons from './components/EdgeButtons.svelte';
   import TabletBar from './components/TabletBar.svelte';
   import SidePanel from './components/SidePanel.svelte';
+  import StudioHeader from './components/StudioHeader.svelte';
+  import StudioRail from './components/StudioRail.svelte';
+  import StudioLeftPanel from './components/StudioLeftPanel.svelte';
   import Icon from './components/Icon.svelte';
   import PopupHost from './popups/PopupHost.svelte';
   import Devices from './screens/Devices.svelte';
@@ -54,12 +57,12 @@
   const rightSlot = $derived(folded && panels.right === 'none' ? 'idle' as const : panels.right);
   const favRow = $derived(nav && bars && plan && !formBn && favourites.list.length > 0);
 
-  // A #/room/<id> link opens that room's popup over the plan (or selects the room in the bar layouts); closing it goes back to #/home.
+  // A #/room/<id> link opens that room's popup over the plan (or selects the room in the bar layouts / Studio shell); closing it goes back to #/home.
   ui.onclose = () => { if (store.route.page === 'room') store.go({ page: 'home' }); };
   $effect(() => {
     if (route.page !== 'room' || route.roomId === undefined) return;
     const id = route.roomId;
-    if (untrack(() => ui.barLayout)) { untrack(() => ui.selectRoom(id)); store.go({ page: 'home' }); } else ui.open({ t: 'room', roomId: id });
+    if (untrack(() => ui.inlineRoom)) { untrack(() => ui.selectRoom(id)); store.go({ page: 'home' }); } else ui.open({ t: 'room', roomId: id });
   });
   // leaving a page with a popup open closes it
   $effect(() => { void route.page; if (route.page !== 'room') untrack(() => ui.close()); });
@@ -75,27 +78,48 @@
       {:else}<StatusPage />{/if}
 {/snippet}
 
-<div class="app" class:bn class:bars class:native={nav} class:foldv={foldAxis === 'vertical'} class:foldh={foldAxis === 'horizontal'}>
-  {#if route.page === 'media' && np}<div class="amb" style="background-image: url({store.artSrc(np.artUrl)})" aria-hidden="true"></div>{/if}
-  {#if !nav && !bn && !bars}<Sidebar />{/if}
-  <div class="main">
-    {#if nav}{#if formBn && home}<PhoneBar switchOnly />{/if}
-    {:else if bn}<PhoneBar />{:else if bars}{#if ui.layout === 'top'}<TabletBar pos="top" />{/if}{:else}<EdgeButtons />{/if}
+{#if ui.studioShell}
+  <div class="app studio-shell" class:native={nav}>
+    <StudioHeader isPlan={plan} />
     {#if !store.online}
       <div class="banner">Waiting for the host. Controls are paused until it is back.</div>
     {/if}
-    <!-- one structure for every layout, so rotating or folding never remounts the page -->
-    <div class="stage-row" class:folded data-testid="stage" bind:clientWidth={rowW} use:foldBox={{ fold: folded ? fold : null }}>
-      {#if panelAvailable && !folded}<SidePanel slot={panels.left} {roomId} {idle} />{/if}
-      <main class="content" class:bleed={plan} class:fit={route.page === 'media'} class:hasfav={favRow} class:pull={nav && !plan && foldAxis !== 'horizontal'} class:pullt={!(formBn && home) && store.online}>
-        {#if favRow}<div class="favrow"><FavouritesRow /></div>{/if}
-        {@render pages()}
-      </main>
-      {#if panelAvailable}<SidePanel slot={rightSlot} {roomId} {idle} fold={folded} />{/if}
-      {#if panelAvailable && ui.panelCollapsed && !folded}<button class="sp-handle" aria-label="Show the side panel" data-testid="panel-handle" onclick={() => (ui.panelCollapsed = false)}><Icon name="chevron" /></button>{/if}
+    <div class="st-body">
+      <StudioRail />
+      <div class="st-stage">
+        {#if plan}<StudioLeftPanel {roomId} />{/if}
+        <div class="st-main" class:is-plan={plan}>
+          <main class="content" class:bleed={plan} class:fit={route.page === 'media'}>
+            {@render pages()}
+          </main>
+        </div>
+      </div>
     </div>
-    {#if bars && !nav && ui.layout === 'bottom'}<TabletBar pos="bottom" />{/if}
+    <PopupHost />
   </div>
-  {#if bn && !nav}<BottomNav />{/if}
-  <PopupHost />
-</div>
+{:else}
+  <div class="app" class:bn class:bars class:native={nav} class:foldv={foldAxis === 'vertical'} class:foldh={foldAxis === 'horizontal'}>
+    {#if route.page === 'media' && np}<div class="amb" style="background-image: url({store.artSrc(np.artUrl)})" aria-hidden="true"></div>{/if}
+    {#if !nav && !bn && !bars}<Sidebar />{/if}
+    <div class="main">
+      {#if nav}{#if formBn && home}<PhoneBar switchOnly />{/if}
+      {:else if bn}<PhoneBar />{:else if bars}{#if ui.layout === 'top'}<TabletBar pos="top" />{/if}{:else}<EdgeButtons />{/if}
+      {#if !store.online}
+        <div class="banner">Waiting for the host. Controls are paused until it is back.</div>
+      {/if}
+      <!-- one structure for every layout, so rotating or folding never remounts the page -->
+      <div class="stage-row" class:folded data-testid="stage" bind:clientWidth={rowW} use:foldBox={{ fold: folded ? fold : null }}>
+        {#if panelAvailable && !folded}<SidePanel slot={panels.left} {roomId} {idle} />{/if}
+        <main class="content" class:bleed={plan} class:fit={route.page === 'media'} class:hasfav={favRow} class:pull={nav && !plan && foldAxis !== 'horizontal'} class:pullt={!(formBn && home) && store.online}>
+          {#if favRow}<div class="favrow"><FavouritesRow /></div>{/if}
+          {@render pages()}
+        </main>
+        {#if panelAvailable}<SidePanel slot={rightSlot} {roomId} {idle} fold={folded} />{/if}
+        {#if panelAvailable && ui.panelCollapsed && !folded}<button class="sp-handle" aria-label="Show the side panel" data-testid="panel-handle" onclick={() => (ui.panelCollapsed = false)}><Icon name="chevron" /></button>{/if}
+      </div>
+      {#if bars && !nav && ui.layout === 'bottom'}<TabletBar pos="bottom" />{/if}
+    </div>
+    {#if bn && !nav}<BottomNav />{/if}
+    <PopupHost />
+  </div>
+{/if}

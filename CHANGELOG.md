@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Studio theme** (no bus change)
+- New matte architectural **Studio** style theme alongside classic **Glass** (`Status` > **Appearance**, `?style=studio|glass`, persisted in `fb_style`), with cool light-grey and charcoal-dark palettes, crisp corner radii, and clean light/dark floor plan styling (`studio.css`).
+- Studio desktop/tablet shell: top header with Floorboard brand mark, page title, live clock, and circular Weather, Favorites & scenes, Edit (Home floor plan only), and Settings icons; slim left icon navigation rail with press-and-hold labeled popout menu (`lib/rail.ts`); and left Media + inline Room controls beside the floor plan on Home (tapping a room highlights it and updates the left column inline without opening a modal popup).
+- Phones and native iOS keep their own navigation while inheriting Studio colors, matte cards, and radii; `?theme=dark` is now supported alongside `?theme=light`.
+
 **Admin floor plan layout and open-plan room strokes** (no bus change)
 - Admin Floor plan > Floors rows now stack floor metadata and Delete above the Name, Level, and Short fields so long floor IDs or SVG paths never overlap inputs; long filenames and pills in other admin rows wrap cleanly, and the Doors and windows hint includes `bifold`.
 - Floor plans with an explicit `#walls` layer no longer draw `.room` polygon strokes across open-plan boundaries in the panel or admin editor, while keeping `.room.yard`, `.room.sel`, and `#walls`-less fallback strokes.

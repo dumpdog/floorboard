@@ -92,7 +92,8 @@ class Store {
     setInterval(() => { this.tick = Date.now(); }, 1000);
     if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { this.route = parseHash(location.hash); });
     const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
-    if (q?.get('theme') === 'light') this.setTheme('light');
+    const qt = q?.get('theme');
+    if (qt === 'light' || qt === 'dark') this.setTheme(qt);
   }
 
   go(r: Route): void { location.hash = r.page === 'room' ? '#/room/' + r.roomId : '#/' + r.page; }

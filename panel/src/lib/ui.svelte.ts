@@ -1,8 +1,9 @@
-import { formFactor, type FormFactor } from './formfactor';
+import { formFactor, usesBottomNav, type FormFactor } from './formfactor';
 import { HOME_VIEW_KEY, parseHomeViews, resolveHomeView, storeHomeView, type HomeView } from './homeview';
 import { DEFAULT_TABLET, TABLET_KEY, parseLayout, parseTabletPrefs, resolveLayout, type SidePanelMode, type TabletLayout, type TabletPrefs } from './layout';
 import { isIosBrowser } from './platform';
 import { parseSetting, resolveLowPower, type LowPowerSetting } from './lowpower';
+import { DEFAULT_STYLE, STYLE_KEY, parseStyle, resolveStyle, type StyleTheme } from './style';
 
 export type Popup =
   | { t: 'room'; roomId: number }
@@ -39,6 +40,17 @@ class Ui {
     if (typeof document !== 'undefined') { document.documentElement.dataset.form = this.form; document.documentElement.dataset.layout = this.layout; }
   }
 
+  /** Visual style theme (`fb_style`) and `?style=` override. */
+  style = $state<StyleTheme>(DEFAULT_STYLE);
+  private styleParam: string | null = null;
+  get effectiveStyle(): StyleTheme { return resolveStyle(this.styleParam, this.style); }
+  get studio(): boolean { return this.effectiveStyle === 'studio'; }
+  get styleForced(): boolean { return parseStyle(this.styleParam) !== null; }
+  /** Tablet/desktop browser in Studio uses the full Studio shell; phones and native iOS keep their own navigation. */
+  get studioShell(): boolean { return this.studio && !this.nativeNav && !usesBottomNav(this.form); }
+  /** True when tapping a room on the floor plan updates controls inline instead of opening a modal popup. */
+  get inlineRoom(): boolean { return this.barLayout || this.studioShell; }
+
   /** Stored tablet choices of this device (`fb_tablet`) and the `?layout=` override of this page load. */
   tablet = $state<TabletPrefs>({ ...DEFAULT_TABLET });
   private layoutParam: string | null = null;
@@ -64,8 +76,8 @@ class Ui {
   /** The side panels are folded away (session only). */
   panelCollapsed = $state(false);
   selectRoom(id: number | null): void { this.selectedRoom = id; if (id !== null) this.panelCollapsed = false; }
-  /** What a tap on a room does: select it (bar layouts, on the plan) or open the popup. */
-  openRoom(roomId: number): void { if (this.barLayout) this.selectRoom(this.selectedRoom === roomId ? null : roomId); else this.open({ t: 'room', roomId }); }
+  /** What a tap on a room does: select it (bar layouts or Studio shell, on the plan) or open the popup. */
+  openRoom(roomId: number): void { if (this.inlineRoom) this.selectRoom(this.selectedRoom === roomId ? null : roomId); else this.open({ t: 'room', roomId }); }
   /** Called when the popup closes (the router uses it to leave a #/room deep link). */
   onclose: (() => void) | null = null;
 
@@ -73,14 +85,24 @@ class Ui {
 
   init(): void {
     try {
-      const q = new URLSearchParams(location.search).get('lowpower');
-      this.lowPowerSetting = parseSetting(q ?? localStorage.getItem('hp_lowpower'));
-      this.layoutParam = new URLSearchParams(location.search).get('layout');
-      const f = new URLSearchParams(location.search).get('form');
+      const params = new URLSearchParams(location.search);
+      this.layoutParam = params.get('layout');
+      this.styleParam = params.get('style');
+      const f = params.get('form');
       if (f === 'phone' || f === 'phone-landscape' || f === 'foldable-open' || f === 'tablet') this.forced = f;
-      this.homeViews = parseHomeViews(localStorage.getItem(HOME_VIEW_KEY));
-      this.tablet = parseTabletPrefs(localStorage.getItem(TABLET_KEY));
-    } catch { /* storage may be blocked */ }
+      const q = params.get('lowpower');
+      let storedLp: string | null = null, storedStyle: string | null = null, storedHv: string | null = null, storedTab: string | null = null;
+      try {
+        storedLp = localStorage.getItem('hp_lowpower');
+        storedStyle = localStorage.getItem(STYLE_KEY);
+        storedHv = localStorage.getItem(HOME_VIEW_KEY);
+        storedTab = localStorage.getItem(TABLET_KEY);
+      } catch { /* storage may be blocked */ }
+      this.lowPowerSetting = parseSetting(q ?? storedLp);
+      this.style = parseStyle(storedStyle) ?? DEFAULT_STYLE;
+      this.homeViews = parseHomeViews(storedHv);
+      this.tablet = parseTabletPrefs(storedTab);
+    } catch { /* ignore */ }
     if (typeof window !== 'undefined') {
       const size = () => this.setSize(window.innerWidth, window.innerHeight);
       size(); window.addEventListener('resize', size); window.addEventListener('orientationchange', size);
@@ -91,12 +113,22 @@ class Ui {
     }
     this.apply();
   }
+  setStyle(s: StyleTheme): void {
+    this.style = s;
+    try { localStorage.setItem(STYLE_KEY, s); } catch { /* ignore */ }
+    if (typeof document !== 'undefined') document.documentElement.dataset.style = this.effectiveStyle;
+  }
   setLowPower(s: LowPowerSetting): void {
     this.lowPowerSetting = s;
     try { localStorage.setItem('hp_lowpower', s); } catch { /* ignore */ }
     this.apply();
   }
-  private apply(): void { if (typeof document !== 'undefined') document.documentElement.classList.toggle('lowpower', this.lowPower); }
+  private apply(): void {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('lowpower', this.lowPower);
+      document.documentElement.dataset.style = this.effectiveStyle;
+    }
+  }
 
   open(p: Exclude<Popup, null>): void { this.popup = p; }
   close(): void { if (this.popup === null) return; this.popup = null; this.onclose?.(); }

@@ -1,0 +1,1851 @@
+/* Floorboard Studio Theme — matte architectural aesthetic.
+   Light mode matches ui-reference.webp (cool neutral grey canvas, soft grey cards, crisp white elevated controls,
+   compact rounded-rectangle radii, restrained indigo + warm amber accents).
+   Dark mode pairs matte obsidian/charcoal greys with crisp neutral ink and the same restrained accents.
+   Every rule is strictly scoped under :root[data-style="studio"] or html[data-style="studio"] so Glass is untouched. */
+
+/* ==========================================================================
+   1. Tokens — Studio Dark (default when data-style="studio")
+   ========================================================================== */
+:root[data-style="studio"],
+:root[data-style="studio"][data-theme="dark"] {
+  /* Corner radii (crisp architectural rectangles) */
+  --r-card: 16px;
+  --r-item: 10px;
+  --r-btn: 10px;
+  --r-tile: 12px;
+  --r-full: 999px;
+
+  /* Matte dark obsidian & charcoal surfaces — zero colored ambient gradients */
+  --canvas: #0D0E10;
+  --ambient: #0D0E10;
+  --side: #0D0E10;
+  --bg-top: #0D0E10;
+  --bg-bot: #0D0E10;
+  --surface: #17191C;
+  --input: rgba(255, 255, 255, .07);
+  --sunken: #121417;
+  --popup: #1B1E22;
+  --scrim: rgba(0, 0, 0, .62);
+
+  /* Glass tokens repurposed as flat matte elevation tiers */
+  --glass-1: #17191C;
+  --glass-2: #212429;
+  --glass-3: #2B2F36;
+  --glass-sheen: none;
+  --glass-hi: transparent;
+  --glass-filter: none;
+  --glass-edge: rgba(255, 255, 255, .075);
+  --glass-shadow: 0 2px 8px rgba(0, 0, 0, .32);
+
+  /* Studio-specific elevation & stage tokens */
+  --st-elev-edge: rgba(255, 255, 255, .09);
+  --st-elev-shadow: 0 2px 10px rgba(0, 0, 0, .34);
+  --st-icon-bg: #1D2025;
+  --st-icon-hover: #272B31;
+  --st-icon-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+  --st-pop-shadow: 0 14px 36px rgba(0, 0, 0, .52);
+  --st-rail-active-bg: #F2F3F5;
+  --st-rail-active-ink: #111315;
+  --st-rail-active-edge: transparent;
+  --st-rail-active-shadow: 0 2px 10px rgba(0, 0, 0, .36);
+  --st-on-ink: #0D0E10;
+  --st-track-off: rgba(255, 255, 255, .16);
+  --fp-stage: #111316;
+
+  /* Typography & dividers */
+  --ink: #F2F3F5;
+  --muted: #8E939C;
+  --border: rgba(255, 255, 255, .12);
+  --hairline: rgba(255, 255, 255, .08);
+  --header-bg: rgba(255, 255, 255, .03);
+  --card-border: rgba(255, 255, 255, .075);
+
+  /* Restrained accents — #0D0E10 on #6E8BFF gives 6.32:1 WCAG AA contrast */
+  --accent: #6E8BFF;
+  --accent-hover: #849DFF;
+  --accent-press: #5877F5;
+  --accent-soft: rgba(110, 139, 255, .18);
+  --on-accent: #0D0E10;
+  --glow: #6E8BFF;
+  --warm: #F5A623;
+  --lightglow: #F5A623;
+
+  /* Semantic states */
+  --ok: #34C77B;
+  --warn: #F5A623;
+  --danger: #F26457;
+  --ok-soft: rgba(52, 199, 123, .16);
+  --warn-soft: rgba(245, 166, 35, .16);
+  --danger-soft: rgba(242, 100, 87, .18);
+  --info-soft: rgba(255, 255, 255, .07);
+
+  /* Interactive states */
+  --btn-hover: rgba(255, 255, 255, .12);
+  --btn-press: rgba(255, 255, 255, .18);
+  --disabled-bg: rgba(255, 255, 255, .04);
+  --disabled-fg: #5A606A;
+  --nav-active: rgba(255, 255, 255, .10);
+
+  /* Device tiles */
+  --tile-off: #1E2126;
+  --tile-off-ink: #8A9099;
+  --tile-on: #F2F3F5;
+  --tile-ink: #111315;
+  --tile-sub: #5B616A;
+  --tile-icon: #E08819;
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   2. Tokens — Studio Light (faithful to ui-reference.webp)
+   ========================================================================== */
+:root[data-style="studio"][data-theme="light"] {
+  --r-card: 16px;
+  --r-item: 10px;
+  --r-btn: 10px;
+  --r-tile: 12px;
+  --r-full: 999px;
+
+  /* Matte architectural cool grey canvas & soft grey cards */
+  --canvas: #DCDDDD;
+  --ambient: #DCDDDD;
+  --side: #DCDDDD;
+  --bg-top: #DCDDDD;
+  --bg-bot: #DCDDDD;
+  --surface: #EFEFEF;
+  --input: #E3E4E6;
+  --sunken: #E3E4E6;
+  --popup: #F4F4F5;
+  --scrim: rgba(18, 20, 24, .32);
+
+  /* Matte elevation tiers — crisp white controls over #EFEFEF cards over #DCDDDD canvas */
+  --glass-1: #EFEFEF;
+  --glass-2: #FFFFFF;
+  --glass-3: #FFFFFF;
+  --glass-sheen: none;
+  --glass-hi: transparent;
+  --glass-filter: none;
+  --glass-edge: rgba(0, 0, 0, .065);
+  --glass-shadow: 0 1px 3px rgba(0, 0, 0, .04);
+
+  /* Studio-specific elevation & stage tokens */
+  --st-elev-edge: rgba(0, 0, 0, .06);
+  --st-elev-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+  --st-icon-bg: #EFEFEF;
+  --st-icon-hover: #FFFFFF;
+  --st-icon-shadow: 0 1px 4px rgba(0, 0, 0, .06);
+  --st-pop-shadow: 0 12px 32px rgba(0, 0, 0, .16);
+  --st-rail-active-bg: #FFFFFF;
+  --st-rail-active-ink: #151618;
+  --st-rail-active-edge: rgba(0, 0, 0, .06);
+  --st-rail-active-shadow: 0 2px 8px rgba(0, 0, 0, .10);
+  --st-on-ink: #FFFFFF;
+  --st-track-off: rgba(0, 0, 0, .14);
+  --fp-stage: #E5E6E8;
+
+  /* Crisp dark charcoal ink & neutral dividers */
+  --ink: #151618;
+  --muted: #676A71;
+  --border: rgba(0, 0, 0, .12);
+  --hairline: rgba(0, 0, 0, .08);
+  --header-bg: rgba(0, 0, 0, .03);
+  --card-border: rgba(0, 0, 0, .065);
+
+  /* Restrained indigo + warm amber accents */
+  --accent: #5B7CFA;
+  --accent-hover: #4C6EF5;
+  --accent-press: #3B5BDB;
+  --accent-soft: rgba(91, 124, 250, .14);
+  --on-accent: #FFFFFF;
+  --glow: #5B7CFA;
+  --warm: #F2992E;
+  --lightglow: #F2992E;
+
+  /* Semantic states */
+  --ok: #1E9E63;
+  --warn: #D97706;
+  --danger: #D93829;
+  --ok-soft: rgba(30, 158, 99, .13);
+  --warn-soft: rgba(217, 119, 6, .13);
+  --danger-soft: rgba(217, 56, 41, .13);
+  --info-soft: rgba(0, 0, 0, .06);
+
+  /* Interactive states */
+  --btn-hover: rgba(0, 0, 0, .07);
+  --btn-press: rgba(0, 0, 0, .13);
+  --disabled-bg: rgba(0, 0, 0, .045);
+  --disabled-fg: #9498A0;
+  --nav-active: rgba(0, 0, 0, .06);
+
+  /* Device tiles */
+  --tile-off: #E4E5E7;
+  --tile-off-ink: #5F636B;
+  --tile-on: #FFFFFF;
+  --tile-ink: #151618;
+  --tile-sub: #676A71;
+  --tile-icon: #E98B1B;
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   3. Low-Power & Reduced Motion
+   ========================================================================== */
+html[data-style="studio"].lowpower,
+html[data-style="studio"][data-theme="dark"].lowpower {
+  --glass-filter: none;
+  --glass-shadow: none;
+  --glass-sheen: none;
+  --glass-1: #17191C;
+  --glass-2: #212429;
+  --glass-3: #2B2F36;
+  --glass-edge: rgba(255, 255, 255, .09);
+  --ambient: #0D0E10;
+  --st-elev-shadow: none;
+  --st-icon-shadow: none;
+  --st-pop-shadow: none;
+  --st-rail-active-shadow: none;
+}
+
+html[data-style="studio"][data-theme="light"].lowpower {
+  --glass-filter: none;
+  --glass-shadow: none;
+  --glass-sheen: none;
+  --glass-1: #EFEFEF;
+  --glass-2: #FFFFFF;
+  --glass-3: #FFFFFF;
+  --glass-edge: rgba(0, 0, 0, .09);
+  --ambient: #DCDDDD;
+  --st-elev-shadow: none;
+  --st-icon-shadow: none;
+  --st-pop-shadow: none;
+  --st-rail-active-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-style="studio"] .st-popout,
+  html[data-style="studio"] .popup,
+  html[data-style="studio"] .content {
+    animation: none;
+  }
+  html[data-style="studio"] .st-rail-btn,
+  html[data-style="studio"] .st-icon-btn,
+  html[data-style="studio"] .st-popout-item,
+  html[data-style="studio"] .btn,
+  html[data-style="studio"] .chip,
+  html[data-style="studio"] .tile,
+  html[data-style="studio"] .round {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   4. Base Typography, Material & Scrollbars
+   ========================================================================== */
+html[data-style="studio"] body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+html[data-style="studio"] h1,
+html[data-style="studio"] h2,
+html[data-style="studio"] h3 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-style="studio"] h1 {
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+html[data-style="studio"] h2 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+/* Flatten glass utilities into clean matte cards — no sheen, no backdrop blur */
+html[data-style="studio"] .glass,
+html[data-style="studio"] .glass-flat {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .glass-2 {
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+/* Never show blurred ambient album art or sidebar waves in Studio */
+html[data-style="studio"] .amb,
+html[data-style="studio"] .wave {
+  display: none;
+}
+
+/* Subtle neutral scrollbars */
+html[data-style="studio"] * {
+  scrollbar-color: rgba(255, 255, 255, .20) transparent;
+}
+html[data-style="studio"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .18);
+  background-clip: padding-box;
+}
+html[data-style="studio"] ::-webkit-scrollbar-thumb:hover,
+html[data-style="studio"] ::-webkit-scrollbar-thumb:active {
+  background: rgba(255, 255, 255, .34);
+  background-clip: padding-box;
+}
+html[data-style="studio"][data-theme="light"] * {
+  scrollbar-color: rgba(0, 0, 0, .20) transparent;
+}
+html[data-style="studio"][data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, .20);
+  background-clip: padding-box;
+}
+html[data-style="studio"][data-theme="light"] ::-webkit-scrollbar-thumb:hover,
+html[data-style="studio"][data-theme="light"] ::-webkit-scrollbar-thumb:active {
+  background: rgba(0, 0, 0, .34);
+  background-clip: padding-box;
+}
+
+/* ==========================================================================
+   5. Exact Corner Radii & Core Controls (matching ui-reference.webp)
+   ========================================================================== */
+html[data-style="studio"] .card {
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .card-title {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-style="studio"] .scrim {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+html[data-style="studio"] .popup {
+  background: var(--popup);
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-pop-shadow);
+}
+
+html[data-style="studio"] .popup-head h2 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-style="studio"][data-form="phone"] .popup,
+html[data-style="studio"][data-form="phone-landscape"] .popup {
+  border-radius: 18px 18px 0 0;
+}
+
+/* Pills & status badges: compact 8px matte rectangles (or 999px count badges) */
+html[data-style="studio"] .pill {
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: var(--glass-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+html[data-style="studio"] .pill.count {
+  border-radius: var(--r-full);
+  padding: 4px 10px;
+}
+
+html[data-style="studio"] .pill.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .pill.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .pill.bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+  box-shadow: none;
+}
+
+/* Buttons & chips: crisp 10px rounded rectangles like "View report" in reference */
+html[data-style="studio"] .btn {
+  border-radius: var(--r-btn);
+  background: var(--glass-2);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+  transition: background-color .15s, box-shadow .15s, transform .18s var(--spring);
+}
+
+html[data-style="studio"] .btn:active {
+  background: var(--glass-3);
+  transform: scale(.97);
+}
+
+html[data-style="studio"][data-theme="light"] .btn:active {
+  background: #E8E9EB;
+}
+
+html[data-style="studio"] .btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+html[data-style="studio"] .btn.primary:hover {
+  background: var(--accent-hover);
+}
+
+html[data-style="studio"] .btn.primary:active {
+  background: var(--accent-press);
+}
+
+html[data-style="studio"] .btn.selected {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+html[data-style="studio"] .btn.big {
+  border-radius: 14px;
+}
+
+html[data-style="studio"] .btn:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-btn);
+  background: var(--glass-2);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+  transition: background-color .15s, box-shadow .15s, transform .18s var(--spring);
+}
+
+html[data-style="studio"] .chip:active {
+  background: var(--glass-3);
+  transform: scale(.97);
+}
+
+html[data-style="studio"][data-theme="light"] .chip:active {
+  background: #E8E9EB;
+}
+
+html[data-style="studio"] .chip.active {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+html[data-style="studio"][data-theme="light"] .chip.active {
+  color: #2B45B8;
+}
+
+html[data-style="studio"] .chip:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  box-shadow: none;
+}
+
+/* Search field: compact 10px rounded rectangle */
+html[data-style="studio"] .search {
+  min-height: 46px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--r-item);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  color: var(--muted);
+}
+
+html[data-style="studio"][data-theme="light"] .search {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09);
+}
+
+html[data-style="studio"] .search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--ink);
+}
+
+html[data-style="studio"] .search input {
+  height: 44px;
+  font-size: 16px;
+}
+
+/* Switches & sliders: crisp contrast in both light and dark modes */
+html[data-style="studio"] .switch .track {
+  background: var(--st-track-off);
+}
+
+html[data-style="studio"] .switch .knob {
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-style="studio"] .switch[aria-checked="true"] .track {
+  background: var(--accent);
+}
+
+html[data-style="studio"] .slider .rail-bar {
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: var(--st-track-off);
+}
+
+html[data-style="studio"] .slider .fill {
+  background: var(--accent);
+}
+
+html[data-style="studio"] .slider .thumb {
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .28), inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+/* Vertical light sliders: 14px radius matte track */
+html[data-style="studio"] .vslider {
+  border-radius: 14px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .vslider .vfill {
+  background: linear-gradient(180deg, #E8EAEE, #CFD3DA);
+}
+
+html[data-style="studio"] .vslider.warm .vfill {
+  background: linear-gradient(180deg, #FFD285, var(--warm));
+}
+
+html[data-style="studio"] .vlabel {
+  color: #151618;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Device tiles: 12px radius, crisp matte off vs. elevated high-contrast on */
+html[data-style="studio"] .tile {
+  border-radius: var(--r-tile);
+  background: var(--tile-off);
+  color: var(--tile-off-ink);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  transition: background-color .16s, box-shadow .16s, transform .18s var(--spring);
+}
+
+html[data-style="studio"] .tile .t-name {
+  font-weight: 500;
+}
+
+html[data-style="studio"] .tile .t-state {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-style="studio"] .tile.on {
+  background: var(--tile-on);
+  color: var(--tile-ink);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .36), inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+html[data-style="studio"][data-theme="light"] .tile.on {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .07), inset 0 0 0 1px rgba(0, 0, 0, .05);
+}
+
+html[data-style="studio"] .tile.on .t-icon {
+  color: var(--tile-icon);
+}
+
+html[data-style="studio"] .tile.on .t-state {
+  color: var(--tile-sub);
+  opacity: 1;
+}
+
+/* Circular utility buttons (.round): clean matte circles, 44px touch targets */
+html[data-style="studio"] .round {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--st-icon-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-icon-shadow);
+  color: var(--ink);
+  transition: background-color .15s, box-shadow .15s, transform .18s var(--spring);
+}
+
+html[data-style="studio"] .round:hover {
+  background: var(--st-icon-hover);
+}
+
+html[data-style="studio"] .round:active {
+  background: var(--glass-3);
+  transform: scale(.93);
+}
+
+html[data-style="studio"] .round.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .round .badge {
+  border-radius: var(--r-full);
+  font-weight: 600;
+}
+
+html[data-style="studio"] .banner {
+  border-radius: var(--r-item);
+  box-shadow: inset 0 0 0 1px var(--warn-soft);
+}
+
+html[data-style="studio"] .log {
+  border-radius: var(--r-item);
+  border: 1px solid var(--glass-edge);
+}
+
+/* ==========================================================================
+   6. Studio Shell Layout (non-phone, non-native-nav desktop/tablet shell)
+   ========================================================================== */
+html[data-style="studio"] .app.studio-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: calc(var(--sa-t) + 12px) calc(var(--sa-r) + 16px) calc(var(--sa-b) + 14px) calc(var(--sa-l) + 14px);
+  gap: 12px;
+  background: var(--ambient);
+}
+
+html[data-style="studio"] .app.studio-shell:has(> .banner) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+/* Top header bar: brand mark + page title + clock + circular action cluster */
+html[data-style="studio"] .st-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 4px;
+  position: relative;
+  z-index: 25;
+}
+
+html[data-style="studio"] .st-brand {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+html[data-style="studio"] .st-brand svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
+html[data-style="studio"] .st-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-style="studio"] .st-clock {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex: none;
+}
+
+html[data-style="studio"] .st-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+html[data-style="studio"] .st-icon-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--st-elev-edge);
+  background: var(--st-icon-bg);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+  box-shadow: var(--st-icon-shadow);
+  transition: background-color .15s, border-color .15s, box-shadow .15s, transform .18s var(--spring);
+}
+
+html[data-style="studio"] .st-icon-btn:hover:not(:disabled) {
+  background: var(--st-icon-hover);
+}
+
+html[data-style="studio"] .st-icon-btn:active:not(:disabled) {
+  background: var(--glass-3);
+  transform: scale(.93);
+}
+
+html[data-style="studio"] .st-icon-btn.on,
+html[data-style="studio"] .st-icon-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .st-icon-btn.on:hover:not(:disabled),
+html[data-style="studio"] .st-icon-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+html[data-style="studio"] .st-icon-btn.on:active:not(:disabled),
+html[data-style="studio"] .st-icon-btn[aria-pressed="true"]:active:not(:disabled) {
+  background: var(--accent-press);
+}
+
+html[data-style="studio"] .st-icon-btn:disabled {
+  opacity: .42;
+  cursor: default;
+}
+
+html[data-style="studio"] .st-icon-btn .badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: var(--r-full);
+  background: var(--danger);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  border: 2px solid var(--canvas);
+}
+
+/* Main body row: slim left icon rail + workspace stage */
+html[data-style="studio"] .st-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  gap: 14px;
+  position: relative;
+}
+
+/* Slim left icon navigation rail */
+html[data-style="studio"] .st-rail {
+  flex: none;
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  position: relative;
+  z-index: 30;
+}
+
+html[data-style="studio"] .st-rail-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+  transition: background-color .15s, color .15s, box-shadow .15s, transform .18s var(--spring);
+}
+
+html[data-style="studio"] .st-rail-btn:hover {
+  background: var(--btn-hover);
+  color: var(--ink);
+}
+
+html[data-style="studio"] .st-rail-btn:active {
+  transform: scale(.94);
+}
+
+html[data-style="studio"] .st-rail-btn.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  border-color: var(--st-rail-active-edge);
+  box-shadow: var(--st-rail-active-shadow);
+}
+
+html[data-style="studio"] .st-rail-btn .secdot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+}
+
+/* Rail popout expanded menu */
+html[data-style="studio"] .st-popout-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: transparent;
+}
+
+@keyframes st-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(.97);
+  }
+}
+
+html[data-style="studio"] .st-popout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--popup);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--st-pop-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform-origin: top left;
+  animation: st-pop .16s ease-out;
+}
+
+html[data-style="studio"] .st-popout-item {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s, color .14s, transform .16s var(--spring);
+}
+
+html[data-style="studio"] .st-popout-item:hover {
+  background: var(--btn-hover);
+  color: var(--ink);
+}
+
+html[data-style="studio"] .st-popout-item:active {
+  transform: scale(.98);
+}
+
+html[data-style="studio"] .st-popout-item.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  border-color: var(--st-rail-active-edge);
+  box-shadow: var(--st-rail-active-shadow);
+  font-weight: 600;
+}
+
+html[data-style="studio"] .st-popout-item .secdot {
+  margin-left: auto;
+}
+
+/* Main workspace to the right of the rail */
+html[data-style="studio"] .st-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+  position: relative;
+}
+
+/* Left controls column on Home */
+html[data-style="studio"] .st-left {
+  flex: none;
+  width: clamp(300px, 31vw, 390px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html[data-style="studio"] .st-left::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-style="studio"] .st-left .panel {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+@media (max-width: 1024px) {
+  html[data-style="studio"] .st-left {
+    width: 270px;
+  }
+}
+
+/* Right main content container */
+html[data-style="studio"] .st-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+html[data-style="studio"] .st-main.is-plan,
+html[data-style="studio"] .st-plan-card {
+  border-radius: var(--r-card);
+  background: var(--fp-stage);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+}
+
+html[data-style="studio"] .st-main .content {
+  --ct: 4px;
+  --cr: 4px;
+  --cb: 12px;
+  --cl: 4px;
+}
+
+html[data-style="studio"] .st-main .content.bleed {
+  padding: 0;
+  overflow: hidden;
+}
+
+html[data-style="studio"] .st-main .page-head {
+  display: none;
+}
+
+html[data-style="studio"] .st-main .banner {
+  margin: 0 0 12px;
+}
+
+html[data-style="studio"] .app.studio-shell > .banner {
+  margin: 0;
+}
+
+/* Fold support inside Studio stage */
+html[data-style="studio"][data-fold="vertical"] .st-stage.folded {
+  display: grid;
+  grid-template-columns: var(--f1) var(--fg) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+}
+html[data-style="studio"][data-fold="vertical"] .st-stage.folded > .st-main {
+  grid-column: 1;
+  grid-row: 1;
+}
+html[data-style="studio"][data-fold="vertical"] .st-stage.folded > .st-left {
+  grid-column: 3;
+  grid-row: 1;
+  width: auto;
+}
+html[data-style="studio"][data-fold="horizontal"] .st-stage.folded {
+  display: grid;
+  grid-template-rows: var(--f1) var(--fg) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+html[data-style="studio"][data-fold="horizontal"] .st-stage.folded > .st-main {
+  grid-row: 1;
+  grid-column: 1;
+}
+html[data-style="studio"][data-fold="horizontal"] .st-stage.folded > .st-left {
+  grid-row: 3;
+  grid-column: 1;
+  width: auto;
+}
+
+/* ==========================================================================
+   7. Floorplan, Edit Panel, Floor Indicator & Openings (Dark + Light)
+   ========================================================================== */
+html[data-style="studio"] .fp {
+  background: var(--fp-stage);
+}
+
+html[data-style="studio"] .st-main.is-plan .fp .vwrap {
+  padding: 8px;
+}
+
+html[data-style="studio"] .app.studio-shell .fp .tools {
+  bottom: 16px;
+}
+
+/* Studio Dark floorplan architectural palette */
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan #walls {
+  stroke: #D6D8DC;
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .room {
+  fill: rgba(255, 255, 255, .035);
+  stroke: rgba(255, 255, 255, .10);
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan svg:has(#walls) .room {
+  stroke: none;
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .room.yard {
+  fill: rgba(0, 0, 0, .24);
+  stroke: rgba(255, 255, 255, .10);
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .foot {
+  fill: rgba(0, 0, 0, .36);
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .fixture {
+  fill: rgba(255, 255, 255, .04);
+  stroke: rgba(255, 255, 255, .12);
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .doors {
+  stroke: #111316;
+}
+
+html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .labels {
+  fill: rgba(255, 255, 255, .48);
+}
+
+html[data-style="studio"] .viewport .overlay .bg {
+  fill: #1B1E22;
+  stroke: rgba(255, 255, 255, .14);
+}
+
+html[data-style="studio"] .viewport .overlay .bg.lit {
+  stroke: var(--lightglow);
+  stroke-opacity: .85;
+}
+
+html[data-style="studio"] .viewport .overlay .bg.on {
+  stroke: var(--accent);
+}
+
+html[data-style="studio"] .viewport .overlay .ic {
+  stroke: rgba(242, 243, 245, .72);
+}
+
+html[data-style="studio"] .viewport .overlay .ic.lit {
+  stroke: var(--lightglow);
+}
+
+html[data-style="studio"] .viewport .overlay .ic.on {
+  stroke: var(--accent);
+}
+
+html[data-style="studio"] .viewport .overlay .chip {
+  fill: #1B1E22;
+  stroke: rgba(255, 255, 255, .16);
+}
+
+html[data-style="studio"] .viewport .overlay .chip.active {
+  stroke: var(--accent);
+}
+
+html[data-style="studio"] .viewport .overlay .tbadge,
+html[data-style="studio"] .viewport .overlay .badge-bg {
+  fill: #1B1E22;
+  stroke: var(--accent);
+}
+
+html[data-style="studio"] .viewport .overlay .playing {
+  stroke: #111316;
+}
+
+html[data-style="studio"] .viewport .overlay .opn {
+  --oc: rgba(242, 243, 245, .44);
+  --of: #111316;
+}
+
+html[data-style="studio"] .viewport .overlay .opn.mode-home.st-plain {
+  --oc: rgba(242, 243, 245, .40);
+  --of: #111316;
+}
+
+/* Studio Light floorplan architectural palette (crisp charcoal walls on #E5E6E8) */
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan #walls {
+  stroke: #2B2E33;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .room {
+  fill: rgba(255, 255, 255, .52);
+  stroke: rgba(0, 0, 0, .14);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan svg:has(#walls) .room {
+  stroke: none;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .room.yard {
+  fill: rgba(0, 0, 0, .04);
+  stroke: rgba(0, 0, 0, .18);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .foot {
+  fill: rgba(255, 255, 255, .38);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .fixture {
+  fill: rgba(0, 0, 0, .045);
+  stroke: rgba(0, 0, 0, .16);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .swings {
+  stroke: rgba(0, 0, 0, .20);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .doors {
+  stroke: #E5E6E8;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .plan .labels {
+  fill: rgba(21, 22, 24, .54);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .overlay .poly {
+  fill: rgba(255, 255, 255, .44);
+  stroke: rgba(0, 0, 0, .16);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .wrap:not(.hasbg) .overlay .poly.lit {
+  fill: rgba(242, 153, 46, .16);
+  stroke: #F2992E;
+  stroke-opacity: .72;
+}
+
+/* Warm amber room glow legible on light floorplan */
+html[data-style="studio"][data-theme="light"] .viewport .overlay .glow-soft {
+  fill: #F2992E;
+  fill-opacity: calc(.10 + .12 * var(--lv));
+  stroke: #F2992E;
+  stroke-opacity: calc(.07 + .09 * var(--lv));
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .glow-edge {
+  stroke: #F2992E;
+  stroke-opacity: .72;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .glow-motion {
+  fill: #5B7CFA;
+  fill-opacity: .16;
+  stroke: #5B7CFA;
+  stroke-opacity: .72;
+}
+
+/* Crisp white device buttons on light floorplan */
+html[data-style="studio"][data-theme="light"] .viewport .overlay .bg {
+  fill: #FFFFFF;
+  stroke: rgba(0, 0, 0, .16);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .bg.lit {
+  fill: #FFFFFF;
+  stroke: #E98B1B;
+  stroke-opacity: 1;
+  stroke-width: 2.5;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .bg.on {
+  fill: #FFFFFF;
+  stroke: #5B7CFA;
+  stroke-width: 2.5;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .ic {
+  stroke: #4B4F57;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .ic.lit {
+  stroke: #E98B1B;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .ic.on {
+  stroke: #5B7CFA;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .playing {
+  fill: var(--ok);
+  stroke: #FFFFFF;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .chip {
+  fill: #FFFFFF;
+  stroke: rgba(0, 0, 0, .16);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .chip.active {
+  stroke: #5B7CFA;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .chip-t {
+  fill: #151618;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .tbadge,
+html[data-style="studio"][data-theme="light"] .viewport .overlay .badge-bg {
+  fill: #FFFFFF;
+  stroke: rgba(0, 0, 0, .16);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .tbadge.offline {
+  stroke: rgba(0, 0, 0, .12);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .tbadge-t {
+  fill: #151618;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .badge .ic {
+  stroke: #5B7CFA;
+}
+
+/* Clear neutral openings on light floorplan */
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn {
+  --oc: rgba(21, 22, 24, .48);
+  --of: #E5E6E8;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn.st-unlinked {
+  --oc: rgba(21, 22, 24, .42);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn.st-offline {
+  --oc: rgba(21, 22, 24, .28);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn.mode-home.st-plain {
+  --oc: rgba(21, 22, 24, .48);
+  --of: #E5E6E8;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn.st-closed {
+  --oc: var(--ok);
+  --of: #E5E6E8;
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn.st-open {
+  --oc: var(--warn);
+  --of: var(--warn-soft);
+}
+
+html[data-style="studio"][data-theme="light"] .viewport .overlay .opn.st-armed-open {
+  --oc: var(--danger);
+  --of: var(--danger-soft);
+}
+
+/* Floor indicator & floor toast label */
+html[data-style="studio"] .indwrap .ind {
+  border-radius: 14px;
+  padding: 4px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .indwrap .ind .lv {
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+html[data-style="studio"] .indwrap .ind .lv.cur {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  box-shadow: inset 0 0 0 1px var(--st-rail-active-edge), var(--st-rail-active-shadow);
+}
+
+html[data-style="studio"] .indwrap .ind .dot {
+  box-shadow: none;
+}
+
+html[data-style="studio"] .fp .flabel {
+  border-radius: 10px;
+  background: var(--popup);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-elev-shadow);
+}
+
+/* Floorplan Edit panel — override hardcoded dark backgrounds for Light & Dark */
+html[data-style="studio"] .fp .stage .edit {
+  border-radius: var(--r-card);
+  background: var(--popup);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .st-main.is-plan .fp .stage .edit {
+  margin: 8px 8px 8px 0;
+}
+
+html[data-style="studio"] .fp .stage .edit .actions {
+  background: var(--popup);
+  box-shadow: 0 8px 12px -8px rgba(0, 0, 0, .24);
+}
+
+html[data-style="studio"][data-theme="light"] .fp .stage .edit .actions {
+  box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .14);
+}
+
+html[data-style="studio"] .fp .stage .edit .kinds {
+  border-radius: 10px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .fp .stage .edit .kind {
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+html[data-style="studio"] .fp .stage .edit .kind.on {
+  background: var(--glass-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .fp .stage .edit .filter {
+  border-radius: var(--r-btn);
+  background: var(--sunken);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"][data-theme="light"] .fp .stage .edit .filter {
+  background: #FFFFFF;
+}
+
+/* ==========================================================================
+   8. Components & Screens Harmony
+   ========================================================================== */
+
+/* NowPlayingCard */
+html[data-style="studio"] .npc .cover {
+  border-radius: var(--r-item);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .npc .ttl {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+html[data-style="studio"] .npc .rb {
+  background: var(--glass-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .npc .rb.main {
+  background: var(--ink);
+  color: var(--st-on-ink);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .st-left .npc.compact {
+  --cv: 84px;
+  column-gap: 12px;
+  padding: 12px;
+}
+
+/* RoomFocus */
+html[data-style="studio"] .rf.card {
+  padding: 10px 14px 14px;
+  gap: 8px;
+}
+
+html[data-style="studio"] .rf .nm {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+html[data-style="studio"] .rf .tp,
+html[data-style="studio"] .rf .sv,
+html[data-style="studio"] .rf .pc {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-style="studio"] .rf .round {
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .rf .round.on {
+  background: var(--warm);
+  color: #151618;
+  box-shadow: none;
+}
+
+/* RoomControls, LightPill & MediaRoomCard */
+html[data-style="studio"] .lp .round.on {
+  background: var(--warm);
+  color: #151618;
+  box-shadow: none;
+}
+
+html[data-style="studio"] .rp .mcard,
+html[data-style="studio"] .popup .mcard {
+  background: var(--glass-2);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+html[data-style="studio"] .mcard .art {
+  border-radius: var(--r-item);
+}
+
+/* Dial & ModePicker */
+html[data-style="studio"] .dial .track {
+  stroke: rgba(255, 255, 255, .10);
+}
+
+html[data-style="studio"][data-theme="light"] .dial .track {
+  stroke: rgba(0, 0, 0, .10);
+}
+
+html[data-style="studio"] .dial .handle {
+  stroke: rgba(0, 0, 0, .28);
+}
+
+html[data-style="studio"] .dial .big,
+html[data-style="studio"] .dial .v .n {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+html[data-style="studio"] .layer .menu {
+  border-radius: 14px;
+  background: var(--popup);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-pop-shadow);
+}
+
+html[data-style="studio"] .layer .menu button {
+  border-radius: 10px;
+}
+
+/* WeatherCard */
+html[data-style="studio"] .wx .temp {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+html[data-style="studio"] .wx .opts {
+  border-radius: 12px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .wx .hr,
+html[data-style="studio"] .wx .dt {
+  border-radius: 10px;
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+/* FavouritesRow */
+html[data-style="studio"] .fav .fchip {
+  border-radius: var(--r-btn);
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .fav .fchip.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* Climate screen — override hardcoded dark card background */
+html[data-style="studio"] .cards .card {
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+/* Devices screen */
+html[data-style="studio"] .secs .sh {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* Media screen */
+html[data-style="studio"] .mp .stage {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .mp .recent {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .mp .cv,
+html[data-style="studio"] .mp .cvb {
+  border-radius: var(--r-item);
+}
+
+html[data-style="studio"] .mp .cv {
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .mp .transport {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .mp .transport .rbtn {
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+html[data-style="studio"] .mp .transport .rbtn.main {
+  background: var(--ink);
+  color: var(--st-on-ink);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .mp .transport .rbtn.lit {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .mp .lib,
+html[data-style="studio"] .mp .side2 {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .mp .lib .brow,
+html[data-style="studio"] .mp .lib .open {
+  border-radius: var(--r-item);
+}
+
+html[data-style="studio"] .mp .lib .brow.cur {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+html[data-style="studio"] .mp .lib .thumb {
+  border-radius: 8px;
+}
+
+html[data-style="studio"] .mp .lib .thumb.tile {
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+html[data-style="studio"] .mp .side2 .mini {
+  border-radius: var(--r-btn);
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+html[data-style="studio"] .mp .side2 .zchip {
+  border-radius: var(--r-btn);
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .mp .side2 .zchip.in {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+html[data-style="studio"] .mp .side2 .zpow {
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+
+html[data-style="studio"] .mp .side2 .zpow.lit {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+/* Keep Media cover art overlay slider readable over dark gradient */
+html[data-style="studio"] .mp .over .slider .rail-bar {
+  background: rgba(255, 255, 255, .30);
+}
+
+html[data-style="studio"] .mp .over .slider .fill {
+  background: #FFFFFF;
+}
+
+/* Security screen */
+html[data-style="studio"] .alarms .astate {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+html[data-style="studio"] .cams .cam {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .sens .sen {
+  border-radius: var(--r-tile);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .sens .sen.loud {
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+html[data-style="studio"] .fpbox {
+  border-radius: var(--r-card);
+  background: var(--fp-stage);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .fpbox .pop {
+  border-radius: 14px;
+  background: var(--popup);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-pop-shadow);
+}
+
+html[data-style="studio"][data-theme="light"] .legend .lg {
+  background: rgba(21, 22, 24, .44);
+}
+
+html[data-style="studio"][data-theme="light"] .legend .lg.off {
+  background: rgba(21, 22, 24, .22);
+}
+
+/* RoomsHome (phones) */
+html[data-style="studio"] .rh .rooms .rc,
+html[data-style="studio"] .rh .rooms .rc .open {
+  border-radius: var(--r-card);
+}
+
+html[data-style="studio"] .rh .rooms .rc {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .rh .rooms .rc.lit {
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1.5px var(--warm), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .rh .rooms .rc .off {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .rh .wl {
+  border-radius: var(--r-tile);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+/* PhoneBar & BottomNav (.app.bn) */
+html[data-style="studio"] .pbar h1 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-style="studio"] .pbar .vs {
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .pbar .vs .vsb {
+  border-radius: 9px;
+}
+
+html[data-style="studio"] .pbar .vs .vsb.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  box-shadow: inset 0 0 0 1px var(--st-rail-active-edge), var(--st-rail-active-shadow);
+}
+
+html[data-style="studio"] .app.bn .bnav {
+  border-radius: var(--r-card);
+  background: var(--popup);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--st-pop-shadow);
+}
+
+html[data-style="studio"] .app.bn .bnav .bi {
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+html[data-style="studio"] .app.bn .bnav .bi.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  box-shadow: inset 0 0 0 1px var(--st-rail-active-edge), var(--st-rail-active-shadow);
+}
+
+html[data-style="studio"] .app.bn .bnav .bi.active .ic {
+  color: var(--st-rail-active-ink);
+}
+
+/* SidePanel, TabletBar & Sidebar fallback harmony if rendered in Studio */
+html[data-style="studio"] .sp .panel {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .sp .mini,
+html[data-style="studio"] .sp-handle {
+  background: var(--st-icon-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-icon-shadow);
+}
+
+html[data-style="studio"] .tbar {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .tbar .ti {
+  border-radius: 10px;
+}
+
+html[data-style="studio"] .tbar .ti.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  box-shadow: inset 0 0 0 1px var(--st-rail-active-edge), var(--st-rail-active-shadow);
+}
+
+html[data-style="studio"] .tbar .ti.active .ic {
+  color: var(--st-rail-active-ink);
+}
+
+html[data-style="studio"] .side {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+}
+
+html[data-style="studio"] .side .nav-item,
+html[data-style="studio"] .side .scard {
+  border-radius: var(--r-item);
+}
+
+html[data-style="studio"] .side .nav-item.active {
+  background: var(--st-rail-active-bg);
+  color: var(--st-rail-active-ink);
+  box-shadow: inset 0 0 0 1px var(--st-rail-active-edge), var(--st-rail-active-shadow);
+}
+
+/* ==========================================================================
+   9. Low-Power & Reduced Motion Component Overrides
+   ========================================================================== */
+html[data-style="studio"].lowpower .scrim {
+  background: rgba(8, 10, 12, .78);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-style="studio"][data-theme="light"].lowpower .scrim {
+  background: rgba(18, 20, 24, .54);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-style="studio"].lowpower .popup,
+html[data-style="studio"][data-theme="light"].lowpower .popup {
+  background: var(--popup);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+/* ==========================================================================
+   10. iOS WebKit Safe Press Behavior
+   ========================================================================== */
+@supports (-webkit-touch-callout: none) {
+  html[data-style="studio"] .st-rail-btn,
+  html[data-style="studio"] .st-icon-btn,
+  html[data-style="studio"] .st-popout-item,
+  html[data-style="studio"] .btn {
+    transition: background-color .15s, color .15s !important;
+  }
+  html[data-style="studio"] .st-rail-btn:active,
+  html[data-style="studio"] .st-icon-btn:active,
+  html[data-style="studio"] .st-popout-item:active,
+  html[data-style="studio"] .btn:active {
+    transform: none !important;
+  }
+}
