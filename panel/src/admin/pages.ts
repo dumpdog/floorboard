@@ -261,8 +261,8 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
     const r = await api('GET', 'floorplans'); rev = r.rev; info.textContent = `Revision ${rev}. Panels reload on their own after a save. SVG limit ${r.maxSvgKb} KB, floorplan.json limit ${r.maxJsonKb} KB.`;
     clear(filesEl);
     for (const f of r.files as any[]) {
-      filesEl.append(h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', { class: 'mono' }, f.name, f.referenced ? h('span', { class: 'pill ok tight' }, 'in use') : null), h('div', { class: 'small muted' }, `${formatBytes(f.size)}  -  ${when(f.modified)}`)),
-        h('div', { class: 'row' },
+      filesEl.append(h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', { class: 'row wrap item-head' }, h('span', { class: 'mono' }, f.name), f.referenced ? h('span', { class: 'pill ok tight' }, 'in use') : null), h('div', { class: 'small muted' }, `${formatBytes(f.size)}  -  ${when(f.modified)}`)),
+        h('div', { class: 'row wrap' },
           btn('Download', async () => download(f.name, await getText('floorplans/' + f.name), f.kind === 'json' ? 'application/json' : 'image/svg+xml')),
           f.kind === 'svg' ? btn('Delete', async () => { if (!confirm('Delete ' + f.name + '?')) return; try { await api('DELETE', 'floorplans/' + f.name); await refresh(); } catch (e) { upSt.set(err(e), 'bad'); } }, f.referenced ? 'danger' : '') : null)));
     }
@@ -302,7 +302,6 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
   const floorsEl = h('div', { class: 'stack' }); const floorSt = statusLine();
   const readDoc = (): PlanDoc | null => { try { const d = JSON.parse(ta.value) as PlanDoc; return d && Array.isArray(d.floors) ? d : null; } catch { return null; } };
   const writeDoc = (d: PlanDoc) => { ta.value = JSON.stringify(d, null, 2); };
-  const small = (cls: string, kids: (Node | string)[]) => h('div', { class: cls }, ...kids);
   function renderFloors() {
     clear(floorsEl);
     const doc = readDoc();
@@ -318,9 +317,13 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
         if ((cur.floors ?? []).length < 2) { floorSt.set('The last floor cannot be deleted.', 'bad'); return; }
         writeDoc(deleteFloor(cur, f.id)); floorSt.set(''); if (await saveCurrent()) { floorSt.set('Floor deleted and saved.', 'ok'); renderFloors(); }
       }, 'danger');
-      return { id: f.id, name, level, short, el: h('div', { class: 'player' },
-        small('grow', [h('div', { class: 'mono' }, f.id, h('span', { class: 'pill tight' }, f.svg)), h('div', { class: 'small muted' }, f.viewBox ?? '')]),
-        field('Name', name), field('Level', level), field('Short', short), del) };
+      return { id: f.id, name, level, short, el: h('div', { class: 'player floor-row' },
+        h('div', { class: 'floor-head' },
+          h('span', { class: 'mono' }, f.id),
+          h('span', { class: 'pill tight' }, f.svg),
+          f.viewBox ? h('span', { class: 'small muted' }, f.viewBox) : null,
+          del),
+        h('div', { class: 'floor-fields' }, field('Name', name), field('Level', level), field('Short', short))) };
     });
     floorsEl.append(...rows.map((r) => r.el));
     void editor.refresh();   // the editor reads the same text, so it follows floor changes and reverts
@@ -360,7 +363,7 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
   root.append(
     card('Floors', h('p', { class: 'hint small' }, 'Floors are shown in level order (0 = ground, negative = basement); without levels the order of floors[] is used. The panel shows a level indicator when there is more than one floor, and a swipe up or down on the plan changes floor.'),
       floorsEl),
-    card('Doors and windows', h('p', { class: 'hint small' }, 'Place doors (exterior, interior, garage) and windows on a floor and link each to its security sensor. The Security tab of the panel then shows them with the live state of the sensor. Windows and doors can be resized.'),
+    card('Doors and windows', h('p', { class: 'hint small' }, 'Place doors (exterior, interior, bifold, garage) and windows on a floor and link each to its security sensor. The Security tab of the panel then shows them with the live state of the sensor. Windows and doors can be resized.'),
       editor.el),
     card('Add a floor', h('p', { class: 'hint small' }, 'Upload the floor\'s SVG (sanitised, viewBox read from the file), give it a name and a level. Rooms and devices are placed afterwards in the panel\'s edit mode.'),
       field('SVG file', nfFile), field('Name', nfName), field('Level', nfLevel, '0 = ground, -1 = basement, 1 = first floor up. Optional.'), field('Short label', nfShort, 'Shown in the level indicator. Optional: G, B or the level number by default.'),

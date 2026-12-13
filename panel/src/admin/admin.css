@@ -41,7 +41,8 @@ input[type=file] { color: var(--muted); }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .btn.danger { background: var(--danger-soft); color: var(--danger); }
 .btn.icon-only { width: 44px; min-height: 44px; }
-.pill.tight { margin-left: 8px; padding: 2px 10px; }
+.pill { max-width: 100%; }
+.pill.tight { margin-left: 8px; padding: 2px 10px; white-space: normal; overflow-wrap: anywhere; }
 hr { border: 0; border-top: 1px solid var(--hairline); width: 100%; margin: 4px 0; }
 
 .status { font-size: 14px; color: var(--muted); }
@@ -55,8 +56,19 @@ hr { border: 0; border-top: 1px solid var(--hairline); width: 100%; margin: 4px 
 .stat .lbl { color: var(--muted); text-transform: capitalize; }
 
 .player { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: var(--glass-1); box-shadow: inset 0 0 0 1px var(--glass-edge); flex-wrap: wrap; }
+.player > .grow, .ent > .grow { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.item-head { gap: 4px 8px; }
+.item-head .pill.tight { margin-left: 0; }
+.floor-row { flex-direction: column; align-items: stretch; gap: 12px; padding: 12px 14px; }
+.floor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.floor-head .mono { overflow-wrap: anywhere; }
+.floor-head .pill.tight { margin-left: 0; }
+.floor-head .btn { margin-left: auto; }
+.floor-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.floor-fields .field { flex: 1 1 180px; min-width: 0; }
+.floor-fields .field:nth-child(2), .floor-fields .field:nth-child(3) { flex: 0 1 120px; min-width: 100px; }
 .ents { display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; }
-.ent { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--glass-1); }
+.ent { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--glass-1); flex-wrap: wrap; }
 .ent.ex { background: var(--danger-soft); } .ent.ex .grow > div:first-child { text-decoration: line-through; opacity: .75; }
 .ent .tag { font-size: 12px; min-width: 66px; text-align: center; padding: 3px 8px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
 .ent.ex .tag { background: var(--danger-soft); color: var(--danger); }
@@ -76,6 +88,8 @@ td { padding: 6px 10px 6px 0; border-top: 1px solid var(--hairline); vertical-al
   .card { border-radius: 20px; }
   .row.wrap > .btn { flex: 1 1 auto; }
   select { width: 100%; }
+  .floor-fields .field:first-child { flex-basis: 100%; }
+  .floor-fields .field:nth-child(2), .floor-fields .field:nth-child(3) { flex: 1 1 100px; }
 }
 
 /* Floor plan tab: doors and windows editor */
@@ -85,7 +99,8 @@ td { padding: 6px 10px 6px 0; border-top: 1px solid var(--hairline); vertical-al
 .opn-stage .plan, .opn-stage .ovl { position: absolute; inset: 0; width: 100%; height: 100%; }
 .opn-stage .plan svg { display: block; width: 100%; height: 100%; }
 .opn-stage .plan .room { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.14); stroke-width: 3; }
-.opn-stage .plan .room.yard { fill: rgba(0,0,0,.16); }
+.opn-stage .plan :where(svg:has(#walls)) .room { stroke: none; }
+.opn-stage .plan .room.yard { fill: rgba(0,0,0,.16); stroke: rgba(255,255,255,.14); stroke-width: 3; }
 .opn-stage .plan #walls { stroke: #dcd9d0; stroke-width: 10; }
 .opn-stage .plan .labels, .opn-stage .plan text { fill: rgba(255,255,255,.45); font-size: 22px; pointer-events: none; }
 .opn-stage .plan #doors, .opn-stage .plan .swings { stroke: rgba(255,255,255,.22); }

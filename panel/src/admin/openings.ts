@@ -169,7 +169,7 @@ export function openingsEditor(host: EditorHost): { el: HTMLElement; refresh(): 
     if (rows.length === 0) listEl.append(h('p', { class: 'hint small' }, 'No doors or windows yet.'));
     for (const r of rows) {
       const row = h('div', { class: 'player opn-row' + (r.id === selected ? ' on' : ''), 'data-testid': 'opening-row', onclick: () => select(r.id, true) },
-        h('div', { class: 'grow' }, h('div', {}, r.label || r.type, h('span', { class: 'pill tight' }, r.floor)),
+        h('div', { class: 'grow' }, h('div', { class: 'row wrap item-head' }, h('span', {}, r.label || r.type), h('span', { class: 'pill tight' }, r.floor)),
           h('div', { class: 'small muted' }, r.sensor ? r.sensor + (r.state ? ' - ' + r.state : '') : 'no sensor linked')),
         r.warn ? h('span', { class: 'pill warn' }, r.warn) : null);
       listEl.append(row);

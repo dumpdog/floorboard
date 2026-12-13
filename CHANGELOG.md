@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Admin floor plan layout and open-plan room strokes** (no bus change)
+- Admin Floor plan > Floors rows now stack floor metadata and Delete above the Name, Level, and Short fields so long floor IDs or SVG paths never overlap inputs; long filenames and pills in other admin rows wrap cleanly, and the Doors and windows hint includes `bifold`.
+- Floor plans with an explicit `#walls` layer no longer draw `.room` polygon strokes across open-plan boundaries in the panel or admin editor, while keeping `.room.yard`, `.room.sel`, and `#walls`-less fallback strokes.
+
 **Bifold and interior doors** (no bus change)
 - `floorplan.json` openings gain `door-bifold` ("Bifold door"): slim wall gap and V-shaped folded leaf (`flip` mirrors the fold side), supported in host validation, panel rendering, and the admin Doors and windows editor.
 - `door-interior` now draws a slim filled wall gap (thinner than exterior doors and windows) instead of bare jamb lines so openings read clearly across solid interior walls.

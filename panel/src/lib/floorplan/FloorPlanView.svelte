@@ -352,6 +352,7 @@
   .plan :global(.room), .plan :global(rect), .plan :global(polygon), .plan :global(path) { pointer-events: all; }
   /* the shipped line plan, restyled: dim floors, light walls (reference 01) */
   .plan :global(.room) { fill: rgba(255,255,255,.035); stroke: rgba(255,255,255,.12); stroke-width: 3; }
+  .plan :global(:where(svg:has(#walls)) .room) { stroke: none; }
   .plan :global(.room.yard) { fill: rgba(0,0,0,.16); stroke: rgba(255,255,255,.12); }
   .plan :global(.foot) { fill: rgba(8,10,12,.42); }
   .plan :global(#walls) { stroke: #dcd9d0; stroke-width: 10; }
