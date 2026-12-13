@@ -1,7 +1,16 @@
 // Pure helpers of the admin page (no DOM, no network) so they can be unit tested.
 import { isOpeningSensor, matchSensor, opensSensor, TYPE_LABEL, MIN_LENGTH, MAX_LENGTH } from '../lib/floorplan/openings';
+import { DEFAULT_STYLE, DEFAULT_THEME, parseColorTheme, parseStyle, type ColorTheme, type StyleTheme } from '../lib/style';
 import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
+
+/** Resolve the admin page's style and color mode from a session or config `panel` object, falling back to defaults. */
+export function resolveAdminTheme(panel?: { style?: unknown; theme?: unknown } | null): { style: StyleTheme; theme: ColorTheme } {
+  return {
+    style: parseStyle(panel?.style) ?? DEFAULT_STYLE,
+    theme: parseColorTheme(panel?.theme) ?? DEFAULT_THEME,
+  };
+}
 
 /** Same rule as the host (GlobRules.IsValid): an entity id pattern like light.kitchen_* . */
 const PATTERN = /^[A-Za-z0-9_.*-]{1,120}$/;

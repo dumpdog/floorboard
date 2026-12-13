@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
-import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, hasPlayerTv, parseLevel, parseTvEntities, setPlayerTv, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord, unplacedDoorSensors, updateOpening, wallSegments } from './logic';
+import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, hasPlayerTv, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord, unplacedDoorSensors, updateOpening, wallSegments } from './logic';
 
 describe('exclude patterns', () => {
   it('matches like the host: case-insensitive, * wildcard, whole id', () => {
@@ -258,5 +258,18 @@ describe('openings in the Floor plan tab', () => {
   it('deleting a floor takes its openings along', () => {
     const d = addOpening(addOpening(base(), o('o1')), o('o2', { floorId: 'u' }));
     expect(deleteFloor(d, 'u').openings!.map(x => x.id)).toEqual(['o1']); expect(floorContents(d, 'u').openings).toBe(1);
+  });
+});
+
+describe('admin theme resolution', () => {
+  it('resolves valid style and theme case-insensitively and falls back to defaults', () => {
+    expect(resolveAdminTheme()).toEqual({ style: 'glass', theme: 'dark' });
+    expect(resolveAdminTheme(null)).toEqual({ style: 'glass', theme: 'dark' });
+    expect(resolveAdminTheme({})).toEqual({ style: 'glass', theme: 'dark' });
+    expect(resolveAdminTheme({ style: 'studio', theme: 'light' })).toEqual({ style: 'studio', theme: 'light' });
+    expect(resolveAdminTheme({ style: ' Studio ', theme: ' LIGHT ' })).toEqual({ style: 'studio', theme: 'light' });
+    expect(resolveAdminTheme({ style: 'studio', theme: 'dark' })).toEqual({ style: 'studio', theme: 'dark' });
+    expect(resolveAdminTheme({ style: 'glass', theme: 'light' })).toEqual({ style: 'glass', theme: 'light' });
+    expect(resolveAdminTheme({ style: 'unknown', theme: 123 })).toEqual({ style: 'glass', theme: 'dark' });
   });
 });

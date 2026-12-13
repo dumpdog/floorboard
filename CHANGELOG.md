@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Studio iOS layout polish, Admin theme sync, and Studio header hour weight** (no bus change)
+- Native iOS app in **Studio** (`.app.bars.native`, non-folded): places Media + Room controls on the left (with a left-pointing collapse chevron and top-left expand handle) and frames the floor plan on the right in a rounded Studio stage card, while preserving Book and Laptop folded page layouts.
+- `/admin` theme sync: `GET /api/admin/session` now includes `panel: { style, theme }` so `/admin` (including setup and sign-in screens) matches the configured Glass/Studio and Dark/Light theme on load and updates live immediately when saving on `/admin` -> **Panel**, with tailored styling across all four theme combinations (including the Doors and windows floor plan editor).
+- Studio header clock: hour weight now matches the adjacent page title (`600`, using `--font-head`) while minutes stay lighter (`400`).
+
 **TV / Shield Now Playing app icons and Admin Speakers linking** (STATE-BUS 1.12)
 - Now Playing surfaces (`NowPlayingCard`, `MediaPage`, `MediaRoomCard`, and Glass `Sidebar`) now display built-in square vector app icons for active TV / Android TV apps (Netflix, YouTube, SmartTube, Plex, Plezy, Jellyfin, Disney+, Prime Video, Apple TV, Spotify, Twitch, Max, Kodi, Aerial Views, plus a clean TV fallback) whenever a player reports `appId` / `appName` without `artUrl`, seamlessly switching to live movie/show poster art when `artUrl` is present.
 - `/admin` -> **Speakers**: Home Assistant speaker rows now include a collapsible **TV / Shield now playing** section (with a `linked` badge when configured) to edit `tv.appEntities`, `tv.mediaEntities` (wildcard `*` supported), and optional `tv.sources`.

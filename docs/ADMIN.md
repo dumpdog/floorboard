@@ -7,6 +7,7 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 | Tab | What you can do |
 |---|---|
 | Overview | version, uptime, source health, counts, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id) |
+| Panel | server-wide default panel style (`glass` or `studio`) and color mode (`dark` or `light`); applies live to `/admin` and open panels following the server default |
 | Home Assistant | source (Home Assistant or Crestron Home), address, access token (write-only), **Test connection**, `ha.exclude` rules with a live preview of what they hide |
 | Speakers | the `players.json` list: reorder, rename, remove, add from the Home Assistant media players found, add Plexamp, Plex token (write-only), automatic players |
 | Floor plan | floors (name, level, short label; add a floor from an SVG, with the viewBox read from the file; delete a floor with its rooms and devices), file list, upload an SVG (sanitised), edit `floorplan.json` with validation errors shown, download, delete unused SVGs. Panels reload at once. Placing devices is done in the panel's own edit mode (pencil button, or long-press the level indicator). **Doors and windows** are edited here: see below |
@@ -14,13 +15,14 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 | Logs | recent host log lines |
 | Admin | change the password, sign out |
 
-The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look but none of its code.
+The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look and follows the configured `panel.style` and `panel.theme` live (including on the setup and sign-in screens).
 
 ### Tab details
 
 | Tab | Cards and fields |
 |---|---|
 | Overview | **Host**: version, uptime, source, source health, counts, speakers, floor plan revision, **Restart host**. **What the source maps**: searchable lists of rooms, lights, scenes, thermostats, media, cameras, alarms and sensors, with entity ids |
+| Panel | **Default theme**: Style (Glass or Studio), Color mode (Dark or Light), **Save defaults** (updates `/admin` and panels following the server default immediately) |
 | Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings** |
 | Speakers | **Speakers on the panel**: reorder, rename (up to 80 characters), remove. **Add from Home Assistant** (**Find media players in Home Assistant**). **Plexamp**: Name, Plexamp address, Plex server address, library, **Add Plexamp**; **Plex token** (**Save Plex token**). **Automatic players**: platforms, patterns never to add. **Save speakers** writes `players.json` |
 | Floor plan | **Floors**, **Doors and windows**, **Add a floor**, **Files**, **Upload an SVG**, **floorplan.json** (Validate, Save floorplan.json, Revert to stored, Download), and a note on placing devices in the panel |
@@ -47,7 +49,7 @@ The Floor plan tab has a "Doors and windows" card that edits `openings[]` (docs/
 | Change | Effect |
 |---|---|
 | Floor plan JSON and SVG uploads or deletes | **live**: the store bumps its revision and every connected panel is told to reload |
-| Panel defaults (`panel.style`, `panel.theme`) | **live**: saved to `config.json`, updated in memory, and broadcast (`panelDefaults`) to every connected panel with no restart needed |
+| Panel defaults (`panel.style`, `panel.theme`) | **live**: saved to `config.json`, updated in memory, applied immediately to `/admin`, and broadcast (`panelDefaults`) to every connected panel with no restart needed |
 | `config.json` settings (source, HA address, excludes, arm/disarm, Crestron host) | restart |
 | Secrets (HA token, Plex token, Crestron login) | restart |
 | `players.json` | restart |
@@ -77,7 +79,7 @@ All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok
 
 | Route | |
 |---|---|
-| `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth |
+| `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth; `GET session` also returns `panel: { style, theme }` so `/admin` matches the configured theme before and after sign-in |
 | `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude` (up to 500 patterns), `security.allowArm/allowDisarm`, `crestron.host`, `panel.style` (`"glass"` or `"studio"`), `panel.theme` (`"dark"` or `"light"`) (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. Changing only `panel.style`/`panel.theme` applies live and broadcasts `panelDefaults` to connected panels without setting `restartNeeded`. The reply has the saved `config`, `restartNeeded` and what is `running`. Invalid input is 422 with `errors` |
 | `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets |
 | `POST test/ha {url, token?}` | connects, authenticates, returns HA version and counts (the stored token is used when `token` is omitted) |

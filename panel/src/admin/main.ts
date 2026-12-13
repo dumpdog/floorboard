@@ -1,9 +1,10 @@
 import '../app.css';
+import '../studio.css';
 import './admin.css';
 import { api, ApiError, onRestartNeeded, onSignedOut } from './api';
 import { clear, field, h, statusLine } from './dom';
 import { adminPage, floorplan, homeAssistant, logs, overview, panelPage, security, speakers, type Shell } from './pages';
-import { validatePassword } from './logic';
+import { resolveAdminTheme, validatePassword } from './logic';
 
 const app = document.getElementById('admin')!;
 const TABS: [string, string, (root: HTMLElement, shell: Shell) => Promise<void>][] = [
@@ -29,8 +30,19 @@ async function restart(): Promise<void> {
   setTimeout(poll, 1500);
 }
 
+function applyAdminTheme(panel?: { style?: unknown; theme?: unknown } | null): void {
+  const { style, theme } = resolveAdminTheme(panel);
+  document.documentElement.dataset.style = style;
+  document.documentElement.setAttribute('data-theme', theme);
+}
+
 async function signOut(): Promise<void> { try { await api('POST', 'logout'); } catch { /* ignore */ } await start(); }
-const shell: Shell = { restartNeeded() { restartNeeded = true; showBanner(); }, restart, signOut };
+const shell: Shell = {
+  restartNeeded() { restartNeeded = true; showBanner(); },
+  restart,
+  signOut,
+  setPanelTheme(style: string, theme: string) { applyAdminTheme({ style, theme }); },
+};
 
 function authScreen(state: 'setup' | 'login', min: number): void {
   clear(app);
@@ -71,6 +83,7 @@ async function shellScreen(): Promise<void> {
 async function start(): Promise<void> {
   try {
     const s = await api('GET', 'session');
+    applyAdminTheme(s.panel);
     if (s.state === 'authenticated') await shellScreen(); else authScreen(s.state, s.minPassword || 8);
   } catch (e) { clear(app); app.append(h('main', { class: 'center' }, h('section', { class: 'card narrow' }, h('h2', { class: 'card-title' }, 'Admin page unavailable'), h('p', { class: 'status bad' }, e instanceof Error ? e.message : String(e)), h('p', { class: 'hint small' }, 'If the host was started with admin.enabled set to false, turn it on in config.json and restart.')))); }
 }

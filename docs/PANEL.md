@@ -37,7 +37,8 @@ Switch between **Glass** and **Studio**, and **Dark** or **Light** color mode, u
 
 - **Studio** replaces translucent glass and ambient gradients with matte architectural surfaces (cool light grey or charcoal dark), crisp rounded-rectangle corners, and restrained indigo/amber accents.
 - On tablets and desktop browsers, Studio uses its own shell: a top header with a bold-hour 24h time display on the top left beside the page title and circular **Edit** (Home floor plan only) and **Settings** quick-action icons on the top right; a slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), **Devices**, **Media**, **Climate**, and **Security**, plus a dynamic **Weather** condition button at the bottom — **pressing and holding any rail icon** (~0.4 s) opens a labeled popout menu; and on Home, a left column for **Media** and **Room controls** beside the floor plan on the right. Tapping a room on the floor plan updates the left column inline instead of opening a modal popup.
-- Phones and the native iOS app keep their own bottom or native navigation while adopting Studio's matte light and charcoal dark colors, radii, and controls.
+- Phones and the native iOS app keep their own bottom or native navigation while adopting Studio's matte light and charcoal dark colors, radii, and controls; in non-folded landscape on the native iOS app, Studio also places Media and Room controls on the left beside the framed floor plan on the right.
+- The `/admin` web page follows the configured `panel.style` and `panel.theme` live.
 
 ## Favourites
 

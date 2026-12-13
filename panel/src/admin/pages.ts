@@ -17,7 +17,7 @@ function btn(label: string, onclick: () => void | Promise<void>, cls = ''): HTML
   return b;
 }
 
-export interface Shell { restartNeeded(): void; restart(): Promise<void>; signOut(): Promise<void>; }
+export interface Shell { restartNeeded(): void; restart(): Promise<void>; signOut(): Promise<void>; setPanelTheme(style: string, theme: string): void; }
 
 // ------------------------------------------------------------------------------------------ Overview
 export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
@@ -74,10 +74,13 @@ export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> 
   const save = btn('Save defaults', async () => {
     try {
       const r = await api('PUT', 'config', { panel: { style: styleSel.value, theme: themeSel.value } });
+      const nextStyle = r?.config?.panel?.style ?? styleSel.value;
+      const nextTheme = r?.config?.panel?.theme ?? themeSel.value;
       if (r?.config?.panel?.style) styleSel.value = r.config.panel.style;
       if (r?.config?.panel?.theme) themeSel.value = r.config.panel.theme;
+      shell.setPanelTheme(nextStyle, nextTheme);
       if (r?.restartNeeded) shell.restartNeeded();
-      st.set('Saved. Open panels using the server default update now.', 'ok');
+      st.set('Saved. Admin and open panels using the server default update now.', 'ok');
     } catch (e) { st.set(err(e), 'bad'); }
   }, 'primary');
   save.dataset.testid = 'admin-panel-save';

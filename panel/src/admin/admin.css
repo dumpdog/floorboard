@@ -33,6 +33,7 @@ input[type=text], input[type=url], input[type=password], input[type=search], sel
   box-shadow: inset 0 0 0 1px var(--glass-edge); outline: none; user-select: text; -webkit-user-select: text;
 }
 select { width: auto; min-width: 160px; }
+select option, select optgroup { background: var(--surface); color: var(--ink); }
 textarea { padding: 12px 14px; resize: vertical; line-height: 1.45; font-size: 14px; }
 textarea.code { min-height: 320px; white-space: pre; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -90,6 +91,7 @@ td { padding: 6px 10px 6px 0; border-top: 1px solid var(--hairline); vertical-al
   .top { padding: 8px 12px 0; }
   h1.page-title { font-size: 24px; }
   .card { border-radius: 20px; }
+  html[data-style="studio"] .card { border-radius: var(--r-card); }
   .row.wrap > .btn { flex: 1 1 auto; }
   select { width: 100%; }
   .floor-fields .field:first-child { flex-basis: 100%; }
@@ -118,3 +120,303 @@ td { padding: 6px 10px 6px 0; border-top: 1px solid var(--hairline); vertical-al
 .opn-row.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .card-title.small { font-size: 16px; margin: 0; }
 @media (max-width: 760px) { .opn-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* ==========================================================================
+   Theme overrides: Glass Light, Studio Dark, Studio Light
+   (Glass Dark stays untouched on the base rules above.)
+   ========================================================================== */
+
+/* Glass Light */
+html[data-theme="light"] .top {
+  box-shadow: inset 0 -1px 0 var(--hairline);
+}
+html[data-theme="light"] :is(input[type=text], input[type=url], input[type=password], input[type=search], select, textarea) {
+  background: rgba(255, 255, 255, .82);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15);
+}
+html[data-theme="light"] :is(input, select, textarea):focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+html[data-theme="light"] .stat,
+html[data-theme="light"] .player,
+html[data-theme="light"] details {
+  background: rgba(255, 255, 255, .66);
+  box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px rgba(0, 0, 0, .09);
+}
+html[data-theme="light"] .ent {
+  background: rgba(255, 255, 255, .62);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+html[data-theme="light"] .ent.ex {
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px rgba(179, 38, 30, .20);
+}
+html[data-theme="light"] .player .tv-cfg {
+  background: rgba(0, 0, 0, .04);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+html[data-theme="light"] .log {
+  background: rgba(255, 255, 255, .72);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .10);
+}
+html[data-theme="light"] .opn-stage {
+  background: #e4e9ee;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12);
+}
+html[data-theme="light"] .opn-stage .plan .room {
+  fill: rgba(255, 255, 255, .55);
+  stroke: rgba(0, 0, 0, .16);
+}
+html[data-theme="light"] .opn-stage .plan :where(svg:has(#walls)) .room {
+  stroke: none;
+}
+html[data-theme="light"] .opn-stage .plan .room.yard {
+  fill: rgba(0, 0, 0, .05);
+  stroke: rgba(0, 0, 0, .18);
+}
+html[data-theme="light"] .opn-stage .plan #walls {
+  stroke: #2a3136;
+}
+html[data-theme="light"] .opn-stage .plan .labels,
+html[data-theme="light"] .opn-stage .plan text {
+  fill: rgba(27, 32, 36, .58);
+}
+html[data-theme="light"] .opn-stage .plan #doors,
+html[data-theme="light"] .opn-stage .plan .swings {
+  stroke: rgba(0, 0, 0, .22);
+}
+html[data-theme="light"] .opn-stage .opn {
+  --oc: rgba(27, 32, 36, .52);
+  --of: #e4e9ee;
+}
+html[data-theme="light"] .opn-stage .opn.st-unlinked {
+  --oc: rgba(27, 32, 36, .46);
+}
+html[data-theme="light"] .opn-stage .opn.st-offline {
+  --oc: rgba(27, 32, 36, .30);
+}
+html[data-theme="light"] .opn-stage .opn.st-closed {
+  --oc: var(--ok);
+  --of: #e4e9ee;
+}
+html[data-theme="light"] .opn-stage .opn.st-open {
+  --oc: var(--warn);
+  --of: var(--warn-soft);
+}
+html[data-theme="light"] .opn-stage .opn.st-armed-open {
+  --oc: var(--danger);
+  --of: var(--danger-soft);
+}
+
+/* Studio Dark (and shared Studio structure) */
+html[data-style="studio"] body.admin {
+  background: var(--canvas);
+}
+html[data-style="studio"] .top {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 -1px 0 var(--hairline);
+}
+html[data-style="studio"] .tab {
+  font-weight: 500;
+}
+html[data-style="studio"] .tab.on {
+  font-weight: 600;
+}
+html[data-style="studio"] body.admin .banner {
+  margin: 0;
+  border-radius: 0;
+  background: #362D1F;
+  color: var(--ink);
+  box-shadow: inset 0 -1px 0 var(--warn);
+}
+html[data-style="studio"] :is(input[type=text], input[type=url], input[type=password], input[type=search], select, textarea) {
+  background: var(--glass-2);
+  border-radius: var(--r-btn);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+html[data-style="studio"] :is(input, select, textarea):focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+html[data-style="studio"] .btn.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px rgba(242, 100, 87, .28);
+}
+html[data-style="studio"] .stat,
+html[data-style="studio"] .player,
+html[data-style="studio"] details {
+  background: var(--glass-2);
+  border-radius: var(--r-tile);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+html[data-style="studio"] .ent {
+  background: var(--glass-2);
+  border-radius: var(--r-item);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+html[data-style="studio"] .ent.ex {
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px rgba(242, 100, 87, .28);
+}
+html[data-style="studio"] .player .tv-cfg {
+  background: var(--sunken);
+  border-radius: var(--r-item);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+html[data-style="studio"] .log {
+  background: var(--sunken);
+  border-radius: var(--r-item);
+  box-shadow: none;
+  border: 1px solid var(--glass-edge);
+}
+html[data-style="studio"] .opn-stage {
+  background: var(--fp-stage);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+html[data-style="studio"] .opn-stage .plan .room {
+  fill: rgba(255, 255, 255, .045);
+  stroke: rgba(255, 255, 255, .11);
+}
+html[data-style="studio"] .opn-stage .plan :where(svg:has(#walls)) .room {
+  stroke: none;
+}
+html[data-style="studio"] .opn-stage .plan .room.yard {
+  fill: rgba(0, 0, 0, .20);
+  stroke: rgba(255, 255, 255, .11);
+}
+html[data-style="studio"] .opn-stage .plan #walls {
+  stroke: #E0E3E8;
+}
+html[data-style="studio"] .opn-stage .plan .labels,
+html[data-style="studio"] .opn-stage .plan text {
+  fill: rgba(255, 255, 255, .54);
+}
+html[data-style="studio"] .opn-stage .plan #doors,
+html[data-style="studio"] .opn-stage .plan .swings {
+  stroke: rgba(255, 255, 255, .20);
+}
+html[data-style="studio"] .opn-stage .opn {
+  --oc: rgba(242, 243, 245, .48);
+  --of: #1C1F24;
+}
+html[data-style="studio"] .opn-stage .opn.st-unlinked {
+  --oc: rgba(242, 243, 245, .44);
+}
+html[data-style="studio"] .opn-stage .opn.st-offline {
+  --oc: rgba(242, 243, 245, .30);
+}
+html[data-style="studio"] .opn-stage .opn.st-closed {
+  --oc: var(--ok);
+  --of: #1C1F24;
+}
+html[data-style="studio"] .opn-stage .opn.st-open {
+  --oc: var(--warn);
+  --of: var(--warn-soft);
+}
+html[data-style="studio"] .opn-stage .opn.st-armed-open {
+  --oc: var(--danger);
+  --of: var(--danger-soft);
+}
+
+/* Studio Light */
+html[data-style="studio"][data-theme="light"] .top {
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .09);
+}
+html[data-style="studio"][data-theme="light"] body.admin .banner {
+  background: #F4EAD8;
+}
+html[data-style="studio"][data-theme="light"] :is(input[type=text], input[type=url], input[type=password], input[type=search], select, textarea) {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09);
+}
+html[data-style="studio"][data-theme="light"] :is(input, select, textarea):focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+html[data-style="studio"][data-theme="light"] select option,
+html[data-style="studio"][data-theme="light"] select optgroup {
+  background: #FFFFFF;
+  color: var(--ink);
+}
+html[data-style="studio"][data-theme="light"] .btn:not(.primary):not(.danger):not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09), var(--st-elev-shadow);
+}
+html[data-style="studio"][data-theme="light"] .btn.danger {
+  box-shadow: inset 0 0 0 1px rgba(217, 56, 41, .24);
+}
+html[data-style="studio"][data-theme="light"] .stat,
+html[data-style="studio"][data-theme="light"] .player,
+html[data-style="studio"][data-theme="light"] details,
+html[data-style="studio"][data-theme="light"] .ent {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+html[data-style="studio"][data-theme="light"] .ent.ex {
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px rgba(217, 56, 41, .24);
+}
+html[data-style="studio"][data-theme="light"] .player .tv-cfg {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+html[data-style="studio"][data-theme="light"] .log {
+  background: #FFFFFF;
+  border-color: rgba(0, 0, 0, .09);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage {
+  background: var(--fp-stage);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .plan .room {
+  fill: rgba(255, 255, 255, .52);
+  stroke: rgba(0, 0, 0, .14);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .plan :where(svg:has(#walls)) .room {
+  stroke: none;
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .plan .room.yard {
+  fill: rgba(0, 0, 0, .04);
+  stroke: rgba(0, 0, 0, .18);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .plan #walls {
+  stroke: #2B2E33;
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .plan .labels,
+html[data-style="studio"][data-theme="light"] .opn-stage .plan text {
+  fill: rgba(21, 22, 24, .54);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .plan #doors,
+html[data-style="studio"][data-theme="light"] .opn-stage .plan .swings {
+  stroke: rgba(0, 0, 0, .20);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .opn {
+  --oc: rgba(21, 22, 24, .48);
+  --of: #E5E6E8;
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .opn.st-unlinked {
+  --oc: rgba(21, 22, 24, .42);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .opn.st-offline {
+  --oc: rgba(21, 22, 24, .28);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .opn.st-closed {
+  --oc: var(--ok);
+  --of: #E5E6E8;
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .opn.st-open {
+  --oc: var(--warn);
+  --of: var(--warn-soft);
+}
+html[data-style="studio"][data-theme="light"] .opn-stage .opn.st-armed-open {
+  --oc: var(--danger);
+  --of: var(--danger-soft);
+}
+
+/* Selected opening row outline stays prominent across all themes */
+html[data-theme="light"] .opn-row.on,
+html[data-style="studio"] .opn-row.on,
+html[data-style="studio"][data-theme="light"] .opn-row.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

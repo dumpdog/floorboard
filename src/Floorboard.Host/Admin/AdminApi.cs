@@ -170,7 +170,13 @@ namespace Floorboard.Host.Admin
         private AdminResponse Session(AdminRequest r)
         {
             string state = !_c.Account.IsSet ? "setup" : _c.Sessions.Validate(r.Cookie) ? "authenticated" : "login";
-            return Json(200, new JObject { ["state"] = state, ["header"] = Csrf.Header, ["minPassword"] = PasswordHasher.MinLength });
+            return Json(200, new JObject
+            {
+                ["state"] = state,
+                ["header"] = Csrf.Header,
+                ["minPassword"] = PasswordHasher.MinLength,
+                ["panel"] = new JObject { ["style"] = _c.Cfg.PanelStyle, ["theme"] = _c.Cfg.PanelTheme },
+            });
         }
 
         private AdminResponse Setup(AdminRequest r)

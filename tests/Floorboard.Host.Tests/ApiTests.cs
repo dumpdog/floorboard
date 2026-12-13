@@ -162,6 +162,37 @@ namespace Floorboard.Host.Tests
         }
 
         [Fact]
+        public void SessionIncludesPanelThemeAndReflectsLiveConfigUpdates()
+        {
+            using (var t = new Rig())
+            {
+                var beforeSetup = t.Call("GET", "session").Json;
+                Assert.Equal("setup", (string)beforeSetup["state"]);
+                Assert.Equal("glass", (string)beforeSetup["panel"]["style"]);
+                Assert.Equal("dark", (string)beforeSetup["panel"]["theme"]);
+
+                t.SignIn();
+                var authed = t.Call("GET", "session").Json;
+                Assert.Equal("authenticated", (string)authed["state"]);
+                Assert.Equal("glass", (string)authed["panel"]["style"]);
+                Assert.Equal("dark", (string)authed["panel"]["theme"]);
+
+                var put = t.Call("PUT", "config", new { panel = new { style = "studio", theme = "light" } });
+                Assert.Equal(200, put.Status);
+
+                var updated = t.Call("GET", "session").Json;
+                Assert.Equal("studio", (string)updated["panel"]["style"]);
+                Assert.Equal("light", (string)updated["panel"]["theme"]);
+
+                t.Call("POST", "logout");
+                var loggedOut = t.Call("GET", "session").Json;
+                Assert.Equal("login", (string)loggedOut["state"]);
+                Assert.Equal("studio", (string)loggedOut["panel"]["style"]);
+                Assert.Equal("light", (string)loggedOut["panel"]["theme"]);
+            }
+        }
+
+        [Fact]
         public void UnknownRoutesAre404()
         {
             using (var t = new Rig().SignIn()) { Assert.Equal(404, t.Call("GET", "nothing").Status); }
