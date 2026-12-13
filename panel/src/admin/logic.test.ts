@@ -202,11 +202,12 @@ describe('openings in the Floor plan tab', () => {
   });
   it('sensor words', () => { expect(sensorWord(sensors[0])).toBe('closed'); expect(sensorWord(sensors[1])).toBe('OPEN'); expect(sensorWord(sensors[2])).toBe('offline'); expect(sensorWord(sen(9, 'm', { class: 'motion', on: true }))).toBe('active'); });
   it('rows warn about openings with no sensor and sensors that are not on the bus', () => {
-    let d = addOpening(addOpening(addOpening(base(), o('o1')), o('o2', { floorId: 'u', sensor: 'Gone' })), o('o3', { type: 'door-garage', label: 'Big' }));
+    let d = addOpening(addOpening(addOpening(addOpening(base(), o('o1')), o('o2', { floorId: 'u', sensor: 'Gone' })), o('o3', { type: 'door-garage', label: 'Big' })), o('o4', { type: 'door-bifold', length: 60 }));
     d = linkSensor(d, 'o3', sensors[1]);
     const r = openingRows(d, sensors);
-    expect(r.map(x => x.warn)).toEqual(['no sensor', 'sensor not found', '']); expect(r[1].floor).toBe('Up'); expect(r[2]).toMatchObject({ type: 'Garage door', label: 'Big', sensor: 'Back Door', state: 'OPEN' });
-    expect(openingRows(d, null).map(x => x.warn)).toEqual(['no sensor', '', '']);   // no sensor list: nothing to compare with
+    expect(r.map(x => x.warn)).toEqual(['no sensor', 'sensor not found', '', 'no sensor']); expect(r[1].floor).toBe('Up'); expect(r[2]).toMatchObject({ type: 'Garage door', label: 'Big', sensor: 'Back Door', state: 'OPEN' });
+    expect(r[3]).toMatchObject({ type: 'Bifold door', label: '', warn: 'no sensor' });
+    expect(openingRows(d, null).map(x => x.warn)).toEqual(['no sensor', '', '', 'no sensor']);   // no sensor list: nothing to compare with
   });
   it('unplaced door and window sensors', () => {
     const d = linkSensor(addOpening(base(), o('o1')), 'o1', sensors[0]);
@@ -214,6 +215,7 @@ describe('openings in the Floor plan tab', () => {
   });
   it('typed lengths and angles', () => {
     expect(parseLength('90', 'window')).toBe(90); expect(parseLength('10', 'window')).toBeNull(); expect(parseLength('500', 'window')).toBeNull(); expect(parseLength('abc', 'window')).toBeNull(); expect(parseLength('150', 'door-garage')).toBe(150); expect(parseLength('50', 'window', 2)).toBe(50);
+    expect(parseLength('60', 'door-bifold')).toBe(60); expect(parseLength('29', 'door-bifold')).toBeNull(); expect(parseLength('161', 'door-bifold')).toBeNull();
     expect(parseAngle('-15')).toBe(-15); expect(parseAngle('7.5')).toBe(7.5); expect(parseAngle('x')).toBeNull();
   });
   it('wall segments from polylines', () => {

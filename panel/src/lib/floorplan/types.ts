@@ -38,8 +38,8 @@ export interface DeviceMap {
   floorId: string;
 }
 
-export type OpeningType = 'door-exterior' | 'door-interior' | 'door-garage' | 'window';
-export const OPENING_TYPES: OpeningType[] = ['door-exterior', 'door-interior', 'door-garage', 'window'];
+export type OpeningType = 'door-exterior' | 'door-interior' | 'door-bifold' | 'door-garage' | 'window';
+export const OPENING_TYPES: OpeningType[] = ['door-exterior', 'door-interior', 'door-bifold', 'door-garage', 'window'];
 
 /** A door or window drawn on a floor, optionally linked to a security sensor (docs/FLOORPLAN.md, openings). Position is the centre of the opening in SVG units. */
 export interface Opening {

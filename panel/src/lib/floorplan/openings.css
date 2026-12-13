@@ -6,13 +6,14 @@
 .opn .gap { fill: var(--of); stroke: var(--oc); stroke-width: 1.5; }
 .opn .leaf { stroke: var(--oc); stroke-width: 3; stroke-linecap: round; fill: none; }
 .opn .arc { fill: none; stroke: var(--oc); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .8; }
-.opn .jamb { stroke: var(--oc); stroke-width: 2; stroke-linecap: round; }
 .opn .frame { fill: var(--of); stroke: var(--oc); stroke-width: 2; }
 .opn .pane { stroke: var(--oc); stroke-width: 1.5; }
 .opn .panel { fill: var(--of); stroke: var(--oc); stroke-width: 2; }
 .opn .seg { stroke: var(--oc); stroke-width: 1.5; }
 .opn.type-door-exterior .leaf { stroke-width: 4.5; }
+.opn.type-door-interior .gap, .opn.type-door-bifold .gap { stroke-width: 1.25; }
 .opn.type-door-interior .leaf { stroke-width: 2.5; }
+.opn.type-door-bifold .leaf { stroke-width: 2.5; stroke-linejoin: round; }
 .opn .glowbar { fill: var(--oc); opacity: .16; stroke: none; }
 
 .opn.st-unlinked { --oc: rgba(255, 255, 255, .5); }

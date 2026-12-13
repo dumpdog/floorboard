@@ -34,7 +34,7 @@ The page is a second Vite entry of the panel build (`panel/admin/index.html`, so
 
 The Floor plan tab has a "Doors and windows" card that edits `openings[]` (docs/FLOORPLAN.md) on the plan of the selected floor (mouse, touch or pen):
 
-- **Add**: press "+ Exterior door", "+ Interior door", "+ Garage door" or "+ Window", then click or tap the plan. The opening gets a default length and lands selected.
+- **Add**: press "+ Exterior door", "+ Interior door", "+ Bifold door", "+ Garage door" or "+ Window", then click or tap the plan. The opening gets a default length and lands selected.
 - **Move**: drag it. With "Snap to walls" on it jumps onto the nearest wall line (within about 18 screen pixels) and takes the wall's angle.
 - **Resize**: drag one of the two blue round ends along the opening (the other end stays put), or type the length. The limits depend on the type and scale with the plan.
 - **Rotate**: drag the green handle (with "Snap angle to 90" on it snaps to 0/90/180/270), use the -90 / -15 / +15 / +90 buttons, or type the angle. **Flip swing side** mirrors a door across the wall.

@@ -29,7 +29,7 @@ const svgEl = (tag: string, attrs: Record<string, string | number> = {}): SVGEle
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   return e;
 };
-const ADD: [OpeningType, string][] = [['door-exterior', 'Exterior door'], ['door-interior', 'Interior door'], ['door-garage', 'Garage door'], ['window', 'Window']];
+const ADD: [OpeningType, string][] = [['door-exterior', 'Exterior door'], ['door-interior', 'Interior door'], ['door-bifold', 'Bifold door'], ['door-garage', 'Garage door'], ['window', 'Window']];
 
 export function openingsEditor(host: EditorHost): { el: HTMLElement; refresh(): Promise<void> } {
   // ---- state ----

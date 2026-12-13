@@ -11,10 +11,10 @@ export interface Pt { x: number; y: number }
 // ---- sizes ----
 
 /** Defaults in SVG units for a plan whose viewBox is 1000 wide (a 36 inch door is about 60 units in the sample plan). Scale with `unitOf(viewBox width)`. */
-export const DEFAULT_LENGTH: Record<OpeningType, number> = { 'door-exterior': 60, 'door-interior': 56, 'door-garage': 150, window: 80 };
-export const MIN_LENGTH: Record<OpeningType, number> = { 'door-exterior': 36, 'door-interior': 36, 'door-garage': 100, window: 24 };
-export const MAX_LENGTH: Record<OpeningType, number> = { 'door-exterior': 120, 'door-interior': 120, 'door-garage': 320, window: 400 };
-export const TYPE_LABEL: Record<OpeningType, string> = { 'door-exterior': 'Exterior door', 'door-interior': 'Interior door', 'door-garage': 'Garage door', window: 'Window' };
+export const DEFAULT_LENGTH: Record<OpeningType, number> = { 'door-exterior': 60, 'door-interior': 56, 'door-bifold': 60, 'door-garage': 150, window: 80 };
+export const MIN_LENGTH: Record<OpeningType, number> = { 'door-exterior': 36, 'door-interior': 36, 'door-bifold': 30, 'door-garage': 100, window: 24 };
+export const MAX_LENGTH: Record<OpeningType, number> = { 'door-exterior': 120, 'door-interior': 120, 'door-bifold': 160, 'door-garage': 320, window: 400 };
+export const TYPE_LABEL: Record<OpeningType, string> = { 'door-exterior': 'Exterior door', 'door-interior': 'Interior door', 'door-bifold': 'Bifold door', 'door-garage': 'Garage door', window: 'Window' };
 export const isDoor = (t: OpeningType): boolean => t !== 'window';
 
 /** Scale factor of a plan: its viewBox width over 1000, so defaults and limits follow the drawing's unit. */
@@ -102,13 +102,13 @@ export function newOpening(type: OpeningType, floorId: string, x: number, y: num
 
 /** Axis-aligned box around an opening (including a door's swing), for fitting the plan to everything drawn. */
 export function openingBounds(o: Pick<Opening, 'x' | 'y' | 'angle' | 'length' | 'type'>): { x0: number; y0: number; x1: number; y1: number } {
-  const r = isDoor(o.type) && o.type !== 'door-garage' ? o.length : o.length / 2;
+  const r = o.type === 'door-exterior' || o.type === 'door-interior' ? o.length : o.length / 2;
   return { x0: o.x - r, y0: o.y - r, x1: o.x + r, y1: o.y + r };
 }
 
 // ---- drawing primitives (local frame: the wall runs along x, the opening is centred on the origin, the swing side is +y) ----
 
-export type ShapeClass = 'gap' | 'leaf' | 'arc' | 'frame' | 'pane' | 'seg' | 'panel' | 'jamb';
+export type ShapeClass = 'gap' | 'leaf' | 'arc' | 'frame' | 'pane' | 'seg' | 'panel';
 export type Shape =
   | { t: 'line'; c: ShapeClass; x1: number; y1: number; x2: number; y2: number }
   | { t: 'rect'; c: ShapeClass; x: number; y: number; w: number; h: number }
@@ -128,11 +128,17 @@ export function openingShapes(o: Pick<Opening, 'type' | 'length' | 'flip'>, unit
       ];
     case 'door-interior':
       return [
-        { t: 'line', c: 'jamb', x1: -h, y1: -T / 2, x2: -h, y2: T / 2 },
-        { t: 'line', c: 'jamb', x1: h, y1: -T / 2, x2: h, y2: T / 2 },
+        { t: 'rect', c: 'gap', x: -h, y: -T * 0.3, w: L, h: T * 0.6 },
         { t: 'line', c: 'leaf', x1: -h, y1: 0, x2: -h, y2: sy * L },
         { t: 'path', c: 'arc', d: `M ${f(-h)} ${f(sy * L)} A ${f(L)} ${f(L)} 0 0 ${sy > 0 ? 0 : 1} ${f(h)} 0` },
       ];
+    case 'door-bifold': {
+      const d = L * 0.35;
+      return [
+        { t: 'rect', c: 'gap', x: -h, y: -T * 0.3, w: L, h: T * 0.6 },
+        { t: 'path', c: 'leaf', d: `M ${f(-h)} 0 L 0 ${f(sy * d)} L ${f(h)} 0` },
+      ];
+    }
     case 'door-garage': {
       const n = Math.max(3, Math.round(L / (36 * unit))), out: Shape[] = [{ t: 'rect', c: 'panel', x: -h, y: -T * 0.6, w: L, h: T * 1.2 }];
       for (let i = 1; i < n; i++) out.push({ t: 'line', c: 'seg', x1: -h + (L * i) / n, y1: -T * 0.6, x2: -h + (L * i) / n, y2: T * 0.6 });
@@ -151,6 +157,10 @@ export function openingShapes(o: Pick<Opening, 'type' | 'length' | 'flip'>, unit
 export function hitRect(o: Pick<Opening, 'type' | 'length' | 'flip'>, unit = 1): { x: number; y: number; w: number; h: number } {
   const L = o.length, sy = o.flip ? -1 : 1, T = Math.max(26 * unit, 12 * unit);
   if (!isDoor(o.type) || o.type === 'door-garage') return { x: -L / 2, y: -T / 2, w: L, h: T };
+  if (o.type === 'door-bifold') {
+    const d = Math.max(L * 0.35, T / 2);
+    return { x: -L / 2, y: sy > 0 ? -T / 2 : -d, w: L, h: d + T / 2 };
+  }
   return { x: -L / 2, y: sy > 0 ? -T / 2 : -L, w: L, h: L + T / 2 };
 }
 

@@ -19,7 +19,7 @@ namespace Floorboard.Core.Tests.FloorplanTests
         [Fact] public void AcceptsOpenings() { Assert.Null(FloorplanStore.ValidateJson(Doc)); }
         [Fact] public void OpeningsAreOptional() { Assert.Null(FloorplanStore.ValidateJson(With(o => o.Remove("openings")))); Assert.Null(FloorplanStore.ValidateJson(With(o => o["openings"] = new JArray()))); }
 
-        [Theory] [InlineData("door-exterior")] [InlineData("door-interior")] [InlineData("door-garage")] [InlineData("window")]
+        [Theory] [InlineData("door-exterior")] [InlineData("door-interior")] [InlineData("door-bifold")] [InlineData("door-garage")] [InlineData("window")]
         public void AcceptsEveryType(string t) { Assert.Null(FloorplanStore.ValidateJson(With(o => Op(o, 0)["type"] = t))); }
 
         [Fact] public void RejectsUnknownType() { Bad(With(o => Op(o, 0)["type"] = "gate"), "type"); Bad(With(o => Op(o, 0).Remove("type")), "type"); }

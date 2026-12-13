@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseDoc, serializeDoc } from './edit';
 import {
-  agoText, angleFromHandle, anyArmed, clampLength, defaultLength, endpoints, matchSensor, motionRoomIds, moveTo, newOpening, normAngle, openingBounds,
+  agoText, angleFromHandle, anyArmed, clampLength, defaultLength, endpoints, hitRect, matchSensor, motionRoomIds, moveTo, newOpening, normAngle, openingBounds,
   openingClasses, openingShapes, openingState, openingTransform, parsePoints, placedRooms, pointInPolygon, resizeFromEnd, roomAtPoint, rotateHandle, rotated,
   shapePolygon, snapAngle, snapAngleSoft, snapToWall, stateWord, unitOf, unplacedSensors, wallAngle, roomPolygons, type RoomPoly,
 } from './openings';
@@ -29,8 +29,11 @@ describe('geometry', () => {
 
   it('limits and defaults follow the type and the plan unit', () => {
     expect(defaultLength('door-garage')).toBeCloseTo(defaultLength('door-exterior') * 2.5, -1);
+    expect(defaultLength('door-bifold')).toBe(60);
+    expect(defaultLength('door-bifold', 2)).toBe(120);
     expect(defaultLength('window', 2)).toBe(160);
     expect(clampLength('window', 5)).toBe(24); expect(clampLength('window', 9999)).toBe(400); expect(clampLength('window', 133.37)).toBe(133.4);
+    expect(clampLength('door-bifold', 10)).toBe(30); expect(clampLength('door-bifold', 500)).toBe(160); expect(clampLength('door-bifold', 75)).toBe(75);
     expect(clampLength('door-garage', 10)).toBe(100); expect(clampLength('window', NaN)).toBe(80);
     expect(unitOf(2000)).toBe(2); expect(unitOf(0)).toBe(1);
   });
@@ -74,16 +77,34 @@ describe('geometry', () => {
   });
   it('bounds include a door swing', () => {
     expect(openingBounds(op({ type: 'door-interior', length: 60 }))).toEqual({ x0: 40, y0: 40, x1: 160, y1: 160 });
+    expect(openingBounds(op({ type: 'door-bifold', length: 60 }))).toEqual({ x0: 70, y0: 70, x1: 130, y1: 130 });
     expect(openingBounds(op({ type: 'window', length: 80 })).x0).toBe(60);
+  });
+  it('hitRect covers the bifold fold depth on the swing side and respects flip', () => {
+    const pos = hitRect(op({ type: 'door-bifold', length: 60, flip: false }));
+    const neg = hitRect(op({ type: 'door-bifold', length: 60, flip: true }));
+    expect(pos).toEqual({ x: -30, y: -13, w: 60, h: 34 });
+    expect(neg).toEqual({ x: -30, y: -21, w: 60, h: 34 });
+    const tiny = hitRect(op({ type: 'door-bifold', length: 30, flip: false }));
+    expect(tiny).toEqual({ x: -15, y: -13, w: 30, h: 26 });
   });
   it('transform string', () => { expect(openingTransform(op({ x: 10, y: 20.5, angle: 90 }))).toBe('translate(10 20.5) rotate(90)'); });
 });
 
 describe('drawing primitives', () => {
   const classes = (o: Partial<Opening>) => openingShapes(op(o)).map((s) => s.c);
-  it('an exterior door has a gap, a leaf and a swing arc; an interior door has jambs instead of a gap', () => {
+  it('exterior and interior doors draw a gap, leaf and swing arc, with a slimmer interior gap', () => {
     expect(classes({ type: 'door-exterior' })).toEqual(['gap', 'leaf', 'arc']);
-    expect(classes({ type: 'door-interior' })).toEqual(['jamb', 'jamb', 'leaf', 'arc']);
+    expect(classes({ type: 'door-interior' })).toEqual(['gap', 'leaf', 'arc']);
+    const rectH = (type: Opening['type']) => (openingShapes(op({ type })).find((s) => s.t === 'rect') as { h: number }).h;
+    expect(rectH('door-interior')).toBeLessThan(rectH('door-exterior'));
+    expect(rectH('door-interior')).toBeLessThan(rectH('window'));
+  });
+  it('a bifold door draws a slim gap and a V-shaped leaf that mirrors on flip', () => {
+    expect(classes({ type: 'door-bifold' })).toEqual(['gap', 'leaf']);
+    const leaf = (flip: boolean) => (openingShapes(op({ type: 'door-bifold', length: 60, flip })).find((s) => s.c === 'leaf') as { d: string }).d;
+    expect(leaf(false)).toBe('M -30 0 L 0 21 L 30 0');
+    expect(leaf(true)).toBe('M -30 0 L 0 -21 L 30 0');
   });
   it('a garage door is a panel cut into segments, more for a wider door', () => {
     const n = (len: number) => openingShapes(op({ type: 'door-garage', length: len })).filter((s) => s.c === 'seg').length;
@@ -184,9 +205,10 @@ describe('floorplan.json round trip', () => {
   const base = { version: 1, floors: [{ id: 'g', name: 'G', svg: 'floorplans/g.svg', viewBox: '0 0 1000 640' }], rooms: [], devices: [] };
   it('keeps openings through parse and serialize, and omits the key when there are none', () => {
     const o = { id: 'o1', type: 'door-exterior', floorId: 'g', x: 10, y: 20, angle: 90, length: 60, sensor: 'Front Door', sensorEntity: 'binary_sensor.front_door', label: 'Front', flip: true };
-    const d = parseDoc({ ...base, openings: [o] });
-    expect(d.openings).toEqual([o]);
-    expect(JSON.parse(serializeDoc(d)).openings).toEqual([o]);
+    const bf = { id: 'o2', type: 'door-bifold', floorId: 'g', x: 50, y: 60, angle: 0, length: 60, flip: true };
+    const d = parseDoc({ ...base, openings: [o, bf] });
+    expect(d.openings).toEqual([o, bf]);
+    expect(JSON.parse(serializeDoc(d)).openings).toEqual([o, bf]);
     expect('openings' in parseDoc(base)).toBe(false);
   });
   it('defaults floor and angle, and rejects bad ones', () => {

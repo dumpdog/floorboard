@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Bifold and interior doors** (no bus change)
+- `floorplan.json` openings gain `door-bifold` ("Bifold door"): slim wall gap and V-shaped folded leaf (`flip` mirrors the fold side), supported in host validation, panel rendering, and the admin Doors and windows editor.
+- `door-interior` now draws a slim filled wall gap (thinner than exterior doors and windows) instead of bare jamb lines so openings read clearly across solid interior walls.
+
 **Panel after the first use on an iPhone Duo** (no bus change)
 - Home: the focus is what is playing and then the room last controlled from this device, with its controls; the same two cards fill the side panel (setting Auto). The weather is one line at the end of the list.
 - Scrolling: a vertical swipe that starts on a slider or a thermostat ring scrolls the page and changes nothing. Sliders react to a sideways drag or a tap, the thermostat ring only to its handles.

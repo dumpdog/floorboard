@@ -56,17 +56,17 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | Field | Meaning |
 |---|---|
 | `id` | unique text id (`o1`, `o2`, ...) |
-| `type` | `door-exterior`, `door-interior`, `door-garage` or `window` |
+| `type` | `door-exterior`, `door-interior`, `door-bifold`, `door-garage` or `window` |
 | `floorId` | a floor of the plan (default: the first floor) |
 | `x`, `y` | centre of the opening in the floor's SVG units (on the wall) |
 | `angle` | degrees along the wall: 0 = the wall runs left to right, 90 = top to bottom (clockwise on screen) |
-| `length` | width of the opening along the wall, in SVG units, greater than 0. The sample plan (viewBox 1000 wide) uses 60 for a door (about 36 inches), 150 for a garage door (2.5 doors), 80 for a window. Editor limits scale with the viewBox width: doors 36 to 120, garage 100 to 320, windows 24 to 400 (per 1000 units) |
+| `length` | width of the opening along the wall, in SVG units, greater than 0. The sample plan (viewBox 1000 wide) uses 60 for an exterior or bifold door (56 for an interior door), 150 for a garage door (2.5 doors), 80 for a window. Editor limits scale with the viewBox width: exterior/interior doors 36 to 120, bifold doors 30 to 160, garage 100 to 320, windows 24 to 400 (per 1000 units) |
 | `sensor` | optional name of the security sensor (door, window, garage_door or opening class), matched case-insensitively like devices |
 | `sensorEntity` | optional entity id (`binary_sensor.front_door`); wins over `sensor` when the host reports entity ids (STATE-BUS v1.10), else the name is used. The admin editor writes both |
 | `label` | optional display name (popover and lists) |
 | `flip` | optional, doors: swing to the other side of the wall |
 
-Drawing (`panel/src/lib/floorplan/openings.ts`, `OpeningsLayer.svelte`, `openings.css`): an exterior door is a thick gap with a leaf and a dashed swing arc, an interior door has thin jambs and a lighter leaf with the arc, a garage door is a wide panel cut into segments, a window is a frame with a centre pane line (and mullions when wide). The swing goes to the +y side of the wall in its own frame (rotate with `angle`, mirror with `flip`).
+Drawing (`panel/src/lib/floorplan/openings.ts`, `OpeningsLayer.svelte`, `openings.css`): an exterior door is a thick gap with a heavy leaf and a dashed swing arc, an interior door is a slimmer gap with a lighter leaf and dashed swing arc, a bifold door is a slim gap with a V-shaped folded leaf, a garage door is a wide panel cut into segments, a window is a frame with a centre pane line (and mullions when wide). The swing (or bifold fold) goes to the +y side of the wall in its own frame (rotate with `angle`, mirror with `flip`).
 
 Colour comes from the linked sensor: closed = green, open = amber, open while an alarm is armed (or alarming, or in entry delay) = red and slowly pulsing (no pulsing in low-power mode or with reduced motion), sensor unavailable or not on the bus = grey and dashed, no sensor named = plain outline. On the Home plan openings are drawn quietly and only an open one shows a colour. On the Security tab a tap on an opening shows its name, state, how long it has been in that state and its room.
 

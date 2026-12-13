@@ -31,7 +31,7 @@ namespace Floorboard.Core.Floorplan
         /// <summary>Range of floors[].level (0 = ground, negative = basement).</summary>
         public const int MinLevel = -9, MaxLevel = 99;
         /// <summary>Types of openings[] (doors and windows placed on a floor).</summary>
-        public static readonly string[] OpeningTypes = { "door-exterior", "door-interior", "door-garage", "window" };
+        public static readonly string[] OpeningTypes = { "door-exterior", "door-interior", "door-bifold", "door-garage", "window" };
         private static readonly Regex EntityId = new Regex(@"^[a-z_]+\.[A-Za-z0-9_]+$", RegexOptions.Compiled);
         private static readonly string[] Kinds = { "light", "shade", "media", "thermostat", "lock", "scene" };
         /// <summary>A file name that may be served or written: no path separators, no leading dot, .json or .svg only.</summary>
