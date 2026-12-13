@@ -6,8 +6,8 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 
 | Tab | What you can do |
 |---|---|
-| Overview | version, uptime, source health, counts, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id) |
-| Panel | server-wide default panel style (`glass` or `studio`) and color mode (`dark` or `light`); applies live to `/admin` and open panels following the server default |
+| Overview | version, uptime, source health, counts, **Run Setup Wizard**, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id) |
+| Panel | server-wide default panel style (`glass` or `studio`), color mode (`dark` or `light`), and home view (`plan` or `rooms`); applies live to `/admin` and open panels following the server default |
 | Home Assistant | source (Home Assistant or Crestron Home), address, access token (write-only), **Test connection**, `ha.exclude` rules with a live preview of what they hide |
 | Speakers | the `players.json` list: reorder, rename, remove, add from the Home Assistant media players found, add Plexamp, Plex token (write-only), automatic players |
 | Floor plan | floors (name, level, short label; add a floor from an SVG, with the viewBox read from the file; delete a floor with its rooms and devices), file list, upload an SVG (sanitised), edit `floorplan.json` with validation errors shown, download, delete unused SVGs. Panels reload at once. Placing devices is done in the panel's own edit mode (pencil button, or long-press the level indicator). **Doors and windows** are edited here: see below |
@@ -17,12 +17,23 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 
 The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look and follows the configured `panel.style` and `panel.theme` live (including on the setup and sign-in screens).
 
+## Guided Setup Wizard (`#/setup`)
+
+On a fresh install (when no Home Assistant or Crestron credentials are configured yet and `admin.setupCompleted` is `false`), signing in or setting the initial admin password automatically opens the 6-step **Setup Wizard** at `/admin/#/setup`. You can re-run it anytime from **Overview → Run Setup Wizard**, or exit back to the normal dashboard via **Exit to Admin Dashboard**.
+
+1. **Connect Home Assistant**: enter your Home Assistant URL (with a live Docker `localhost` warning) and long-lived access token; **Test & Connect** validates the connection, saves it, reloads the host live in-process, and shows discovered floor, room, and device counts.
+2. **Rooms & Filter Devices**: groups discovered Home Assistant areas by floor, highlights unassigned entities, and provides click-to-exclude toggles alongside collapsible wildcard exclude patterns (`ha.exclude`, applied live).
+3. **Speakers & TV Now Playing**: lists discovered speakers with one-click checkboxes, automatically suggests same-room TV / Shield / Plex Now Playing links (`tv.appEntities` / `tv.mediaEntities`), and offers an optional Plexamp / Plex token drawer (`players.json`, applied live).
+4. **Floor Plan**: generate a single or multi-floor architectural starter floor plan from Home Assistant in one click (`POST /api/admin/floorplans/starter`), upload one or more custom SVGs with automatic room matching (`POST /api/admin/floorplans/match-svg`), or switch to **Rooms view** (`panel.homeMode: "rooms"`).
+5. **Look & Security**: live-preview **Studio** / **Glass** and **Dark** / **Light** cards (updating the wizard and open panels immediately) plus alarm arm/disarm checkboxes when an alarm panel is detected, then marks setup complete (`POST /api/admin/setup/complete`).
+6. **All Set!**: active configuration summary with direct links to open the panel, place doors & windows, or view the Admin Dashboard.
+
 ### Tab details
 
 | Tab | Cards and fields |
 |---|---|
-| Overview | **Host**: version, uptime, source, source health, counts, speakers, floor plan revision, **Restart host**. **What the source maps**: searchable lists of rooms, lights, scenes, thermostats, media, cameras, alarms and sensors, with entity ids |
-| Panel | **Default theme**: Style (Glass or Studio), Color mode (Dark or Light), **Save defaults** (updates `/admin` and panels following the server default immediately) |
+| Overview | **Host**: version, uptime, source, source health, counts, speakers, floor plan revision, **Run Setup Wizard**, **Restart host**. **What the source maps**: searchable lists of rooms, lights, scenes, thermostats, media, cameras, alarms and sensors, with entity ids |
+| Panel | **Default theme & home screen**: Style (Glass or Studio), Color mode (Dark or Light), Home screen default (Floor plan or Rooms list), **Save defaults** (updates `/admin` and panels following the server default immediately) |
 | Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings** |
 | Speakers | **Speakers on the panel**: reorder, rename (up to 80 characters), remove. **Add from Home Assistant** (**Find media players in Home Assistant**). **Plexamp**: Name, Plexamp address, Plex server address, library, **Add Plexamp**; **Plex token** (**Save Plex token**). **Automatic players**: platforms, patterns never to add. **Save speakers** writes `players.json` |
 | Floor plan | **Floors**, **Doors and windows**, **Add a floor**, **Files**, **Upload an SVG**, **floorplan.json** (Validate, Save floorplan.json, Revert to stored, Download), and a note on placing devices in the panel |
@@ -44,19 +55,18 @@ The Floor plan tab has a "Doors and windows" card that edits `openings[]` (docs/
 - **List**: every opening with its sensor, live state and a warning badge ("no sensor", "sensor not found"); below it the door/window sensors that are not placed yet.
 - **Save doors and windows** writes the document through the same save as "Save floorplan.json" below (validated by the host, previous file kept as `.bak`; panels reload at once). Until then the changes are only in the text box ("Unsaved changes").
 
-## What needs a restart
+## Live reload and restarts
 
 | Change | Effect |
 |---|---|
-| Floor plan JSON and SVG uploads or deletes | **live**: the store bumps its revision and every connected panel is told to reload |
-| Panel defaults (`panel.style`, `panel.theme`) | **live**: saved to `config.json`, updated in memory, applied immediately to `/admin`, and broadcast (`panelDefaults`) to every connected panel with no restart needed |
-| `config.json` settings (source, HA address, excludes, arm/disarm, Crestron host) | restart |
-| Secrets (HA token, Plex token, Crestron login) | restart |
-| `players.json` | restart |
+| Floor plan JSON, starter plan generation, and SVG uploads or deletes | **live**: the store bumps its revision and every connected panel reloads |
+| Panel defaults (`panel.style`, `panel.theme`, `panel.homeMode`) | **live**: saved to `config.json`, updated in memory, applied immediately to `/admin`, and broadcast (`panelDefaults`) to every connected panel |
+| `config.json` settings (source, HA address, excludes, arm/disarm, Crestron host) | **live**: saved to `config.json` and reloaded in-process (`reloaded: true`, `restartNeeded: false`) without restarting the container; panels receive a fresh snapshot automatically |
+| Secrets (HA token, Plex token, Crestron login) | **live**: written atomically and reloaded in-process |
+| `players.json` | **live**: validated, written atomically, and player hub reloaded in-process |
+| `port`, `admin.enabled`, or file paths edited manually in `config.json` | restart |
 
-A banner in the page shows when a restart is pending. **Restart** (banner, or Overview) makes the host exit with code 75 after answering. This is not an in-process
-restart: Docker's restart policy brings it back (`unless-stopped`, `always` and `on-failure` all restart on a non-zero exit; the shipped compose file and Unraid
-template use `unless-stopped`). Run outside Docker, the process simply ends and has to be started again by hand. The page waits and reloads itself.
+A banner in the page appears only if a restart is pending (for example in test/embedded hosts without live reload). **Restart** (banner, or Overview) makes the host exit with code 75 after answering. Docker's restart policy brings it back (`unless-stopped`, `always` and `on-failure` all restart on a non-zero exit; the shipped compose file and Unraid template use `unless-stopped`). Run outside Docker, the process simply ends and has to be started again by hand. The page waits and reloads itself.
 
 ## Security model
 
@@ -79,13 +89,15 @@ All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok
 
 | Route | |
 |---|---|
-| `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth; `GET session` also returns `panel: { style, theme }` so `/admin` matches the configured theme before and after sign-in |
-| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude` (up to 500 patterns), `security.allowArm/allowDisarm`, `crestron.host`, `panel.style` (`"glass"` or `"studio"`), `panel.theme` (`"dark"` or `"light"`) (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. Changing only `panel.style`/`panel.theme` applies live and broadcasts `panelDefaults` to connected panels without setting `restartNeeded`. The reply has the saved `config`, `restartNeeded` and what is `running`. Invalid input is 422 with `errors` |
-| `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets |
+| `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth; `GET session` also returns `configured`, `setupNeeded`, and `panel: { style, theme, homeMode }` so `/admin` matches the configured theme before and after sign-in and auto-launches `#/setup` on first run |
+| `POST setup/connect-ha {url, token?}` | tests Home Assistant live, saves `source: "ha"`, `ha.url`, and `ha-token`, triggers an in-process live reload, and returns `{ok, reloaded, version, location, floors, areas, lights, mediaPlayers, cameras, climate, scenes, alarms, sensors}` |
+| `POST setup/complete` | marks `admin.setupCompleted = true` in `config.json` |
+| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude` (up to 500 patterns), `security.allowArm/allowDisarm`, `crestron.host`, `admin.setupCompleted`, `panel.style` (`"glass"` or `"studio"`), `panel.theme` (`"dark"` or `"light"`), `panel.homeMode` (`"plan"` or `"rooms"`) (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. Updates apply live in-process (`reloaded: true`, `restartNeeded: false`) and broadcast `panelDefaults` / fresh snapshots to connected panels. Invalid input is 422 with `errors` |
+| `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets (reloads live in-process) |
 | `POST test/ha {url, token?}` | connects, authenticates, returns HA version and counts (the stored token is used when `token` is omitted) |
-| `GET/PUT players`, `GET discover/media-players` | speakers (`{players, haAutoPlayers}`; up to 64 players and 256 KB; a `token`, `password`, `secret`, `plexToken` or `apiKey` key is refused); discovery uses a one-off Home Assistant session with the stored token. The Home Assistant lists are cached for 15 s; a failure is 502 |
+| `GET/PUT players`, `GET discover/media-players`, `GET discover/setup?refresh=1` | speakers (`{players, haAutoPlayers}`; up to 64 players and 256 KB; secret-like keys refused; `PUT players` reloads live in-process). `discover/setup` returns full wizard discovery data (`floors`, `areas` with per-domain counts, `unassignedCount`, mapped `entities` with `excluded`, classified `speakers` with `suggestedTv`, `hasAlarm`, and `isSamplePlan`). Home Assistant snapshots are cached for 15 s (bypassed with `?refresh=1`); a failure is 502 |
 | `GET entities`, `GET ha/entities?domain=` | what the source maps; raw Home Assistant entity list with an `excluded` flag |
-| `GET floorplans` (`{rev, files:[{name, size, modified, referenced, kind}], maxSvgKb, maxJsonKb}`), `GET floorplans/<file>` (download), `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `DELETE floorplans/<name>.svg` | floor plans (the SVG that `floorplan.json` uses cannot be deleted) |
+| `GET floorplans` (`{rev, files:[{name, size, modified, referenced, kind}], maxSvgKb, maxJsonKb}`), `GET floorplans/<file>` (download), `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `POST floorplans/starter {replaceSample?}`, `POST floorplans/match-svg {name,svg,floorId?,floorName?,level?,shortLabel?,replaceSample?}`, `DELETE floorplans/<name>.svg` | floor plans; `starter` generates single or multi-floor starter SVGs and initial device placements from Home Assistant floors & areas; `match-svg` sanitizes an uploaded SVG and auto-matches room shapes to Home Assistant areas (the SVG that `floorplan.json` uses cannot be deleted) |
 | `GET security/sensors` | the security sensors the source maps, live: `{id, name, entityId, class, room, online, on, changed}` (used by the doors and windows editor) |
 | `GET status`, `GET logs?lines=200` (1 to 2000), `POST restart` | host: `status` returns version, uptime, source, health, counts, players, floor plan revision and `restartNeeded`; `restart` answers, then the host exits with code 75 about 0.4 s later |
 

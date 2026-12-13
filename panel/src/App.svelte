@@ -19,6 +19,7 @@
   import FloorPlan from './screens/FloorPlan.svelte';
   import RoomsHome from './screens/RoomsHome.svelte';
   import FavouritesRow from './components/FavouritesRow.svelte';
+  import WelcomeSetup from './components/WelcomeSetup.svelte';
   import { store } from './lib/store.svelte';
   import { ui } from './lib/ui.svelte';
   import { favourites } from './lib/favourites.svelte';
@@ -28,6 +29,8 @@
   import { activePlayer, focusRoom, roomMedia, roomThermostats, roomLights, roomScenes } from './lib/model';
 
   const route = $derived(store.route);
+  let dismissedSamplePreview = $state(false);
+  const showWelcome = $derived(store.online && store.hostState !== null && !store.hostState.configured && !dismissedSamplePreview);
   const np = $derived(store.data.players.find((x) => x.online && x.state !== 'stopped' && x.artUrl) ?? store.data.players.find((x) => x.online && x.artUrl));
   const home = $derived(route.page === 'home' || route.page === 'room' || route.page === 'floorplan');
   const nav = $derived(native.nav);
@@ -78,7 +81,12 @@
       {:else}<StatusPage />{/if}
 {/snippet}
 
-{#if ui.studioShell}
+{#if showWelcome}
+  <WelcomeSetup
+    adminEnabled={store.hostState?.adminEnabled ?? false}
+    onPreviewSample={() => { dismissedSamplePreview = true; }}
+  />
+{:else if ui.studioShell}
   <div class="app studio-shell" class:native={nav}>
     <StudioHeader isPlan={plan} />
     {#if !store.online}

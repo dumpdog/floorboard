@@ -36,7 +36,8 @@ namespace Floorboard.Host
             Config cfg;
             try { cfg = Config.Load(dataDir, Log); } catch (Exception ex) { Log("ERR config.json: " + ex.Message); return 2; }
             string www = Opt(a, "--www") ?? Environment.GetEnvironmentVariable("FLOORBOARD_WWW") ?? "/app/www";
-            if (Opt(a, "--port") != null) cfg.Port = int.Parse(Opt(a, "--port"));
+            int? portOverride = null;
+            if (Opt(a, "--port") != null) { portOverride = int.Parse(Opt(a, "--port")); cfg.Port = portOverride.Value; }
             Log("INFO Floorboard Host " + Version + " (core " + typeof(HomeModel).Assembly.GetName().Version.ToString(3) + "), source " + cfg.Source + ", data " + dataDir);
 
             using (var cts = new CancellationTokenSource())
@@ -44,55 +45,51 @@ namespace Floorboard.Host
                 Console.CancelKeyPress += (s, e) => { e.Cancel = true; cts.Cancel(); };
                 using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, ctx => { ctx.Cancel = true; Log("INFO SIGTERM: shutting down"); cts.Cancel(); }))
                 {
-                    // 1. the source
-                    ISourceBundle src;
-                    try { src = cfg.Source == "crestron" ? CrestronWiring.Create(cfg, Log) : cfg.Source == "ha" ? HaWiring.CreateHaSource(cfg, Log) : new EmptySource(cfg.Source, "unknown source '" + cfg.Source + "' (use ha or crestron)", Log); }
-                    catch (Exception ex) { Log("ERR source: " + ex.Message); src = new EmptySource(cfg.Source, "source failed to start: " + ex.Message, Log); }
-
-                    // 2. players (token from plexTokenFile, memory only)
-                    string token = Config.ReadSecret(cfg.PlexTokenFile);
-            Redactor.Register(token); Redactor.Register(Config.ReadSecret(cfg.HaTokenFile));
-            try { var cj = Config.ReadSecret(cfg.CrestronCredentialsFile); if (cj != null) Redactor.Register((string)Newtonsoft.Json.Linq.JObject.Parse(cj)["password"]); } catch (Exception) { }
-                    Log("INFO plex token: " + (token == null ? "none (library, browse and art need it)" : "present (not shown)"));
-                    string playersJson = "[]";
-                    try { if (File.Exists(cfg.PlayersFile)) playersJson = File.ReadAllText(cfg.PlayersFile); else Log("WARN no players file at " + cfg.PlayersFile + ": no players"); } catch (Exception ex) { Log("ERR players file: " + ex.Message); }
-                    string haTok = cfg.Source == "ha" || File.Exists(cfg.HaTokenFile) ? Config.ReadSecret(cfg.HaTokenFile) : null;
-                    var haOpts = string.IsNullOrEmpty(haTok) ? null : new Floorboard.Core.Ha.HaOptions { Url = cfg.HaUrl, Token = haTok, Log = Log };
-                    PlayerHubHook hook;
-                    try { hook = PlayerHubHook.Create(playersJson, _ => token, Log, ha: haOpts); } catch (Exception ex) { Log("ERR players.json: " + ex.Message + " (no players)"); hook = PlayerHubHook.Create("[]", _ => token, Log); }
-
-                    // 3. floor plans (seeded from the sample embedded in Core when empty)
+                    // 1. floor plans (seeded from the sample embedded in Core when empty)
                     var fps = new FloorplanStore(cfg.FloorplansDir, Log); fps.Init();
 
-                    // 4. bus + server
-                    using (hook)
-                    using (var bus = new PanelBus(src.Engine, Log, hook, fps, src.Climate) { FrameDelayMs = 0, PanelDefaults = () => new JObject { ["style"] = cfg.PanelStyle, ["theme"] = cfg.PanelTheme } })
+                    // 2. runtime (source + players + cameras, hot-reloadable)
+                    var runtime = new HostRuntime(dataDir, cfg, fps, portOverride, Log);
+
+                    // 3. bus + server
+                    using (var bus = new PanelBus(runtime.Source.Engine, Log, runtime.Players, fps, runtime.Source.Climate)
                     {
-                        hook.Attach(bus); bus.Start(); hook.Start();
-                        bus.ReadyChanged += r => { if (r) src.OnModelReady(hook); };
-                        var cams = src.Engine as ICameraAccess;
+                        FrameDelayMs = 0,
+                        PanelDefaults = () => runtime.PanelDefaultsJson(),
+                        HostState = () => runtime.HostStateJson(),
+                    })
+                    {
+                        runtime.AttachBus(bus);
+                        bus.Start();
+                        bus.ReadyChanged += r => { if (r) runtime.OnModelReady(); };
+                        runtime.Start(cts.Token);
+
                         AdminApi admin = null;
                         if (cfg.AdminEnabled)
                         {
+                            var account = new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json"));
                             admin = new AdminApi(new AdminContext
                             {
-                                Cfg = cfg, Version = Version, Started = Start, Log = Log, Logs = Ring, Floorplans = fps,
-                                Account = new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json")), Sessions = new SessionStore(), Limiter = new RateLimiter(), Secrets = new SecretStore(cfg),
-                                Model = () => src.Engine.Model, SourceName = () => src.Name, SourceHealth = src.Health, StatusText = () => Status(cfg, src, bus, hook, fps), PlayerCount = () => hook.Configs.Count,
-                                FloorplanChanged = rev => bus.Broadcast(CommandDispatcher.FloorplanMsg(rev, null)),
-                                PanelDefaultsChanged = (style, theme) => bus.Broadcast(Wire.PanelDefaultsMsg(style, theme)),
+                                Cfg = runtime.Config, Version = Version, Started = Start, Log = Log, Logs = Ring, Floorplans = fps,
+                                Account = account, Sessions = new SessionStore(), Limiter = new RateLimiter(), Secrets = new SecretStore(runtime.Config),
+                                Model = () => runtime.Source.Engine.Model, SourceName = () => runtime.Source.Name, SourceHealth = () => runtime.Source.Health(),
+                                StatusText = () => Status(runtime, bus, fps), PlayerCount = () => runtime.Players.Configs.Count,
+                                FloorplanChanged = rev => { bus.Broadcast(CommandDispatcher.FloorplanMsg(rev, null)); runtime.BroadcastHostState(); },
+                                PanelDefaultsChanged = (style, theme) => bus.Broadcast(Wire.PanelDefaultsMsg(style, theme, runtime.Config.PanelHomeMode)),
+                                Reload = () => runtime.ReloadAsync(cts.Token),
+                                IsConfigured = () => runtime.IsConfigured,
+                                IsSamplePlan = () => FloorplanStarter.IsSamplePlan(fps),
                                 Restart = () => { restartRequested = true; cts.Cancel(); },
                             });
-                            Log("INFO admin GUI at /admin (" + (new AdminAccount(Path.Combine(dataDir, "secrets", "admin.json")).IsSet ? "password set" : "no password yet: the first visitor sets it") + ")");
+                            Log("INFO admin GUI at /admin (" + (account.IsSet ? "password set" : "no password yet: the first visitor sets it") + ")");
                         }
                         else Log("INFO admin GUI disabled (admin.enabled is false)");
-                        var server = new HostServer(bus, fps, hook, www, cfg.Port, () => Status(cfg, src, bus, hook, fps), Log, cams == null ? null : new CameraProxy(cams), admin);
-                        var srcTask = Task.Run(() => src.RunAsync(cts.Token));
+
+                        var server = new HostServer(bus, fps, () => runtime.Players, www, cfg.Port, () => Status(runtime, bus, fps), Log, () => runtime.Cameras, admin);
                         try { await server.RunAsync(cts.Token); }
                         catch (Exception ex) { Log("ERR server: " + ex.Message); cts.Cancel(); }
                         cts.Cancel();
-                        try { await Task.WhenAny(srcTask, Task.Delay(3000)); } catch (Exception) { }
-                        src.Dispose();
+                        await runtime.StopAsync(3000);
                     }
                 }
             }
@@ -100,8 +97,9 @@ namespace Floorboard.Host
             return restartRequested ? RestartExitCode : 0;
         }
 
-        static string Status(Config cfg, ISourceBundle src, PanelBus bus, PlayerHubHook hook, FloorplanStore fps)
+        static string Status(HostRuntime runtime, PanelBus bus, FloorplanStore fps)
         {
+            var src = runtime.Source; var hook = runtime.Players;
             var sb = new StringBuilder(); var up = DateTime.UtcNow - Start; var m = src.Engine.Model;
             sb.AppendLine("Floorboard Host " + Version + " (core " + typeof(HomeModel).Assembly.GetName().Version.ToString(3) + ") uptime " + up.ToString(@"d\.hh\:mm\:ss"));
             sb.AppendLine("source: " + src.Name);

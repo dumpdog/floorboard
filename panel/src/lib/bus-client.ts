@@ -1,6 +1,6 @@
 import { encodeFrames, FrameAssembler } from './frames';
 import { applyDelta, applySnapshot, type ModelData } from './model';
-import type { CommandInput, Message, PanelDefaults } from './protocol';
+import type { CommandInput, HostState, Message, PanelDefaults } from './protocol';
 import type { Transport } from './transport';
 
 export interface BusEvents {
@@ -13,8 +13,10 @@ export interface BusEvents {
   browse?(m: Extract<Message, { type: 'browse' }>): void;
   /** The host's floor plan revision (from a snapshot or a `floorplan` message). */
   floorplan?(rev: number): void;
-  /** The host's default style and color mode (from a snapshot or a `panelDefaults` message). */
+  /** The host's default style, color mode, and home view mode (from a snapshot or a `panelDefaults` message). */
   panelDefaults?(d: PanelDefaults): void;
+  /** The host's setup/configuration state (from a snapshot or a `hostState` message, STATE-BUS v1.13). */
+  hostState?(h: HostState): void;
 }
 
 /** Commands longer than this go out as HP1 frames (a serial join is not meant for 100 KB strings). */
@@ -77,9 +79,28 @@ export class BusClient {
         applySnapshot(this.model, m);
         if (typeof m.floorplanRev === 'number') this.ev.floorplan?.(m.floorplanRev);
         if (m.panelDefaults && typeof m.panelDefaults === 'object') this.ev.panelDefaults?.(m.panelDefaults);
+        if (m.hostState && typeof m.hostState === 'object') {
+          this.ev.hostState?.({
+            configured: !!m.hostState.configured,
+            adminEnabled: !!m.hostState.adminEnabled,
+            isSamplePlan: !!m.hostState.isSamplePlan,
+          });
+        }
         break;
       case 'floorplan': if (typeof m.rev === 'number') this.ev.floorplan?.(m.rev); break;
-      case 'panelDefaults': this.ev.panelDefaults?.({ style: m.style, theme: m.theme }); break;
+      case 'panelDefaults': {
+        const pd: PanelDefaults = { style: m.style, theme: m.theme };
+        if (m.homeMode !== undefined) pd.homeMode = m.homeMode;
+        this.ev.panelDefaults?.(pd);
+        break;
+      }
+      case 'hostState':
+        this.ev.hostState?.({
+          configured: !!m.configured,
+          adminEnabled: !!m.adminEnabled,
+          isSamplePlan: !!m.isSamplePlan,
+        });
+        break;
       case 'delta': {
         const r = applyDelta(this.model, m);
         if (r === 'gap' || r === 'unknown' || r === 'notloaded') this.hello();

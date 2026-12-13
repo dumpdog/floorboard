@@ -29,7 +29,7 @@ namespace Floorboard.Core
         }
 
         /// <param name="players">Optional JSON array text for "players" (the media module); default empty.</param>
-        public static string Snapshot(HomeModel m, string players = null, long? floorplanRev = null, JObject panelDefaults = null)
+        public static string Snapshot(HomeModel m, string players = null, long? floorplanRev = null, JObject panelDefaults = null, JObject hostState = null)
         {
             var o = new JObject
             {
@@ -47,12 +47,25 @@ namespace Floorboard.Core
             };
             if (floorplanRev.HasValue) o["floorplanRev"] = floorplanRev.Value;
             if (panelDefaults != null) o["panelDefaults"] = panelDefaults;
+            if (hostState != null) o["hostState"] = hostState;
             return o.ToString(Formatting.None);
         }
 
-        public static string PanelDefaultsMsg(string style, string theme)
+        public static JObject HostStateObj(bool configured, bool adminEnabled, bool isSamplePlan)
         {
-            return new JObject { ["v"] = 1, ["type"] = "panelDefaults", ["style"] = style, ["theme"] = theme }.ToString(Formatting.None);
+            return new JObject { ["configured"] = configured, ["adminEnabled"] = adminEnabled, ["isSamplePlan"] = isSamplePlan };
+        }
+
+        public static string HostStateMsg(bool configured, bool adminEnabled, bool isSamplePlan)
+        {
+            return new JObject { ["v"] = 1, ["type"] = "hostState", ["configured"] = configured, ["adminEnabled"] = adminEnabled, ["isSamplePlan"] = isSamplePlan }.ToString(Formatting.None);
+        }
+
+        public static string PanelDefaultsMsg(string style, string theme, string homeMode = null)
+        {
+            var o = new JObject { ["v"] = 1, ["type"] = "panelDefaults", ["style"] = style, ["theme"] = theme };
+            if (homeMode != null) o["homeMode"] = homeMode;
+            return o.ToString(Formatting.None);
         }
 
         public static string DeltaJson(long seq, IEnumerable<Delta> changes)

@@ -41,7 +41,12 @@
     <span>Last message</span><span>{ago} ({store.messages} received)</span>
     <span>Model</span><span>{d.rooms.length} rooms, {d.lights.length} lights, {d.scenes.length} scenes, {d.media.length} media rooms, {d.thermostats.length} thermostats, {d.players.length} players</span>
   </div>
-  <div class="seg"><button class="btn primary" onclick={() => store.refresh()}><Icon name="refresh" />Refresh from host</button></div>
+  <div class="seg">
+    <button class="btn primary" onclick={() => store.refresh()}><Icon name="refresh" />Refresh from host</button>
+    {#if store.hostState?.adminEnabled}
+      <a class="btn" style="text-decoration:none" href="/admin/" target="_blank" rel="noopener" data-testid="status-open-admin"><Icon name="settings" />Open Admin &amp; Setup</a>
+    {/if}
+  </div>
 </section>
 
 <section class="card">

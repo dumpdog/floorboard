@@ -2,7 +2,7 @@ import { BusClient } from './bus-client';
 import { BrowseController, type BrowseState } from './browse';
 import type { ZoneOp } from './zones';
 import { emptyModel, lightsOnIds, type ModelData } from './model';
-import type { CommandInput } from './protocol';
+import type { CommandInput, HostState } from './protocol';
 import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
 import type { Transport } from './transport';
@@ -56,6 +56,8 @@ class Store {
   readonly recent = new BrowseController(this.recentStates, (c) => this.send(c), undefined, 'r');
   /** Floor plan revision on the host (null until it has said one). */
   floorplanRev = $state<number | null>(null);
+  /** Host setup state (null when the host does not send hostState, e.g. older hosts or mocks). */
+  hostState = $state<HostState | null>(null);
   readonly saves = new SaveTracker();
   /** Set by the floor plan store: called with every revision the host reports. */
   floorplanListener: ((rev: number) => void) | null = null;
@@ -90,7 +92,9 @@ class Store {
       panelDefaults: (d) => {
         if (d.style !== undefined) ui.setServerStyle(d.style);
         if (d.theme !== undefined) this.setServerTheme(d.theme);
+        if (d.homeMode !== undefined) ui.setServerHomeMode(d.homeMode);
       },
+      hostState: (h) => { this.hostState = h; },
       error: (m, reqId) => {
         if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine

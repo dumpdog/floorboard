@@ -4,7 +4,8 @@ import './admin.css';
 import { api, ApiError, onRestartNeeded, onSignedOut } from './api';
 import { clear, field, h, statusLine } from './dom';
 import { adminPage, floorplan, homeAssistant, logs, overview, panelPage, security, speakers, type Shell } from './pages';
-import { resolveAdminTheme, validatePassword } from './logic';
+import { resolveAdminTheme, shouldAutoEnterSetup, validatePassword } from './logic';
+import { setupWizard } from './wizard';
 
 const app = document.getElementById('admin')!;
 const TABS: [string, string, (root: HTMLElement, shell: Shell) => Promise<void>][] = [
@@ -13,6 +14,7 @@ const TABS: [string, string, (root: HTMLElement, shell: Shell) => Promise<void>]
 ];
 
 let restartNeeded = false, banner: HTMLElement | null = null;
+let routeListener: (() => void) | null = null;
 onRestartNeeded(() => { restartNeeded = true; showBanner(); });
 onSignedOut.fn = () => { void start(); };
 
@@ -63,19 +65,34 @@ function authScreen(state: 'setup' | 'login', min: number): void {
 
 async function shellScreen(): Promise<void> {
   clear(app);
+  if (routeListener) { window.removeEventListener('hashchange', routeListener); routeListener = null; }
   const content = h('main', { class: 'page' }); const tabs = h('nav', { class: 'tabs', role: 'tablist' });
+  const exitWizard = h('a', { class: 'small', href: '#/overview', hidden: true, 'data-testid': 'wiz-exit' }, 'Exit to Admin Dashboard');
   banner = h('div', { class: 'banner', hidden: true, role: 'alert' }, h('span', { class: 'grow' }, 'Saved changes need a restart to take effect.'), h('button', { class: 'btn primary', type: 'button', onclick: () => { if (confirm('Restart the host now? Panels reconnect in a few seconds.')) void restart(); } }, 'Restart now'));
-  app.append(h('header', { class: 'top' }, h('div', { class: 'brand' }, 'Floorboard admin'), h('a', { class: 'small', href: '/', target: '_blank', rel: 'noopener' }, 'Open the panel'), tabs), banner, content);
+  app.append(h('header', { class: 'top' }, h('div', { class: 'brand' }, 'Floorboard admin'), exitWizard, h('a', { class: 'small', href: '/', target: '_blank', rel: 'noopener' }, 'Open the panel'), tabs), banner, content);
   let seq = 0;
   async function show(id: string) {
-    const t = TABS.find(x => x[0] === id) || TABS[0]; const mine = ++seq;
+    const mine = ++seq;
+    const isSetup = id === 'setup';
+    tabs.hidden = isSetup;
+    exitWizard.hidden = !isSetup;
+    clear(content);
+    if (isSetup) {
+      content.append(h('h1', { class: 'page-title' }, 'Setup Wizard'));
+      const body = h('div', { class: 'stack' }); content.append(body);
+      try { await setupWizard(body, shell); } catch (e) { if (mine === seq && !(e instanceof ApiError && e.status === 401)) body.append(h('p', { class: 'status bad' }, e instanceof Error ? e.message : String(e))); }
+      showBanner();
+      return;
+    }
+    const t = TABS.find(x => x[0] === id) || TABS[0];
     for (const b of Array.from(tabs.children)) { const on = (b as HTMLElement).dataset.id === t[0]; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }
-    clear(content); content.append(h('h1', { class: 'page-title' }, t[1])); const body = h('div', { class: 'stack' }); content.append(body);
+    content.append(h('h1', { class: 'page-title' }, t[1])); const body = h('div', { class: 'stack' }); content.append(body);
     try { await t[2](body, shell); } catch (e) { if (mine === seq && !(e instanceof ApiError && e.status === 401)) body.append(h('p', { class: 'status bad' }, e instanceof Error ? e.message : String(e))); }
     showBanner();
   }
   for (const [id, label] of TABS) tabs.append(h('button', { class: 'tab', type: 'button', role: 'tab', 'data-id': id, onclick: () => { location.hash = '#/' + id; } }, label));
   const route = () => { void show((location.hash.replace(/^#\/?/, '') || 'overview').split('/')[0]); };
+  routeListener = route;
   window.addEventListener('hashchange', route); route();
   try { const s = await api('GET', 'status'); if (s.restartNeeded) { restartNeeded = true; showBanner(); } } catch { /* shown by the page */ }
 }
@@ -84,7 +101,12 @@ async function start(): Promise<void> {
   try {
     const s = await api('GET', 'session');
     applyAdminTheme(s.panel);
-    if (s.state === 'authenticated') await shellScreen(); else authScreen(s.state, s.minPassword || 8);
+    if (s.state === 'authenticated') {
+      if (shouldAutoEnterSetup(s, location.hash)) location.hash = '#/setup';
+      await shellScreen();
+    } else {
+      authScreen(s.state, s.minPassword || 8);
+    }
   } catch (e) { clear(app); app.append(h('main', { class: 'center' }, h('section', { class: 'card narrow' }, h('h2', { class: 'card-title' }, 'Admin page unavailable'), h('p', { class: 'status bad' }, e instanceof Error ? e.message : String(e)), h('p', { class: 'hint small' }, 'If the host was started with admin.enabled set to false, turn it on in config.json and restart.')))); }
 }
 void start();

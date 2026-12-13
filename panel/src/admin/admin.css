@@ -420,3 +420,297 @@ html[data-style="studio"] .opn-row.on,
 html[data-style="studio"][data-theme="light"] .opn-row.on {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+
+/* ==========================================================================
+   Guided Setup Wizard (#/setup) — styled across Glass/Studio Dark & Light
+   ========================================================================== */
+a.btn { text-decoration: none; }
+a.btn.primary { color: var(--on-accent); }
+
+.wiz-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0 6px;
+}
+.wiz-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glass-1);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  transition: background-color .15s, color .15s, box-shadow .15s;
+}
+.wiz-step-pill:disabled { cursor: default; opacity: .6; }
+.wiz-step-pill.done { color: var(--ink); opacity: 1; }
+.wiz-step-pill.active {
+  color: var(--ink);
+  font-weight: 500;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  opacity: 1;
+}
+.wiz-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--sunken);
+  color: var(--muted);
+}
+.wiz-step-pill.active .wiz-step-num { background: var(--accent); color: var(--on-accent); }
+.wiz-step-pill.done .wiz-step-num { background: var(--ok-soft); color: var(--ok); }
+
+.wiz-tip {
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--sunken);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.wiz-tip.warn {
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+.wiz-help .wiz-ol { margin: 4px 0 10px 20px; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.wiz-help code { font-family: var(--mono); }
+
+.wiz-connected {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--ok-soft);
+  box-shadow: inset 0 0 0 1px var(--ok);
+}
+
+.wiz-floor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--glass-1);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.wiz-room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+.wiz-room-chip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.wiz-room-name { font-weight: 500; margin-bottom: 2px; }
+
+.wiz-ent-row { cursor: pointer; }
+.wiz-ent-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: 0 0 auto; }
+
+.wiz-speaker-card { align-items: flex-start; }
+.wiz-tv-link {
+  flex: 1 0 100%;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wiz-opt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--glass-1);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  transition: box-shadow .15s, background-color .15s;
+}
+.wiz-opt-card.selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.wiz-opt-head { display: flex; flex-direction: column; gap: 4px; }
+.wiz-opt-head .hint { margin: 0; }
+.wiz-upload-form { padding-top: 4px; }
+
+.wiz-look-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.wiz-look-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 0;
+  border-radius: 16px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--glass-1);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  cursor: pointer;
+  transition: box-shadow .15s, transform .15s;
+}
+.wiz-look-card:active { transform: scale(.98); }
+.wiz-look-card.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.wiz-look-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wiz-swatch {
+  flex: 0 0 64px;
+  height: 46px;
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  gap: 5px;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .25);
+}
+.wiz-swatch .sw-rail { width: 10px; border-radius: 4px; }
+.wiz-swatch .sw-body { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.wiz-swatch .sw-bar { height: 8px; border-radius: 4px; }
+.wiz-swatch .sw-tile { flex: 1; border-radius: 5px; }
+.sw-studio { background: #181a1f; }
+.sw-studio .sw-rail { background: #262a31; }
+.sw-studio .sw-bar { background: #30353e; }
+.sw-studio .sw-tile { background: #23272e; border: 1px solid #3c424d; }
+.sw-glass { background: linear-gradient(135deg, #1b2838, #131c29); }
+.sw-glass .sw-rail { background: rgba(255, 255, 255, .14); border-radius: 999px; }
+.sw-glass .sw-bar { background: rgba(255, 255, 255, .18); border-radius: 999px; }
+.sw-glass .sw-tile { background: rgba(255, 255, 255, .10); border-radius: 8px; }
+.sw-dark { background: #14171c; }
+.sw-dark .sw-rail { background: #222730; }
+.sw-dark .sw-bar { background: #2c3340; }
+.sw-dark .sw-tile { background: #1f242d; }
+.sw-light { background: #eef1f5; }
+.sw-light .sw-rail { background: #ffffff; }
+.sw-light .sw-bar { background: #d8dee6; }
+.sw-light .sw-tile { background: #ffffff; border: 1px solid rgba(0, 0, 0, .08); }
+
+.wiz-sec-box {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--glass-1);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+.wiz-done-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--glass-1);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.wiz-done-row .pill.tight { margin-left: 0; }
+.wiz-done-actions { margin-top: 8px; }
+
+.wiz-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+@media (max-width: 640px) {
+  .wiz-look-grid { grid-template-columns: minmax(0, 1fr); }
+  .wiz-step-label { display: none; }
+  .wiz-step-pill.active .wiz-step-label { display: inline; }
+}
+
+/* Wizard theme overrides */
+html[data-theme="light"] .wiz-step-pill,
+html[data-theme="light"] .wiz-floor-group,
+html[data-theme="light"] .wiz-opt-card,
+html[data-theme="light"] .wiz-look-card,
+html[data-theme="light"] .wiz-sec-box,
+html[data-theme="light"] .wiz-done-row {
+  background: rgba(255, 255, 255, .66);
+  box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px rgba(0, 0, 0, .09);
+}
+html[data-theme="light"] .wiz-step-pill.active,
+html[data-theme="light"] .wiz-look-card.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+html[data-theme="light"] .wiz-opt-card.selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+html[data-theme="light"] .wiz-room-chip,
+html[data-theme="light"] .wiz-tv-link {
+  background: rgba(0, 0, 0, .04);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+html[data-style="studio"] .wiz-step-pill,
+html[data-style="studio"] .wiz-floor-group,
+html[data-style="studio"] .wiz-opt-card,
+html[data-style="studio"] .wiz-look-card,
+html[data-style="studio"] .wiz-sec-box,
+html[data-style="studio"] .wiz-done-row {
+  background: var(--glass-2);
+  border-radius: var(--r-tile);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge);
+}
+html[data-style="studio"] .wiz-step-pill { border-radius: var(--r-btn); }
+html[data-style="studio"] .wiz-step-pill.active,
+html[data-style="studio"] .wiz-look-card.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+html[data-style="studio"] .wiz-opt-card.selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+html[data-style="studio"] .wiz-room-chip,
+html[data-style="studio"] .wiz-tv-link {
+  background: var(--sunken);
+  border-radius: var(--r-item);
+}
+
+html[data-style="studio"][data-theme="light"] .wiz-step-pill,
+html[data-style="studio"][data-theme="light"] .wiz-floor-group,
+html[data-style="studio"][data-theme="light"] .wiz-opt-card,
+html[data-style="studio"][data-theme="light"] .wiz-look-card,
+html[data-style="studio"][data-theme="light"] .wiz-sec-box,
+html[data-style="studio"][data-theme="light"] .wiz-done-row {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+html[data-style="studio"][data-theme="light"] .wiz-step-pill.active,
+html[data-style="studio"][data-theme="light"] .wiz-look-card.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+html[data-style="studio"][data-theme="light"] .wiz-opt-card.selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+html[data-style="studio"][data-theme="light"] .wiz-room-chip,
+html[data-style="studio"][data-theme="light"] .wiz-tv-link {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}

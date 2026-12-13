@@ -44,13 +44,17 @@ namespace Floorboard.Host
         /// <summary>Floor plan routes: /api/floorplans/&lt;name&gt; (current).</summary>
         private static readonly string[] FloorplanPrefixes = { "/api/floorplans/" };
 
-        private readonly PanelBus _bus; private readonly FloorplanStore _fp; private readonly PlayerHubHook _hook; private readonly CameraProxy _cameras; private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+        private readonly PanelBus _bus; private readonly FloorplanStore _fp; private readonly Func<PlayerHubHook> _hook; private readonly Func<CameraProxy> _cameras; private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly string _www; private readonly int _port; private readonly Func<string> _status; private readonly Action<string> _log; private readonly AdminApi _admin;
         private int _n;
         public long Requests, NotFound;
 
         public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log, CameraProxy cameras = null, AdminApi admin = null)
-        { _admin = admin; _cameras = cameras; _bus = bus; _fp = fp; _hook = hook; _www = wwwDir; _port = port; _status = status; _log = log; }
+            : this(bus, fp, () => hook, wwwDir, port, status, log, () => cameras, admin)
+        { }
+
+        public HostServer(PanelBus bus, FloorplanStore fp, Func<PlayerHubHook> hook, string wwwDir, int port, Func<string> status, Action<string> log, Func<CameraProxy> cameras, AdminApi admin = null)
+        { _admin = admin; _cameras = cameras ?? (() => null); _bus = bus; _fp = fp; _hook = hook ?? (() => null); _www = wwwDir; _port = port; _status = status; _log = log; }
 
         public async Task RunAsync(CancellationToken ct)
         {
@@ -176,8 +180,9 @@ namespace Floorboard.Host
         private async Task ServeCamera(HttpListenerContext ctx, string path)
         {
             var r = ctx.Response; int id; bool stream;
-            if (_cameras == null || ctx.Request.HttpMethod != "GET" || !CameraRoute.TryParse(path, out id, out stream)) { Interlocked.Increment(ref NotFound); r.StatusCode = 404; r.Close(); return; }
-            int status = await _cameras.ServeAsync(id, stream, type =>
+            var cameras = _cameras();
+            if (cameras == null || ctx.Request.HttpMethod != "GET" || !CameraRoute.TryParse(path, out id, out stream)) { Interlocked.Increment(ref NotFound); r.StatusCode = 404; r.Close(); return; }
+            int status = await cameras.ServeAsync(id, stream, type =>
             {
                 r.StatusCode = 200; r.ContentType = string.IsNullOrEmpty(type) ? (stream ? "multipart/x-mixed-replace" : "image/jpeg") : type;
                 r.AddHeader("Cache-Control", "no-store"); r.SendChunked = true;
@@ -191,8 +196,9 @@ namespace Floorboard.Host
         private async Task ServeArt(HttpListenerResponse r, string path)
         {
             string pid, hash;
-            if (_hook == null || !ArtRoute.TryParse(path, out pid, out hash)) { r.StatusCode = 404; r.Close(); return; }
-            var a = await _hook.GetArtAsync(pid, hash).ConfigureAwait(false);
+            var hook = _hook();
+            if (hook == null || !ArtRoute.TryParse(path, out pid, out hash)) { r.StatusCode = 404; r.Close(); return; }
+            var a = await hook.GetArtAsync(pid, hash).ConfigureAwait(false);
             if (a == null) { r.StatusCode = 404; r.Close(); return; }
             await Send(r, 200, a.ContentType, a.Bytes, ArtRoute.CacheControl);
         }

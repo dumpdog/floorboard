@@ -24,25 +24,26 @@ Tablet / browser --HTTP + WebSocket--> Floorboard host (Docker) --WebSocket API-
 
 ## Quick start (Docker)
 
-1. In Home Assistant, create a long-lived access token (your profile, **Security** tab).
-2. Prepare a data folder:
-   ```sh
-   mkdir -p data/secrets
-   cp samples/config.example.json data/config.json      # set ha.url
-   cp samples/players.example.json data/players.json    # optional: your speakers
-   printf '%s' 'YOUR_TOKEN' > data/secrets/ha-token && chmod 600 data/secrets/ha-token
-   ```
-3. Start it:
+1. Start the container with a persistent `/data` volume:
    ```sh
    docker compose up -d
    ```
+   Or with `docker run`:
+   ```sh
+   docker run -d --name floorboard --restart unless-stopped -p 8095:8095 -v ./data:/data ghcr.io/dumpdog/floorboard:latest
+   ```
    Update later with `docker compose pull && docker compose up -d`. Your `data/` folder is kept. If you built from a clone, or want an AI assistant to do it, see "Updating an existing install" in [AGENTS.md](AGENTS.md).
-4. Open `http://<docker-host>:8095/`.
+2. Open `http://<docker-host>:8095/` in a browser. On first run you will see a **Welcome to Floorboard** screen — click **Open Setup Wizard**.
+3. Set your admin password, then follow the 6-step Setup Wizard:
+   - Connect Home Assistant (address + long-lived access token — applied live with no restart)
+   - Review your detected floors and rooms and hide any unwanted entities
+   - Pick speakers and auto-link TV / Shield / Plex Now Playing
+   - Generate a single or multi-floor starter floor plan from Home Assistant, upload your own SVG(s), or start in **Rooms view**
+   - Pick your default **Studio** or **Glass** theme (Dark or Light) and alarm permissions
 
-Rooms come from Home Assistant **areas**, and devices are matched by entity name. The first start
-uses a sample floor plan: see [docs/FLOORPLAN.md](docs/FLOORPLAN.md) to draw your own.
+Rooms come from Home Assistant **areas** (grouped by Home Assistant **floors** when present). See [docs/ADMIN.md](docs/ADMIN.md) for details on the wizard and admin page, and [docs/FLOORPLAN.md](docs/FLOORPLAN.md) to draw your own SVG floor plan.
 
-After the first start open `http://<host>:8095/admin`, set the admin password and finish the setup in the browser (Home Assistant address and token, speakers, floor plan): see [docs/ADMIN.md](docs/ADMIN.md).
+> **Headless / manual config (optional):** If you prefer to configure Floorboard via files before starting the container, create `data/config.json` from `samples/config.example.json`, optionally copy `samples/players.example.json` to `data/players.json`, and write your Home Assistant token to `data/secrets/ha-token` (`chmod 600`).
 
 Unraid users: see the template and deploy script in [`deploy/`](deploy) and [docs/HOST.md](docs/HOST.md#unraid). Using the panel: [docs/PANEL.md](docs/PANEL.md).
 

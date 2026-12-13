@@ -351,3 +351,232 @@ export function wallSegments(polylines: string[]): [{ x: number; y: number }, { 
   }
   return out;
 }
+
+// ---- Guided Setup Wizard helpers (pure, unit tested) ----
+
+export const WIZARD_STEPS = [
+  'Home Assistant',
+  'Rooms',
+  'Speakers',
+  'Floor plan',
+  'Look',
+  'Ready',
+] as const;
+
+export interface SetupFloor {
+  id: string;
+  name: string;
+  level: number | null;
+}
+
+export interface SetupArea {
+  id: string;
+  name: string;
+  floorId: string;
+  lights: number;
+  thermostats: number;
+  media: number;
+  scenes: number;
+  cameras: number;
+  sensors: number;
+}
+
+export interface DiscoveredSpeaker {
+  entityId: string;
+  name: string;
+  area: string;
+  platform: string;
+  state: string;
+  kind: 'speaker' | 'tv' | 'media_app';
+  configured: boolean;
+  suggestedTv?: { appEntities: string[]; mediaEntities: string[] };
+}
+
+export interface WizardSpeakerSelection {
+  entityId: string;
+  name: string;
+  area: string;
+  platform: string;
+  state: string;
+  included: boolean;
+  linkTv: boolean;
+  suggestedTv?: { appEntities: string[]; mediaEntities: string[] };
+}
+
+/** True when an authenticated session with setupNeeded should auto-enter `#/setup`. */
+export function shouldAutoEnterSetup(
+  session: { state?: string; setupNeeded?: boolean } | null | undefined,
+  hash: string,
+): boolean {
+  if (!session || session.state !== 'authenticated' || session.setupNeeded !== true) return false;
+  const route = (hash || '').replace(/^#\/?/, '').split('/')[0].toLowerCase();
+  return route === '' || route === 'overview';
+}
+
+/** True when a URL points at localhost / loopback, which inside Docker points to the Floorboard container itself. */
+export function isLocalhostUrl(url: string): boolean {
+  const s = url.trim();
+  if (!s) return false;
+  let parsed: URL;
+  try { parsed = new URL(s); } catch { return false; }
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0' || host.startsWith('127.');
+}
+
+/**
+ * Toggle a single entity's excluded state in a pattern list.
+ * When un-excluding an entity that is still matched by a wildcard glob, `coveredByWildcard` is true.
+ */
+export function toggleEntityExclude(
+  patterns: string[],
+  entityId: string,
+  exclude: boolean,
+): { patterns: string[]; coveredByWildcard: boolean } {
+  const target = entityId.trim();
+  const targetLow = target.toLowerCase();
+  if (!target) return { patterns: patterns.slice(), coveredByWildcard: false };
+  if (exclude) {
+    if (matchesAny(patterns, target)) return { patterns: patterns.slice(), coveredByWildcard: false };
+    return { patterns: [...patterns, target], coveredByWildcard: false };
+  }
+  const next = patterns.filter(p => p.trim().toLowerCase() !== targetLow);
+  return { patterns: next, coveredByWildcard: matchesAny(next, target) };
+}
+
+/** Case-insensitive comparison of two exclude pattern lists (ignoring order/whitespace). */
+export function arePatternListsEqual(a: string[], b: string[]): boolean {
+  const norm = (list: string[]) => Array.from(new Set(list.map(s => s.trim().toLowerCase()).filter(Boolean))).sort();
+  const na = norm(a), nb = norm(b);
+  if (na.length !== nb.length) return false;
+  return na.every((v, i) => v === nb[i]);
+}
+
+/** Group Home Assistant areas by HA floor (sorted by level, then name), with a fallback group for unassigned areas. */
+export function groupAreasByFloor(
+  floors: SetupFloor[],
+  areas: SetupArea[],
+): { floor: SetupFloor | null; areas: SetupArea[] }[] {
+  const sortedFloors = [...floors].sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.name.localeCompare(b.name));
+  const byId = new Map<string, { floor: SetupFloor | null; areas: SetupArea[] }>();
+  const groups: { floor: SetupFloor | null; areas: SetupArea[] }[] = [];
+  for (const f of sortedFloors) {
+    const g = { floor: f, areas: [] as SetupArea[] };
+    byId.set(f.id.toLowerCase(), g);
+    groups.push(g);
+  }
+  const other: SetupArea[] = [];
+  for (const a of [...areas].sort((x, y) => x.name.localeCompare(y.name))) {
+    const g = a.floorId ? byId.get(a.floorId.toLowerCase()) : undefined;
+    if (g) g.areas.push(a);
+    else other.push(a);
+  }
+  if (other.length > 0 || groups.length === 0) {
+    groups.push({ floor: null, areas: other });
+  }
+  return groups;
+}
+
+/** Default short label for a floor level (G for 0, B for -1, B2 for -2, level number for positive). */
+export function defaultShortLabelForLevel(level: number | undefined): string {
+  if (level === undefined) return '';
+  if (level < 0) return level === -1 ? 'B' : 'B' + Math.abs(level);
+  if (level === 0) return 'G';
+  return String(level);
+}
+
+/** Build initial speaker selections for Step 3 of the Setup Wizard. */
+export function initialSpeakerSelections(
+  discovered: DiscoveredSpeaker[],
+  existingPlayers: Player[],
+): WizardSpeakerSelection[] {
+  const speakersOnly = discovered.filter(d => d.kind === 'speaker');
+  const existingByEntity = new Map<string, Player>();
+  for (const p of existingPlayers) {
+    if (p.kind === 'ha' && typeof p.entityId === 'string' && p.entityId) {
+      existingByEntity.set(p.entityId.toLowerCase(), p);
+    }
+  }
+  const anyConfigured = speakersOnly.some(d => d.configured || existingByEntity.has(d.entityId.toLowerCase()))
+    || existingByEntity.size > 0;
+
+  return speakersOnly.map(d => {
+    const existing = existingByEntity.get(d.entityId.toLowerCase());
+    const hasSuggested = !!d.suggestedTv && ((d.suggestedTv.appEntities?.length ?? 0) > 0 || (d.suggestedTv.mediaEntities?.length ?? 0) > 0);
+    return {
+      entityId: d.entityId,
+      name: existing?.name || d.name || d.entityId,
+      area: d.area,
+      platform: d.platform,
+      state: d.state,
+      included: anyConfigured ? (d.configured || !!existing) : true,
+      linkTv: hasSuggested || (existing ? hasPlayerTv(existing) : false),
+      suggestedTv: hasSuggested ? d.suggestedTv : undefined,
+    };
+  });
+}
+
+/** Build the `PUT /api/admin/players` payload from the wizard's speaker checkboxes, TV links, and auto-add toggle. */
+export function buildWizardPlayersPayload(
+  existingPlayers: Player[],
+  selections: WizardSpeakerSelection[],
+  autoAdd: boolean,
+  existingAuto: Record<string, unknown> | null,
+): { players: Player[]; haAutoPlayers?: Record<string, unknown> } {
+  const byEntity = new Map<string, WizardSpeakerSelection>();
+  for (const s of selections) byEntity.set(s.entityId.toLowerCase(), s);
+
+  const seen = new Set<string>();
+  let out: Player[] = [];
+
+  for (const p of existingPlayers) {
+    if (p.kind !== 'ha' || typeof p.entityId !== 'string') {
+      out.push({ ...p });
+      continue;
+    }
+    const key = p.entityId.toLowerCase();
+    const sel = byEntity.get(key);
+    if (!sel) {
+      out.push({ ...p });
+      continue;
+    }
+    seen.add(key);
+    if (!sel.included) continue;
+    let next: Player = { ...p, name: sel.name || p.name || sel.entityId };
+    if (sel.linkTv) {
+      if (!hasPlayerTv(next) && sel.suggestedTv) {
+        next = setPlayerTv(next, {
+          appEntities: sel.suggestedTv.appEntities,
+          mediaEntities: sel.suggestedTv.mediaEntities,
+        });
+      }
+    } else if (hasPlayerTv(next)) {
+      next = setPlayerTv(next, { appEntities: [], mediaEntities: [] });
+    }
+    out.push(next);
+  }
+
+  for (const sel of selections) {
+    const key = sel.entityId.toLowerCase();
+    if (!sel.included || seen.has(key)) continue;
+    out = addHaPlayer(out, { entityId: sel.entityId, name: sel.name });
+    if (sel.linkTv && sel.suggestedTv) {
+      const idx = out.length - 1;
+      out[idx] = setPlayerTv(out[idx], {
+        appEntities: sel.suggestedTv.appEntities,
+        mediaEntities: sel.suggestedTv.mediaEntities,
+      });
+    }
+  }
+
+  const body: { players: Player[]; haAutoPlayers?: Record<string, unknown> } = { players: out };
+  if (autoAdd) {
+    const prevPlats = Array.isArray(existingAuto?.platforms) ? (existingAuto!.platforms as string[]) : [];
+    const prevExclude = Array.isArray(existingAuto?.exclude) ? (existingAuto!.exclude as string[]) : [];
+    body.haAutoPlayers = {
+      ...(existingAuto || {}),
+      platforms: prevPlats.length > 0 ? prevPlats : ['sonos', 'linkplay'],
+      exclude: prevExclude,
+    };
+  }
+  return body;
+}

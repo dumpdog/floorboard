@@ -67,8 +67,8 @@ namespace Floorboard.Host.Admin
     {
         public string Source, HaUrl, CrestronHost;
         public List<string> HaExclude;
-        public bool? AllowArm, AllowDisarm;
-        public string PanelStyle, PanelTheme;
+        public bool? AllowArm, AllowDisarm, SetupCompleted;
+        public string PanelStyle, PanelTheme, PanelHomeMode;
         public bool NeedsRestart { get { return Source != null || HaUrl != null || HaExclude != null || AllowArm != null || AllowDisarm != null || CrestronHost != null; } }
     }
 
@@ -87,8 +87,8 @@ namespace Floorboard.Host.Admin
                 ["security"] = new JObject { ["allowArm"] = c.AllowArm, ["allowDisarm"] = c.AllowDisarm },
                 ["crestron"] = new JObject { ["host"] = c.CrestronHost },
                 ["port"] = c.Port, ["playersFile"] = c.PlayersFile, ["floorplansDir"] = c.FloorplansDir,
-                ["admin"] = new JObject { ["enabled"] = c.AdminEnabled },
-                ["panel"] = new JObject { ["style"] = c.PanelStyle, ["theme"] = c.PanelTheme },
+                ["admin"] = new JObject { ["enabled"] = c.AdminEnabled, ["setupCompleted"] = c.SetupCompleted },
+                ["panel"] = new JObject { ["style"] = c.PanelStyle, ["theme"] = c.PanelTheme, ["homeMode"] = c.PanelHomeMode },
             };
         }
 
@@ -147,6 +147,13 @@ namespace Floorboard.Host.Admin
                 string h = cr["host"].Type == JTokenType.String ? ((string)cr["host"]).Trim() : null;
                 if (h == null || (h != "" && !HostName.IsMatch(h))) errs.Add("crestron.host must be a host name or IP address (optionally :port)"); else edit.CrestronHost = h;
             }
+            var adm = body["admin"] as JObject;
+            if (body["admin"] != null && adm == null) errs.Add("admin must be an object");
+            if (adm != null && adm["setupCompleted"] != null)
+            {
+                if (adm["setupCompleted"].Type != JTokenType.Boolean) errs.Add("admin.setupCompleted must be true or false");
+                else edit.SetupCompleted = (bool)adm["setupCompleted"];
+            }
             var pan = body["panel"] as JObject;
             if (body["panel"] != null && pan == null) errs.Add("panel must be an object");
             if (pan != null)
@@ -162,6 +169,12 @@ namespace Floorboard.Host.Admin
                 {
                     string s = th.Type == JTokenType.String ? Config.NormalizePanelTheme((string)th) : null;
                     if (s == null) errs.Add("panel.theme must be \"dark\" or \"light\""); else edit.PanelTheme = s;
+                }
+                var hm = pan["homeMode"];
+                if (hm != null)
+                {
+                    string s = hm.Type == JTokenType.String ? Config.NormalizePanelHomeMode((string)hm) : null;
+                    if (s == null) errs.Add("panel.homeMode must be \"plan\" or \"rooms\""); else edit.PanelHomeMode = s;
                 }
             }
             return errs;
@@ -213,11 +226,17 @@ namespace Floorboard.Host.Admin
                 var cr = j["crestron"] as JObject; if (cr == null) j["crestron"] = cr = new JObject();
                 cr["host"] = e.CrestronHost;
             }
-            if (e.PanelStyle != null || e.PanelTheme != null)
+            if (e.SetupCompleted != null)
+            {
+                var adm = j["admin"] as JObject; if (adm == null) j["admin"] = adm = new JObject();
+                adm["setupCompleted"] = e.SetupCompleted.Value;
+            }
+            if (e.PanelStyle != null || e.PanelTheme != null || e.PanelHomeMode != null)
             {
                 var pan = j["panel"] as JObject; if (pan == null) j["panel"] = pan = new JObject();
                 if (e.PanelStyle != null) pan["style"] = e.PanelStyle;
                 if (e.PanelTheme != null) pan["theme"] = e.PanelTheme;
+                if (e.PanelHomeMode != null) pan["homeMode"] = e.PanelHomeMode;
             }
             string text = j.ToString(Formatting.Indented) + "\n";
             SecureFile.WriteAtomic(path, new UTF8Encoding(false).GetBytes(text), true, false);

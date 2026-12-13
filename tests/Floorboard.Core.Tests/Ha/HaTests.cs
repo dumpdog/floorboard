@@ -354,5 +354,55 @@ namespace Floorboard.Core.Tests.Ha
                 Assert.Equal("on", (string)m["power"]); Assert.Equal("discrete", (string)m["volumeControl"]); Assert.StartsWith("g", (string)m["groupId"]);
             }
         }
+
+        [Fact]
+        public void HaAdminClientBuildPopulatesFloorsAndAreaDetails()
+        {
+            var cfg = JObject.Parse("{\"version\":\"2026.5.0\",\"location_name\":\"Maple House\"}");
+            var floors = JArray.Parse("["
+                + "{\"floor_id\":\"basement\",\"name\":\"Basement\",\"level\":-1},"
+                + "{\"floor_id\":\"upstairs\",\"name\":\"Upstairs\",\"level\":1},"
+                + "{\"floor_id\":\"ground\",\"name\":\"Ground Floor\",\"level\":0},"
+                + "{\"floor_id\":\"attic\",\"name\":\"Attic\",\"level\":null}"
+                + "]");
+            var areas = JArray.Parse("["
+                + "{\"area_id\":\"living\",\"name\":\"Living Room\",\"floor_id\":\"ground\"},"
+                + "{\"area_id\":\"bedroom\",\"name\":\"Primary Bedroom\",\"floor_id\":\"upstairs\"},"
+                + "{\"area_id\":\"garage\",\"name\":\"Garage\",\"floor_id\":null}"
+                + "]");
+            var devices = JArray.Parse("[{\"id\":\"dev1\",\"area_id\":\"living\"}]");
+            var entities = JArray.Parse("[{\"entity_id\":\"light.living_lamp\",\"device_id\":\"dev1\",\"platform\":\"hue\"}]");
+            var states = JArray.Parse("[{\"entity_id\":\"light.living_lamp\",\"state\":\"on\",\"attributes\":{\"friendly_name\":\"Living Lamp\"}}]");
+
+            var snap = HaAdminClient.Build(cfg, states, areas, devices, entities, floors);
+            Assert.Equal("2026.5.0", snap.Version);
+            Assert.Equal("Maple House", snap.LocationName);
+            Assert.Equal(new[] { "Garage", "Living Room", "Primary Bedroom" }, snap.Areas);
+
+            Assert.Equal(4, snap.Floors.Count);
+            Assert.Equal("upstairs", snap.Floors[0].FloorId);
+            Assert.Equal(1, snap.Floors[0].Level);
+            // level 0 and null-level (treated as 0) sorted alphabetically by Name
+            Assert.Equal("attic", snap.Floors[1].FloorId);
+            Assert.Null(snap.Floors[1].Level);
+            Assert.Equal("ground", snap.Floors[2].FloorId);
+            Assert.Equal(0, snap.Floors[2].Level);
+            Assert.Equal("basement", snap.Floors[3].FloorId);
+            Assert.Equal(-1, snap.Floors[3].Level);
+
+            Assert.Equal(3, snap.AreaDetails.Count);
+            var living = Assert.Single(snap.AreaDetails, a => a.AreaId == "living");
+            Assert.Equal("Living Room", living.Name);
+            Assert.Equal("ground", living.FloorId);
+            var bedroom = Assert.Single(snap.AreaDetails, a => a.AreaId == "bedroom");
+            Assert.Equal("upstairs", bedroom.FloorId);
+            var garage = Assert.Single(snap.AreaDetails, a => a.AreaId == "garage");
+            Assert.Equal("", garage.FloorId);
+
+            // 5-argument overload still compiles and produces empty Floors
+            var compat = HaAdminClient.Build(cfg, states, areas, devices, entities);
+            Assert.Empty(compat.Floors);
+            Assert.Equal(3, compat.AreaDetails.Count);
+        }
     }
 }

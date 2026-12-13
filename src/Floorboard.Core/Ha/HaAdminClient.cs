@@ -14,11 +14,26 @@ namespace Floorboard.Core.Ha
         public bool Disabled, Hidden;
     }
 
+    /// <summary>One Home Assistant floor from config/floor_registry/list.</summary>
+    public sealed class HaFloorInfo
+    {
+        public string FloorId = "", Name = "";
+        public int? Level;
+    }
+
+    /// <summary>One Home Assistant area with its optional floor assignment from config/area_registry/list.</summary>
+    public sealed class HaAreaInfo
+    {
+        public string AreaId = "", Name = "", FloorId = "";
+    }
+
     /// <summary>Everything the admin GUI needs from one short-lived Home Assistant session.</summary>
     public sealed class HaSnapshot
     {
         public string Version = "", LocationName = "";
         public List<string> Areas = new List<string>();
+        public List<HaFloorInfo> Floors = new List<HaFloorInfo>();
+        public List<HaAreaInfo> AreaDetails = new List<HaAreaInfo>();
         public List<HaEntityInfo> Entities = new List<HaEntityInfo>();
         public int Count(string domain) { return Entities.Count(e => e.Domain == domain && !e.Disabled); }
     }
@@ -37,11 +52,12 @@ namespace Floorboard.Core.Ha
                     var reader = conn.ReadLoopAsync(cts.Token);
                     var cfg = await conn.CallAsync(new JObject { ["type"] = "get_config" }, cts.Token).ConfigureAwait(false) as JObject ?? new JObject();
                     var states = await conn.CallAsync(new JObject { ["type"] = "get_states" }, cts.Token).ConfigureAwait(false) as JArray ?? new JArray();
+                    var floors = await Optional(conn, "config/floor_registry/list", cts.Token);
                     var areas = await Optional(conn, "config/area_registry/list", cts.Token);
                     var devices = await Optional(conn, "config/device_registry/list", cts.Token);
                     var entities = await Optional(conn, "config/entity_registry/list", cts.Token);
                     conn.Dispose();
-                    return Build(cfg, states, areas, devices, entities);
+                    return Build(cfg, states, areas, devices, entities, floors);
                 }
             }
         }
@@ -55,9 +71,37 @@ namespace Floorboard.Core.Ha
         /// <summary>Pure part of <see cref="FetchAsync"/> (also used by tests): merge the HA payloads into a snapshot.</summary>
         public static HaSnapshot Build(JObject config, JArray states, JArray areas, JArray devices, JArray entities)
         {
+            return Build(config, states, areas, devices, entities, null);
+        }
+
+        /// <summary>Pure part of <see cref="FetchAsync"/> (also used by tests): merge the HA payloads (including floors) into a snapshot.</summary>
+        public static HaSnapshot Build(JObject config, JArray states, JArray areas, JArray devices, JArray entities, JArray floors)
+        {
             var snap = new HaSnapshot { Version = Str(config, "version"), LocationName = Str(config, "location_name") };
+            foreach (var f in floors ?? new JArray())
+            {
+                var o = f as JObject; if (o == null) continue;
+                string fid = Str(o, "floor_id"), fn = Str(o, "name");
+                if (fid == "") continue;
+                int? level = null;
+                var lv = o["level"];
+                if (lv != null && lv.Type == JTokenType.Integer) level = (int)lv;
+                snap.Floors.Add(new HaFloorInfo { FloorId = fid, Name = fn == "" ? fid : fn, Level = level });
+            }
+            snap.Floors = snap.Floors.OrderByDescending(f => f.Level ?? 0).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
             var areaName = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var a in areas ?? new JArray()) { var o = a as JObject; if (o == null) continue; string id = Str(o, "area_id"), n = Str(o, "name"); if (id != "") areaName[id] = n; }
+            foreach (var a in areas ?? new JArray())
+            {
+                var o = a as JObject; if (o == null) continue;
+                string id = Str(o, "area_id"), n = Str(o, "name"), fid = Str(o, "floor_id");
+                if (id != "")
+                {
+                    areaName[id] = n;
+                    snap.AreaDetails.Add(new HaAreaInfo { AreaId = id, Name = n, FloorId = fid });
+                }
+            }
+            snap.AreaDetails = snap.AreaDetails.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
             snap.Areas = areaName.Values.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
             var deviceArea = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var d in devices ?? new JArray()) { var o = d as JObject; if (o == null) continue; string id = Str(o, "id"), a = Str(o, "area_id"); if (id != "" && a != "") deviceArea[id] = a; }

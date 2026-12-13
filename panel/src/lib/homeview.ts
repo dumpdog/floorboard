@@ -1,4 +1,8 @@
 import type { FormFactor } from './formfactor';
+import { parseHomeMode, type HomeMode } from './style';
+
+export type { HomeMode };
+export { parseHomeMode };
 
 export type HomeView = 'rooms' | 'plan';
 export const HOME_VIEW_KEY = 'fb_home_view';
@@ -17,7 +21,13 @@ export function parseHomeViews(raw: string | null | undefined): Partial<Record<F
   } catch { return {}; }
 }
 
-export function resolveHomeView(f: FormFactor, stored: Partial<Record<FormFactor, HomeView>>): HomeView {
+export function resolveHomeView(
+  f: FormFactor,
+  stored: Partial<Record<FormFactor, HomeView>>,
+  serverHomeMode?: HomeMode | null,
+): HomeView {
+  // When the host defaults to Rooms view, every form factor (including tablets) opens to Rooms unless explicitly overridden locally.
+  if (serverHomeMode === 'rooms') return stored[f] ?? 'rooms';
   // the tablet has no toggle: it always shows the plan
   return f === 'tablet' ? 'plan' : stored[f] ?? defaultHomeView(f);
 }

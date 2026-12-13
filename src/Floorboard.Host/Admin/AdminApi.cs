@@ -44,6 +44,9 @@ namespace Floorboard.Host.Admin
         public Func<HomeModel> Model; public Func<string> SourceName, SourceHealth, StatusText; public Func<int> PlayerCount;
         public Action<long> FloorplanChanged = rev => { };
         public Action<string, string> PanelDefaultsChanged = (style, theme) => { };
+        public Func<Task> Reload;
+        public Func<bool> IsConfigured;
+        public Func<bool> IsSamplePlan;
         public Action Restart = () => { };
         public int RestartDelayMs = 400;
         /// <summary>Test seam: fetch the Home Assistant snapshot. Default: <see cref="HaAdminClient"/>.</summary>
@@ -66,7 +69,7 @@ namespace Floorboard.Host.Admin
 
         public bool RestartNeeded { get { return _restartNeeded; } }
 
-        public static int BodyLimit(string path) { return path != null && path.StartsWith(Prefix + "floorplans/svg", StringComparison.Ordinal) ? MaxSvgBody : MaxBody; }
+        public static int BodyLimit(string path) { return path != null && (path.StartsWith(Prefix + "floorplans/svg", StringComparison.Ordinal) || path.StartsWith(Prefix + "floorplans/match-svg", StringComparison.Ordinal)) ? MaxSvgBody : MaxBody; }
 
         // ------------------------------------------------------------------ responses
         private static AdminResponse Json(int status, JToken j)
@@ -122,15 +125,20 @@ namespace Floorboard.Host.Admin
             if (route == "logout" && m == "POST") { _c.Sessions.Revoke(r.Cookie); var o = Ok(); Cookie(o, "", r.IsSecure); return o; }
             if (route == "password" && m == "POST") return ChangePassword(r);
 
+            // ---- setup wizard
+            if (route == "setup/connect-ha" && m == "POST") return await PostSetupConnectHa(r).ConfigureAwait(false);
+            if (route == "setup/complete" && m == "POST") return PostSetupComplete();
+
             // ---- settings
-            if (route == "config") { if (m == "GET") return GetConfig(); if (m == "PUT") return PutConfig(r); }
+            if (route == "config") { if (m == "GET") return GetConfig(); if (m == "PUT") return await PutConfig(r).ConfigureAwait(false); }
             if (route == "secrets" && m == "GET") return Ok(new JObject { ["secrets"] = _c.Secrets.Status() });
-            if (route.StartsWith("secret/", StringComparison.Ordinal) && m == "PUT") return PutSecret(route.Substring(7), r);
+            if (route.StartsWith("secret/", StringComparison.Ordinal) && m == "PUT") return await PutSecret(route.Substring(7), r).ConfigureAwait(false);
             if (route == "test/ha" && m == "POST") return await TestHa(r).ConfigureAwait(false);
 
             // ---- speakers
-            if (route == "players") { if (m == "GET") return Ok(PlayersEditor.Read(_c.Cfg.PlayersFile)); if (m == "PUT") return PutPlayers(r); }
+            if (route == "players") { if (m == "GET") return Ok(PlayersEditor.Read(_c.Cfg.PlayersFile)); if (m == "PUT") return await PutPlayers(r).ConfigureAwait(false); }
             if (route == "discover/media-players" && m == "GET") return await DiscoverMedia().ConfigureAwait(false);
+            if (route == "discover/setup" && m == "GET") return await DiscoverSetup(r).ConfigureAwait(false);
 
             // ---- what the source maps
             if (route == "entities" && m == "GET") return await Entities().ConfigureAwait(false);
@@ -141,6 +149,8 @@ namespace Floorboard.Host.Admin
             if (route == "floorplans" && m == "GET") return ListFloorplans();
             if (route == "floorplans/validate" && m == "POST") { string e = FloorplanStore.ValidateJson(Encoding.UTF8.GetString(r.Body)); return e == null ? Ok() : Json(200, new JObject { ["ok"] = false, ["error"] = e }); }
             if (route == "floorplans/svg" && m == "POST") return PostSvg(r);
+            if (route == "floorplans/starter" && m == "POST") return await PostFloorplanStarter(r).ConfigureAwait(false);
+            if (route == "floorplans/match-svg" && m == "POST") return await PostMatchSvg(r).ConfigureAwait(false);
             if (route.StartsWith("floorplans/", StringComparison.Ordinal))
             {
                 string name = route.Substring(11);
@@ -167,15 +177,30 @@ namespace Floorboard.Host.Admin
         }
 
         // ------------------------------------------------------------------ auth
+        private bool IsConfiguredNow()
+        {
+            if (_c.IsConfigured != null) return _c.IsConfigured();
+            return HostRuntime.HasSourceCredentials(_c.Cfg);
+        }
+
+        private bool IsSamplePlanNow()
+        {
+            return _c.IsSamplePlan != null ? _c.IsSamplePlan() : FloorplanStarter.IsSamplePlan(_c.Floorplans);
+        }
+
         private AdminResponse Session(AdminRequest r)
         {
             string state = !_c.Account.IsSet ? "setup" : _c.Sessions.Validate(r.Cookie) ? "authenticated" : "login";
+            bool configured = IsConfiguredNow();
+            bool setupNeeded = !_c.Cfg.SetupCompleted && !configured;
             return Json(200, new JObject
             {
                 ["state"] = state,
                 ["header"] = Csrf.Header,
                 ["minPassword"] = PasswordHasher.MinLength,
-                ["panel"] = new JObject { ["style"] = _c.Cfg.PanelStyle, ["theme"] = _c.Cfg.PanelTheme },
+                ["configured"] = configured,
+                ["setupNeeded"] = setupNeeded,
+                ["panel"] = new JObject { ["style"] = _c.Cfg.PanelStyle, ["theme"] = _c.Cfg.PanelTheme, ["homeMode"] = _c.Cfg.PanelHomeMode },
             });
         }
 
@@ -233,15 +258,17 @@ namespace Floorboard.Host.Admin
         // ------------------------------------------------------------------ config and secrets
         private Config Saved() { return Config.Load(_c.Cfg.DataDir, _ => { }); }
 
-        private AdminResponse GetConfig()
+        private AdminResponse GetConfig(bool? reloaded = null)
         {
             Config saved; try { saved = Saved(); } catch (Exception ex) { return Err(500, "config.json is not readable: " + ex.Message); }
             var j = ConfigEditor.View(saved); j["port"] = _c.Cfg.Port; j["playersFile"] = _c.Cfg.PlayersFile; j["floorplansDir"] = _c.Cfg.FloorplansDir;
             var running = ConfigEditor.View(_c.Cfg);
-            return Ok(new JObject { ["config"] = j, ["restartNeeded"] = _restartNeeded, ["running"] = new JObject { ["source"] = running["source"], ["haUrl"] = _c.Cfg.HaUrl } });
+            var res = new JObject { ["config"] = j, ["restartNeeded"] = _restartNeeded, ["running"] = new JObject { ["source"] = running["source"], ["haUrl"] = _c.Cfg.HaUrl } };
+            if (reloaded.HasValue) res["reloaded"] = reloaded.Value;
+            return Ok(res);
         }
 
-        private AdminResponse PutConfig(AdminRequest r)
+        private async Task<AdminResponse> PutConfig(AdminRequest r)
         {
             ConfigEdit edit; var errs = ConfigEditor.Parse(Body(r) as JObject, out edit);
             Config saved = null; if (errs.Count == 0) { try { saved = Saved(); } catch (Exception ex) { return Err(500, "config.json is not readable: " + ex.Message); } errs = ConfigEditor.CheckResult(saved, edit); }
@@ -250,16 +277,37 @@ namespace Floorboard.Host.Admin
             catch (Exception ex) { return Err(500, "could not write config.json: " + Redactor.Apply(ex.Message)); }
             if (edit.PanelStyle != null) _c.Cfg.PanelStyle = edit.PanelStyle;
             if (edit.PanelTheme != null) _c.Cfg.PanelTheme = edit.PanelTheme;
-            if (edit.PanelStyle != null || edit.PanelTheme != null)
+            if (edit.PanelHomeMode != null) _c.Cfg.PanelHomeMode = edit.PanelHomeMode;
+            if (edit.SetupCompleted != null) _c.Cfg.SetupCompleted = edit.SetupCompleted.Value;
+            if (edit.PanelStyle != null || edit.PanelTheme != null || edit.PanelHomeMode != null)
             {
                 var cb = _c.PanelDefaultsChanged; if (cb != null) cb(_c.Cfg.PanelStyle, _c.Cfg.PanelTheme);
             }
-            if (edit.NeedsRestart) { _restartNeeded = true; Invalidate(); }
+            bool reloaded = false;
+            if (edit.NeedsRestart)
+            {
+                Invalidate();
+                if (_c.Reload != null)
+                {
+                    if (edit.Source != null) _c.Cfg.Source = edit.Source;
+                    if (edit.HaUrl != null) _c.Cfg.HaUrl = edit.HaUrl;
+                    if (edit.HaExclude != null) _c.Cfg.HaExclude = new List<string>(edit.HaExclude);
+                    if (edit.AllowArm != null) _c.Cfg.AllowArm = edit.AllowArm.Value;
+                    if (edit.AllowDisarm != null) _c.Cfg.AllowDisarm = edit.AllowDisarm.Value;
+                    if (edit.CrestronHost != null) _c.Cfg.CrestronHost = edit.CrestronHost;
+                    await _c.Reload().ConfigureAwait(false);
+                    reloaded = true;
+                }
+                else
+                {
+                    _restartNeeded = true;
+                }
+            }
             _c.Log("INFO admin: config.json saved (previous kept as config.json.bak)");
-            return GetConfig();
+            return GetConfig(reloaded);
         }
 
-        private AdminResponse PutSecret(string name, AdminRequest r)
+        private async Task<AdminResponse> PutSecret(string name, AdminRequest r)
         {
             var b = Body(r) as JObject; if (b == null) return Err(400, "body must be a JSON object");
             string err;
@@ -267,8 +315,80 @@ namespace Floorboard.Host.Admin
             else if (name == "crestron") err = _c.Secrets.SetCrestron(Str(b, "user"), Str(b, "password"));
             else return Err(404, "unknown secret");
             if (err != null) return Err(400, err);
-            _restartNeeded = true; Invalidate(); _c.Log("INFO admin: secret '" + name + "' replaced (value not shown)");
-            return Ok(new JObject { ["secrets"] = _c.Secrets.Status(), ["restartNeeded"] = true });
+            Invalidate();
+            bool reloaded = false;
+            if (_c.Reload != null) { await _c.Reload().ConfigureAwait(false); reloaded = true; }
+            else _restartNeeded = true;
+            _c.Log("INFO admin: secret '" + name + "' replaced (value not shown)");
+            return Ok(new JObject { ["secrets"] = _c.Secrets.Status(), ["restartNeeded"] = _restartNeeded, ["reloaded"] = reloaded });
+        }
+
+        private async Task<AdminResponse> PostSetupConnectHa(AdminRequest r)
+        {
+            var b = Body(r) as JObject; if (b == null) return Err(400, "body must be a JSON object");
+            string url = Str(b, "url") ?? SavedHaUrl();
+            string e = ConfigEditor.CheckUrl((url ?? "").Trim()); if (e != null) return Err(422, "url " + e);
+            url = url.Trim().TrimEnd('/');
+
+            string rawToken = Str(b, "token");
+            bool suppliedToken = !string.IsNullOrWhiteSpace(rawToken);
+            string token = suppliedToken ? rawToken.Trim() : Config.ReadSecret(_c.Cfg.HaTokenFile);
+            if (string.IsNullOrEmpty(token)) return Err(409, "no Home Assistant token is stored yet: enter one first");
+            Redactor.Register(token);
+
+            HaSnapshot snap;
+            try
+            {
+                snap = await _c.HaFetch(new HaOptions { Url = url, Token = token, CallTimeout = TimeSpan.FromSeconds(10) }, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                return Json(200, new JObject { ["ok"] = false, ["error"] = Redactor.Apply(HaError(ex)) });
+            }
+
+            if (suppliedToken)
+            {
+                string tokErr = _c.Secrets.SetToken("ha-token", token);
+                if (tokErr != null) return Json(200, new JObject { ["ok"] = false, ["error"] = tokErr });
+            }
+
+            try { ConfigEditor.Save(_c.Cfg.DataDir, new ConfigEdit { Source = "ha", HaUrl = url }); }
+            catch (Exception ex) { return Err(500, "could not write config.json: " + Redactor.Apply(ex.Message)); }
+
+            _c.Cfg.Source = "ha";
+            _c.Cfg.HaUrl = url;
+            lock (_cacheLock) { _snap = snap; _snapAt = _c.Now(); _snapUrl = url; }
+
+            bool reloaded = false;
+            if (_c.Reload != null) { await _c.Reload().ConfigureAwait(false); reloaded = true; }
+            else _restartNeeded = true;
+
+            _c.Log("INFO admin: Home Assistant connected and saved via setup wizard (" + snap.Areas.Count + " areas, " + snap.Floors.Count + " floors)");
+            return Ok(new JObject
+            {
+                ["reloaded"] = reloaded,
+                ["restartNeeded"] = _restartNeeded,
+                ["version"] = snap.Version,
+                ["location"] = snap.LocationName,
+                ["floors"] = snap.Floors.Count,
+                ["areas"] = snap.Areas.Count,
+                ["lights"] = snap.Count("light"),
+                ["mediaPlayers"] = snap.Count("media_player"),
+                ["cameras"] = snap.Count("camera"),
+                ["climate"] = snap.Count("climate"),
+                ["scenes"] = snap.Count("scene"),
+                ["alarms"] = snap.Count("alarm_control_panel"),
+                ["sensors"] = snap.Count("binary_sensor"),
+            });
+        }
+
+        private AdminResponse PostSetupComplete()
+        {
+            try { ConfigEditor.Save(_c.Cfg.DataDir, new ConfigEdit { SetupCompleted = true }); }
+            catch (Exception ex) { return Err(500, "could not write config.json: " + Redactor.Apply(ex.Message)); }
+            _c.Cfg.SetupCompleted = true;
+            _c.Log("INFO admin: setup marked complete");
+            return Ok();
         }
 
         private static string Str(JObject o, string k) { var v = o[k]; return v != null && v.Type == JTokenType.String ? (string)v : null; }
@@ -350,6 +470,148 @@ namespace Floorboard.Host.Admin
             return Ok(new JObject { ["players"] = arr });
         }
 
+        private async Task<AdminResponse> DiscoverSetup(AdminRequest r)
+        {
+            string refresh = (r.Query["refresh"] ?? "").Trim();
+            if (refresh == "1" || string.Equals(refresh, "true", StringComparison.OrdinalIgnoreCase)) Invalidate();
+
+            HaSnapshot s;
+            try { s = await Snapshot().ConfigureAwait(false); }
+            catch (InvalidOperationException ex) { return Err(502, ex.Message); }
+
+            List<string> exclude;
+            try { exclude = Saved().HaExclude; }
+            catch (Exception) { exclude = new List<string>(); }
+
+            var floors = new JArray(s.Floors.Select(f => new JObject
+            {
+                ["id"] = f.FloorId,
+                ["name"] = f.Name,
+                ["level"] = f.Level.HasValue ? (JToken)f.Level.Value : JValue.CreateNull(),
+            }));
+
+            var areaDetails = s.AreaDetails != null && s.AreaDetails.Count > 0
+                ? s.AreaDetails
+                : s.Areas.Select(a => new HaAreaInfo { AreaId = FloorplanStarter.Slug(a, "area"), Name = a, FloorId = "" }).ToList();
+
+            var mappedNonDisabled = s.Entities.Where(e => !e.Disabled && FloorplanStarter.MappedDomains.Contains(e.Domain)).ToList();
+            var included = mappedNonDisabled.Where(e => !GlobRules.Matches(exclude, e.EntityId)).ToList();
+
+            var areas = new JArray(areaDetails.Select(a =>
+            {
+                var inArea = included.Where(e => string.Equals(e.Area, a.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                return new JObject
+                {
+                    ["id"] = a.AreaId,
+                    ["name"] = a.Name,
+                    ["floorId"] = a.FloorId,
+                    ["lights"] = inArea.Count(e => e.Domain == "light"),
+                    ["thermostats"] = inArea.Count(e => e.Domain == "climate"),
+                    ["media"] = inArea.Count(e => e.Domain == "media_player"),
+                    ["scenes"] = inArea.Count(e => e.Domain == "scene"),
+                    ["cameras"] = inArea.Count(e => e.Domain == "camera"),
+                    ["sensors"] = inArea.Count(e => e.Domain == "binary_sensor"),
+                };
+            }));
+
+            int unassignedCount = included.Count(e => string.IsNullOrEmpty(e.Area));
+
+            var entities = new JArray(mappedNonDisabled.Select(e => new JObject
+            {
+                ["entityId"] = e.EntityId,
+                ["name"] = e.Name,
+                ["domain"] = e.Domain,
+                ["area"] = e.Area,
+                ["platform"] = e.Platform,
+                ["state"] = e.State,
+                ["excluded"] = GlobRules.Matches(exclude, e.EntityId),
+            }));
+
+            var havePlayers = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pl in (PlayersEditor.Read(_c.Cfg.PlayersFile)["players"] as JArray) ?? new JArray())
+            {
+                var eid = (string)pl["entityId"];
+                if (!string.IsNullOrEmpty(eid)) havePlayers.Add(eid);
+            }
+
+            var mediaPlayers = s.Entities.Where(e => e.Domain == "media_player" && !e.Disabled).ToList();
+            var remotes = s.Entities.Where(e => e.Domain == "remote" && !e.Disabled).ToList();
+            var kindByEntity = mediaPlayers.ToDictionary(e => e.EntityId, FloorplanStarter.ClassifyMediaPlayer, StringComparer.Ordinal);
+
+            var speakers = new JArray();
+            foreach (var mp in mediaPlayers)
+            {
+                string kind = kindByEntity[mp.EntityId];
+                var item = new JObject
+                {
+                    ["entityId"] = mp.EntityId,
+                    ["name"] = mp.Name,
+                    ["area"] = mp.Area,
+                    ["platform"] = mp.Platform,
+                    ["state"] = mp.State,
+                    ["kind"] = kind,
+                    ["configured"] = havePlayers.Contains(mp.EntityId),
+                };
+
+                if (kind == "speaker" && !string.IsNullOrEmpty(mp.Area))
+                {
+                    string areaNorm = FloorplanStarter.NormalizeRoomKey(mp.Area);
+                    var appEntities = new List<string>();
+                    var mediaEntities = new List<string>();
+
+                    foreach (var other in mediaPlayers)
+                    {
+                        if (other.EntityId == mp.EntityId) continue;
+                        string okind = kindByEntity[other.EntityId];
+                        bool sameArea = string.Equals(other.Area, mp.Area, StringComparison.OrdinalIgnoreCase);
+
+                        if (okind == "tv" && sameArea)
+                        {
+                            appEntities.Add(other.EntityId);
+                        }
+                        else if (okind == "media_app")
+                        {
+                            bool matchesAreaName = !string.IsNullOrEmpty(areaNorm) && (
+                                FloorplanStarter.NormalizeRoomKey(other.EntityId).Contains(areaNorm)
+                                || FloorplanStarter.NormalizeRoomKey(other.Name).Contains(areaNorm));
+                            if (sameArea || (string.IsNullOrEmpty(other.Area) && matchesAreaName))
+                                mediaEntities.Add(other.EntityId);
+                        }
+                    }
+
+                    foreach (var rem in remotes)
+                    {
+                        if (string.Equals(rem.Area, mp.Area, StringComparison.OrdinalIgnoreCase))
+                            appEntities.Add(rem.EntityId);
+                    }
+
+                    if (appEntities.Count > 0 || mediaEntities.Count > 0)
+                    {
+                        item["suggestedTv"] = new JObject
+                        {
+                            ["appEntities"] = new JArray(appEntities.Distinct(StringComparer.Ordinal)),
+                            ["mediaEntities"] = new JArray(mediaEntities.Distinct(StringComparer.Ordinal)),
+                        };
+                    }
+                }
+
+                speakers.Add(item);
+            }
+
+            return Ok(new JObject
+            {
+                ["version"] = s.Version,
+                ["location"] = s.LocationName,
+                ["floors"] = floors,
+                ["areas"] = areas,
+                ["unassignedCount"] = unassignedCount,
+                ["entities"] = entities,
+                ["speakers"] = speakers,
+                ["hasAlarm"] = s.Count("alarm_control_panel") > 0,
+                ["isSamplePlan"] = IsSamplePlanNow(),
+            });
+        }
+
         // ------------------------------------------------------------------ what the source maps
         private async Task<AdminResponse> Entities()
         {
@@ -396,13 +658,16 @@ namespace Floorboard.Host.Admin
         }
 
         // ------------------------------------------------------------------ players
-        private AdminResponse PutPlayers(AdminRequest r)
+        private async Task<AdminResponse> PutPlayers(AdminRequest r)
         {
             string json; var errs = PlayersEditor.Validate(Body(r), out json);
             if (errs.Count > 0) return Err(422, "players.json was not saved", errs);
             try { PlayersEditor.Save(_c.Cfg.PlayersFile, json); } catch (Exception ex) { return Err(500, "could not write players.json: " + Redactor.Apply(ex.Message)); }
-            _restartNeeded = true; _c.Log("INFO admin: players.json saved (previous kept as players.json.bak)");
-            var o = PlayersEditor.Read(_c.Cfg.PlayersFile); o["ok"] = true; o["restartNeeded"] = true; return Json(200, o);
+            bool reloaded = false;
+            if (_c.Reload != null) { await _c.Reload().ConfigureAwait(false); reloaded = true; }
+            else _restartNeeded = true;
+            _c.Log("INFO admin: players.json saved (previous kept as players.json.bak)");
+            var o = PlayersEditor.Read(_c.Cfg.PlayersFile); o["ok"] = true; o["restartNeeded"] = _restartNeeded; o["reloaded"] = reloaded; return Json(200, o);
         }
 
         // ------------------------------------------------------------------ floor plans
@@ -441,6 +706,75 @@ namespace Floorboard.Host.Admin
             var res = _c.Floorplans.SaveSvg(name, Str(b, "svg"));
             if (!res.Ok) return Err(422, res.Error);
             _c.FloorplanChanged(res.Rev); return Ok(new JObject { ["rev"] = res.Rev, ["name"] = name });
+        }
+
+        private async Task<AdminResponse> PostFloorplanStarter(AdminRequest r)
+        {
+            bool replaceSample = true;
+            var b = Body(r) as JObject;
+            if (b != null && b["replaceSample"] != null && b["replaceSample"].Type == JTokenType.Boolean)
+                replaceSample = (bool)b["replaceSample"];
+
+            HaSnapshot s;
+            try { s = await Snapshot().ConfigureAwait(false); }
+            catch (InvalidOperationException ex) { return Err(502, ex.Message); }
+
+            List<string> exclude;
+            try { exclude = Saved().HaExclude; }
+            catch (Exception) { exclude = new List<string>(); }
+
+            var res = FloorplanStarter.Generate(_c.Floorplans, s, exclude, replaceSample);
+            if (!res.Ok) return Err(422, res.Error);
+            _c.FloorplanChanged(res.Rev);
+            _c.Log("INFO admin: generated starter floor plan (" + res.Floors.Count + " floor(s), " + res.Rooms + " room(s), " + res.Devices + " device(s))");
+            return Ok(new JObject { ["rev"] = res.Rev, ["floors"] = res.Floors, ["rooms"] = res.Rooms, ["devices"] = res.Devices });
+        }
+
+        private async Task<AdminResponse> PostMatchSvg(AdminRequest r)
+        {
+            var b = Body(r) as JObject;
+            if (b == null) return Err(400, "body must be a JSON object");
+
+            string name = Str(b, "name") ?? "";
+            string svg = Str(b, "svg");
+            string floorId = Str(b, "floorId") ?? "";
+            string floorName = Str(b, "floorName") ?? "";
+            string shortLabel = Str(b, "shortLabel") ?? "";
+            int level = 0;
+            if (b["level"] != null && b["level"].Type != JTokenType.Null)
+            {
+                if (b["level"].Type != JTokenType.Integer) return Err(422, "level must be a whole number");
+                level = (int)b["level"];
+            }
+            bool replaceSample = true;
+            if (b["replaceSample"] != null && b["replaceSample"].Type == JTokenType.Boolean)
+                replaceSample = (bool)b["replaceSample"];
+
+            IEnumerable<string> areas;
+            try
+            {
+                var snap = await Snapshot().ConfigureAwait(false);
+                areas = snap.Areas;
+            }
+            catch (InvalidOperationException)
+            {
+                var m = _c.Model != null ? _c.Model() : null;
+                areas = m != null ? m.Rooms.Select(x => x.Name) : Enumerable.Empty<string>();
+            }
+
+            var res = FloorplanStarter.MatchAndSaveSvg(_c.Floorplans, name, svg, floorId, floorName, level, shortLabel, replaceSample, areas);
+            if (!res.Ok) return Err(422, res.Error);
+            _c.FloorplanChanged(res.Rev);
+            _c.Log("INFO admin: uploaded & matched SVG '" + res.File + "' for floor '" + res.FloorId + "' (" + res.MatchedRooms.Count + " room(s) matched)");
+            return Ok(new JObject
+            {
+                ["rev"] = res.Rev,
+                ["floorId"] = res.FloorId,
+                ["file"] = res.File,
+                ["viewBox"] = res.ViewBox,
+                ["matchedRooms"] = res.MatchedRooms,
+                ["unmatchedAreas"] = res.UnmatchedAreas,
+            });
         }
 
         private AdminResponse DeleteFloorplan(string name)

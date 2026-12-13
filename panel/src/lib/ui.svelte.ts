@@ -3,7 +3,7 @@ import { HOME_VIEW_KEY, parseHomeViews, resolveHomeView, storeHomeView, type Hom
 import { DEFAULT_TABLET, TABLET_KEY, parseLayout, parseTabletPrefs, resolveLayout, type SidePanelMode, type TabletLayout, type TabletPrefs } from './layout';
 import { isIosBrowser } from './platform';
 import { parseSetting, resolveLowPower, type LowPowerSetting } from './lowpower';
-import { STYLE_KEY, parseStyle, resolveStyle, type StyleTheme } from './style';
+import { STYLE_KEY, parseHomeMode, parseStyle, resolveStyle, type HomeMode, type StyleTheme } from './style';
 
 export type Popup =
   | { t: 'room'; roomId: number }
@@ -27,8 +27,13 @@ class Ui {
   form = $state<FormFactor>('tablet');
   private forced: FormFactor | null = null;
   private homeViews = $state<Partial<Record<FormFactor, HomeView>>>({});
-  /** Rooms list or floor plan on Home: the stored choice for this form factor, else its default. */
-  get homeView(): HomeView { return resolveHomeView(this.form, this.homeViews); }
+  /** Host-wide default home view mode (from `panelDefaults.homeMode`, STATE-BUS v1.13). */
+  serverHomeMode = $state<HomeMode | null>(null);
+  /** Rooms list or floor plan on Home: the stored choice for this form factor, else the server/form default. */
+  get homeView(): HomeView { return resolveHomeView(this.form, this.homeViews, this.serverHomeMode); }
+  setServerHomeMode(m: string | null | undefined): void {
+    this.serverHomeMode = parseHomeMode(m);
+  }
   setHomeView(v: HomeView): void {
     let raw: string | null = null; try { raw = localStorage.getItem(HOME_VIEW_KEY); } catch { /* storage may be blocked */ }
     const next = storeHomeView(raw, this.form, v);

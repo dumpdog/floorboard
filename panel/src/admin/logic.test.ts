@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
-import { addFloor, addHaPlayer, addPlexamp, deleteFloor, floorContents, floorId, hasPlayerTv, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv, svgViewBox, updateFloor, type PlanDoc, formatBytes, formatUptime, globToRegExp, healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId, validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord, unplacedDoorSensors, updateOpening, wallSegments } from './logic';
+import {
+  addFloor, addHaPlayer, addPlexamp, arePatternListsEqual, buildWizardPlayersPayload, defaultShortLabelForLevel, deleteFloor, floorContents, floorId,
+  groupAreasByFloor, hasPlayerTv, initialSpeakerSelections, isLocalhostUrl, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv,
+  shouldAutoEnterSetup, svgViewBox, toggleEntityExclude, updateFloor, type DiscoveredSpeaker, type PlanDoc, formatBytes, formatUptime, globToRegExp,
+  healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId,
+  validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord,
+  unplacedDoorSensors, updateOpening, wallSegments,
+} from './logic';
 
 describe('exclude patterns', () => {
   it('matches like the host: case-insensitive, * wildcard, whole id', () => {
@@ -271,5 +278,154 @@ describe('admin theme resolution', () => {
     expect(resolveAdminTheme({ style: 'studio', theme: 'dark' })).toEqual({ style: 'studio', theme: 'dark' });
     expect(resolveAdminTheme({ style: 'glass', theme: 'light' })).toEqual({ style: 'glass', theme: 'light' });
     expect(resolveAdminTheme({ style: 'unknown', theme: 123 })).toEqual({ style: 'glass', theme: 'dark' });
+  });
+});
+
+describe('setup wizard helpers', () => {
+  it('auto-enters #/setup only when authenticated, setupNeeded is true, and hash is empty or overview', () => {
+    expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: true }, '')).toBe(true);
+    expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: true }, '#/')).toBe(true);
+    expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: true }, '#/overview')).toBe(true);
+    expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: true }, '#/floorplan')).toBe(false);
+    expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: true }, '#/setup')).toBe(false);
+    expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: false }, '')).toBe(false);
+    expect(shouldAutoEnterSetup({ state: 'login', setupNeeded: true }, '')).toBe(false);
+    expect(shouldAutoEnterSetup(null, '')).toBe(false);
+  });
+
+  it('detects localhost and loopback addresses for Docker warning', () => {
+    expect(isLocalhostUrl('http://localhost:8123')).toBe(true);
+    expect(isLocalhostUrl('https://LOCALHOST:8123')).toBe(true);
+    expect(isLocalhostUrl('http://127.0.0.1:8123')).toBe(true);
+    expect(isLocalhostUrl('http://127.0.1.1:8123')).toBe(true);
+    expect(isLocalhostUrl('http://[::1]:8123')).toBe(true);
+    expect(isLocalhostUrl('http://0.0.0.0:8123')).toBe(true);
+    expect(isLocalhostUrl('http://homeassistant.local:8123')).toBe(false);
+    expect(isLocalhostUrl('http://192.168.1.50:8123')).toBe(false);
+    expect(isLocalhostUrl('not a url')).toBe(false);
+    expect(isLocalhostUrl('')).toBe(false);
+  });
+
+  it('toggles single entity excludes and detects wildcard coverage', () => {
+    let r = toggleEntityExclude([], 'light.test_bulb', true);
+    expect(r).toEqual({ patterns: ['light.test_bulb'], coveredByWildcard: false });
+    // adding again is idempotent
+    expect(toggleEntityExclude(r.patterns, 'light.test_bulb', true).patterns).toEqual(['light.test_bulb']);
+    // removing exact entry
+    r = toggleEntityExclude(r.patterns, 'LIGHT.TEST_BULB', false);
+    expect(r).toEqual({ patterns: [], coveredByWildcard: false });
+    // un-excluding an entity still matched by a wildcard glob reports coveredByWildcard
+    r = toggleEntityExclude(['light.*_test', 'light.lamp_test'], 'light.lamp_test', false);
+    expect(r.patterns).toEqual(['light.*_test']);
+    expect(r.coveredByWildcard).toBe(true);
+    // excluding an entity already covered by wildcard does not duplicate
+    expect(toggleEntityExclude(['light.*_test'], 'light.lamp_test', true).patterns).toEqual(['light.*_test']);
+  });
+
+  it('compares exclude pattern lists case-insensitively regardless of order', () => {
+    expect(arePatternListsEqual(['light.a', 'switch.b'], ['SWITCH.B', 'light.a'])).toBe(true);
+    expect(arePatternListsEqual(['light.a'], ['light.b'])).toBe(false);
+    expect(arePatternListsEqual([], [''])).toBe(true);
+  });
+
+  it('groups areas by floor level and computes default short labels', () => {
+    const floors = [
+      { id: 'upper', name: 'Upper Floor', level: 1 },
+      { id: 'ground', name: 'Ground Floor', level: 0 },
+      { id: 'basement', name: 'Basement', level: -1 },
+    ];
+    const mkArea = (id: string, name: string, floorId: string) => ({
+      id, name, floorId, lights: 1, thermostats: 0, media: 0, scenes: 0, cameras: 0, sensors: 0,
+    });
+    const groups = groupAreasByFloor(floors, [
+      mkArea('bed', 'Bedroom', 'upper'),
+      mkArea('kit', 'Kitchen', 'ground'),
+      mkArea('liv', 'Living Room', 'ground'),
+      mkArea('gar', 'Garage', ''),
+    ]);
+    expect(groups.map(g => g.floor?.id ?? null)).toEqual(['basement', 'ground', 'upper', null]);
+    expect(groups[1].areas.map(a => a.name)).toEqual(['Kitchen', 'Living Room']);
+    expect(groups[3].areas.map(a => a.name)).toEqual(['Garage']);
+
+    expect(defaultShortLabelForLevel(0)).toBe('G');
+    expect(defaultShortLabelForLevel(-1)).toBe('B');
+    expect(defaultShortLabelForLevel(-2)).toBe('B2');
+    expect(defaultShortLabelForLevel(2)).toBe('2');
+    expect(defaultShortLabelForLevel(undefined)).toBe('');
+  });
+
+  it('initializes speaker selections and builds players.json payloads with TV Now Playing links', () => {
+    const discovered: DiscoveredSpeaker[] = [
+      {
+        entityId: 'media_player.living_room_sonos',
+        name: 'Living Room Sonos',
+        area: 'Living Room',
+        platform: 'sonos',
+        state: 'idle',
+        kind: 'speaker',
+        configured: false,
+        suggestedTv: {
+          appEntities: ['media_player.living_room_shield'],
+          mediaEntities: ['media_player.plex_living_room'],
+        },
+      },
+      {
+        entityId: 'media_player.kitchen_sonos',
+        name: 'Kitchen Sonos',
+        area: 'Kitchen',
+        platform: 'sonos',
+        state: 'idle',
+        kind: 'speaker',
+        configured: false,
+      },
+      {
+        entityId: 'media_player.living_room_shield',
+        name: 'Living Room Shield',
+        area: 'Living Room',
+        platform: 'androidtv_remote',
+        state: 'idle',
+        kind: 'tv',
+        configured: false,
+      },
+    ];
+
+    // None configured yet -> all speakers pre-checked, TV link pre-checked where suggested
+    const fresh = initialSpeakerSelections(discovered, []);
+    expect(fresh).toHaveLength(2);
+    expect(fresh.map(s => [s.entityId, s.included, s.linkTv])).toEqual([
+      ['media_player.living_room_sonos', true, true],
+      ['media_player.kitchen_sonos', true, false],
+    ]);
+
+    // Build payload with Plexamp preserved + autoAdd enabled
+    const existing = [{ id: 'plexamp', name: 'Plexamp', kind: 'plexamp', url: 'http://plexamp.local:32500' }];
+    const payload = buildWizardPlayersPayload(existing, fresh, true, null);
+    expect(payload.players).toHaveLength(3);
+    expect(payload.players[0].id).toBe('plexamp');
+    expect(payload.players[1]).toMatchObject({
+      kind: 'ha',
+      entityId: 'media_player.living_room_sonos',
+      tv: {
+        appEntities: ['media_player.living_room_shield'],
+        mediaEntities: ['media_player.plex_living_room'],
+      },
+    });
+    expect('tv' in payload.players[2]).toBe(false);
+    expect(payload.haAutoPlayers).toEqual({ platforms: ['sonos', 'linkplay'], exclude: [] });
+
+    // Re-running when one speaker is already configured pre-checks only configured speakers
+    const configuredDisc = discovered.map(d => d.entityId === 'media_player.kitchen_sonos' ? { ...d, configured: true } : d);
+    const rerun = initialSpeakerSelections(configuredDisc, [payload.players[2]]);
+    expect(rerun.map(s => [s.entityId, s.included])).toEqual([
+      ['media_player.living_room_sonos', false],
+      ['media_player.kitchen_sonos', true],
+    ]);
+
+    // Unchecking TV link clears tv config, and autoAdd=false omits haAutoPlayers
+    const unlinked = fresh.map(s => ({ ...s, linkTv: false, included: s.entityId === 'media_player.living_room_sonos' }));
+    const payload2 = buildWizardPlayersPayload(payload.players, unlinked, false, payload.haAutoPlayers || null);
+    expect(payload2.players.map(p => p.id)).toEqual(['plexamp', 'living_room_sonos']);
+    expect('tv' in payload2.players[1]).toBe(false);
+    expect('haAutoPlayers' in payload2).toBe(false);
   });
 });

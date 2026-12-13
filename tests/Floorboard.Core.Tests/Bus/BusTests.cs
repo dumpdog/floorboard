@@ -293,5 +293,82 @@ namespace Floorboard.Core.Tests.Bus
             Assert.Equal("light", (string)JObject.Parse(bus.SnapshotJson())["panelDefaults"]["theme"]);
             bus.Dispose();
         }
+
+        [Fact]
+        public void WireSnapshotIncludesHostStateAndPanelDefaultsHomeMode()
+        {
+            var m = new HomeModel();
+            var withoutHostState = JObject.Parse(Wire.Snapshot(m));
+            Assert.Null(withoutHostState["hostState"]);
+
+            var hs = Wire.HostStateObj(true, true, false);
+            var pd = new JObject { ["style"] = "studio", ["theme"] = "light", ["homeMode"] = "rooms" };
+            var withHostState = JObject.Parse(Wire.Snapshot(m, null, 4, pd, hs));
+            Assert.True((bool)withHostState["hostState"]["configured"]);
+            Assert.True((bool)withHostState["hostState"]["adminEnabled"]);
+            Assert.False((bool)withHostState["hostState"]["isSamplePlan"]);
+            Assert.Equal("rooms", (string)withHostState["panelDefaults"]["homeMode"]);
+
+            var hsMsg = JObject.Parse(Wire.HostStateMsg(false, true, true));
+            Assert.Equal(1, (int)hsMsg["v"]);
+            Assert.Equal("hostState", (string)hsMsg["type"]);
+            Assert.False((bool)hsMsg["configured"]);
+            Assert.True((bool)hsMsg["adminEnabled"]);
+            Assert.True((bool)hsMsg["isSamplePlan"]);
+
+            var pdWithoutHomeMode = JObject.Parse(Wire.PanelDefaultsMsg("glass", "dark"));
+            Assert.Null(pdWithoutHomeMode["homeMode"]);
+            var pdWithHomeMode = JObject.Parse(Wire.PanelDefaultsMsg("glass", "dark", "rooms"));
+            Assert.Equal("rooms", (string)pdWithHomeMode["homeMode"]);
+        }
+
+        [Fact]
+        public async Task SwapRuntimeSwitchesEngineAndPlayersWithoutDisconnectingClients()
+        {
+            var oldHome = new FakeHome();
+            var bus = new PanelBus(oldHome) { FrameDelayMs = 0 };
+            bool configured = false;
+            bus.HostState = () => Wire.HostStateObj(configured, true, true);
+            int readyFired = 0;
+            bus.ReadyChanged += r => { if (r) readyFired++; };
+            bus.Start();
+
+            var client = new Cl { Name = "panel-1" };
+            bus.AddClient(client);
+
+            var newHome = new FakeHome();
+            newHome.Model.Upsert(new Room { Id = 777, Name = "Sunroom" });
+            newHome.Model.Upsert(new Light { Id = 888, Name = "Sunroom Sconce", RoomId = 777, On = true, Level = 0.75 });
+            configured = true;
+
+            bus.SwapRuntime(newHome, null, null);
+            Assert.Equal(1, bus.ClientCount);
+            Assert.True(readyFired >= 1);
+
+            Assert.True(await Until(() => client.Messages().Any(m => (string)m["type"] == "snapshot")));
+            var snap = client.Messages().Last(m => (string)m["type"] == "snapshot");
+            Assert.Contains(snap["rooms"], r => (string)r["name"] == "Sunroom");
+            Assert.Contains(snap["lights"], l => (int)l["id"] == 888);
+            Assert.True((bool)snap["hostState"]["configured"]);
+
+            // Mutations to the old engine must NOT emit deltas anymore
+            int beforeCount = client.Messages().Count;
+            oldHome.Model.Upsert(new Light { Id = 53430, Name = "Kitchen Ceiling", RoomId = 52515, On = false, Level = 0.0 });
+            await Task.Delay(60);
+            Assert.Equal(beforeCount, client.Messages().Count);
+
+            // Mutations to the new engine MUST emit deltas
+            newHome.Model.Upsert(new Light { Id = 888, Name = "Sunroom Sconce", RoomId = 777, On = false, Level = 0.25 });
+            Assert.True(await Until(() => client.Messages().Any(m => (string)m["type"] == "delta")));
+            var delta = client.Messages().Last(m => (string)m["type"] == "delta");
+            Assert.Contains(delta["changes"], ch => (int)ch["id"] == 888 && (string)ch["prop"] == "level" && (double)ch["value"] == 0.25);
+
+            // Commands from the still-connected client route to the new engine
+            await bus.OnCommandAsync(client, "{\"cmd\":\"light.on\",\"id\":888}");
+            Assert.Contains("on 888", newHome.Writes);
+            Assert.Empty(oldHome.Writes);
+
+            bus.Dispose();
+        }
     }
 }

@@ -55,11 +55,38 @@ describe('BusClient', () => {
   });
 
   it('delivers panelDefaults from both snapshots and live panelDefaults messages', () => {
-    const t = new Fake(); const defaults: Array<{ style?: string; theme?: string }> = [];
+    const t = new Fake(); const defaults: Array<{ style?: string; theme?: string; homeMode?: string }> = [];
     const c = new BusClient(t, emptyModel(), { panelDefaults: (d) => defaults.push(d) }); c.start();
     for (const f of frames(1, JSON.stringify({ ...snapshot, panelDefaults: { style: 'studio', theme: 'light' } }))) t.h.onFrame(f);
     for (const f of frames(2, JSON.stringify({ v: 1, type: 'panelDefaults', style: 'glass', theme: 'dark' }))) t.h.onFrame(f);
     expect(defaults).toEqual([{ style: 'studio', theme: 'light' }, { style: 'glass', theme: 'dark' }]);
+  });
+
+  it('delivers hostState and panelDefaults.homeMode from snapshots and live broadcasts (v1.13)', () => {
+    const t = new Fake();
+    const defaults: Array<{ style?: string; theme?: string; homeMode?: string }> = [];
+    const states: Array<{ configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }> = [];
+    const c = new BusClient(t, emptyModel(), {
+      panelDefaults: (d) => defaults.push(d),
+      hostState: (h) => states.push(h),
+    });
+    c.start();
+    for (const f of frames(1, JSON.stringify({
+      ...snapshot,
+      panelDefaults: { style: 'studio', theme: 'dark', homeMode: 'rooms' },
+      hostState: { configured: false, adminEnabled: true, isSamplePlan: true },
+    }))) t.h.onFrame(f);
+    for (const f of frames(2, JSON.stringify({ v: 1, type: 'hostState', configured: true, adminEnabled: true, isSamplePlan: false }))) t.h.onFrame(f);
+    for (const f of frames(3, JSON.stringify({ v: 1, type: 'panelDefaults', style: 'studio', theme: 'light', homeMode: 'plan' }))) t.h.onFrame(f);
+
+    expect(states).toEqual([
+      { configured: false, adminEnabled: true, isSamplePlan: true },
+      { configured: true, adminEnabled: true, isSamplePlan: false },
+    ]);
+    expect(defaults).toEqual([
+      { style: 'studio', theme: 'dark', homeMode: 'rooms' },
+      { style: 'studio', theme: 'light', homeMode: 'plan' },
+    ]);
   });
 });
 

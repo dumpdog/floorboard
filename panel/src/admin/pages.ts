@@ -31,8 +31,10 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
         h('span', { class: 'pill' }, 'Source: ' + s.source), h('span', { class: 'pill ' + lvl }, h('span', { class: 'dot' }), s.sourceHealth),
         s.restartNeeded ? h('span', { class: 'pill warn' }, 'Restart needed') : null),
       h('div', { class: 'stats' }, ...Object.entries(s.counts as Record<string, number>).map(([k, v]) => stat(k, v)), stat('speakers', s.players), stat('floor plan rev', s.floorplanRev)),
-      h('div', { class: 'row' }, btn('Restart host', async () => { if (confirm('Restart the host now? Panels reconnect in a few seconds.')) await shell.restart(); }),
-        h('span', { class: 'hint small' }, 'Setting changes need a restart. Floor plans apply immediately.'))),
+      h('div', { class: 'row wrap' },
+        h('a', { class: 'btn primary', href: '#/setup', 'data-testid': 'overview-run-wizard' }, 'Run Setup Wizard'),
+        btn('Restart host', async () => { if (confirm('Restart the host now? Panels reconnect in a few seconds.')) await shell.restart(); }),
+        h('span', { class: 'hint small' }, 'Most changes apply live without a restart. Floor plans apply immediately.'))),
   );
   const detail = h('div', { class: 'stack' });
   root.append(card('What the source maps', h('p', { class: 'hint small' }, 'Rooms, devices and entity ids the panel is showing right now. Use it to check names and to build exclude rules.'), detail));
@@ -61,23 +63,28 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
 // ------------------------------------------------------------------------------------------ Panel
 export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> {
   const cfg = (await api('GET', 'config')).config;
-  const cur = cfg.panel ?? { style: 'glass', theme: 'dark' };
+  const cur = cfg.panel ?? { style: 'glass', theme: 'dark', homeMode: 'plan' };
   const curStyle = cur.style === 'studio' ? 'studio' : 'glass';
   const curTheme = cur.theme === 'light' ? 'light' : 'dark';
+  const curHomeMode = cur.homeMode === 'rooms' ? 'rooms' : 'plan';
   const styleSel = h('select', { 'data-testid': 'admin-panel-style' },
     h('option', { value: 'glass', selected: curStyle === 'glass' }, 'Glass'),
     h('option', { value: 'studio', selected: curStyle === 'studio' }, 'Studio'));
   const themeSel = h('select', { 'data-testid': 'admin-panel-theme' },
     h('option', { value: 'dark', selected: curTheme === 'dark' }, 'Dark'),
     h('option', { value: 'light', selected: curTheme === 'light' }, 'Light'));
+  const homeModeSel = h('select', { 'data-testid': 'admin-panel-homemode' },
+    h('option', { value: 'plan', selected: curHomeMode === 'plan' }, 'Floor plan'),
+    h('option', { value: 'rooms', selected: curHomeMode === 'rooms' }, 'Rooms list'));
   const st = statusLine();
   const save = btn('Save defaults', async () => {
     try {
-      const r = await api('PUT', 'config', { panel: { style: styleSel.value, theme: themeSel.value } });
+      const r = await api('PUT', 'config', { panel: { style: styleSel.value, theme: themeSel.value, homeMode: homeModeSel.value } });
       const nextStyle = r?.config?.panel?.style ?? styleSel.value;
       const nextTheme = r?.config?.panel?.theme ?? themeSel.value;
       if (r?.config?.panel?.style) styleSel.value = r.config.panel.style;
       if (r?.config?.panel?.theme) themeSel.value = r.config.panel.theme;
+      if (r?.config?.panel?.homeMode) homeModeSel.value = r.config.panel.homeMode;
       shell.setPanelTheme(nextStyle, nextTheme);
       if (r?.restartNeeded) shell.restartNeeded();
       st.set('Saved. Admin and open panels using the server default update now.', 'ok');
@@ -85,9 +92,9 @@ export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> 
   }, 'primary');
   save.dataset.testid = 'admin-panel-save';
   root.append(
-    card('Default theme',
-      h('p', { class: 'hint small' }, 'Sets the default style and color mode for panels that have not chosen their own override. Individual tablets and phones can still override this on their Status page, or reset back to the server default.'),
-      h('div', { class: 'row wrap' }, field('Style', styleSel), field('Color mode', themeSel)),
+    card('Default theme & home screen',
+      h('p', { class: 'hint small' }, 'Sets the default style, color mode, and home screen view for panels that have not chosen their own override. Individual tablets and phones can still override this locally.'),
+      h('div', { class: 'row wrap' }, field('Style', styleSel), field('Color mode', themeSel), field('Home screen default', homeModeSel)),
       h('div', { class: 'row wrap savebar' }, save, st.el)),
   );
 }
@@ -110,14 +117,27 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   const crBox = h('div', { class: 'stack' },
     h('p', { class: 'hint small' }, 'Optional source. The credentials are write-only: they are stored on the host and never shown again.'),
     field('Controller address', crHost), field('Setup user', crUser), field('Password', crPass), h('span', { class: 'pill ' + (secrets['crestron'].present ? 'ok' : 'warn') }, secrets['crestron'].present ? 'Credentials stored' : 'No credentials stored'),
-    btn('Save credentials', async () => { const r = await api('PUT', 'secret/crestron', { user: crUser.value, password: crPass.value }).catch(x => x); if (r instanceof Error) { crSt.set(err(r), 'bad'); return; } crPass.value = ''; crSt.set('Saved. Restart to use it.', 'ok'); shell.restartNeeded(); }));
+    btn('Save credentials', async () => {
+      const r = await api('PUT', 'secret/crestron', { user: crUser.value, password: crPass.value }).catch(x => x);
+      if (r instanceof Error) { crSt.set(err(r), 'bad'); return; }
+      crPass.value = '';
+      if (r?.reloaded && !r?.restartNeeded) crSt.set('Saved and applied live.', 'ok');
+      else { crSt.set('Saved. Restart to use it.', 'ok'); shell.restartNeeded(); }
+    }));
   const crSt = statusLine(); crBox.append(crSt.el);
   const syncSource = () => { crBox.hidden = source.value !== 'crestron'; };
   source.addEventListener('change', syncSource); syncSource();
 
   const saveToken = btn('Save token', async () => {
     if (!token.value.trim()) { connSt.set('Paste a token first.', 'bad'); return; }
-    try { await api('PUT', 'secret/ha-token', { value: token.value }); token.value = ''; connSt.set('Token saved. Restart to use it.', 'ok'); tokenState.className = 'pill ok'; tokenState.textContent = 'Token stored, just now'; shell.restartNeeded(); }
+    try {
+      const r = await api('PUT', 'secret/ha-token', { value: token.value });
+      token.value = '';
+      tokenState.className = 'pill ok';
+      tokenState.textContent = 'Token stored, just now';
+      if (r?.reloaded && !r?.restartNeeded) connSt.set('Saved and applied live.', 'ok');
+      else { connSt.set('Token saved. Restart to use it.', 'ok'); shell.restartNeeded(); }
+    }
     catch (e) { connSt.set(err(e), 'bad'); }
   });
   const test = btn('Test connection', async () => {
@@ -180,7 +200,9 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
     try {
       const body: any = { source: source.value, ha: { url: url.value.trim(), exclude: p.patterns }, crestron: { host: crHost.value.trim() } };
       const r = await api('PUT', 'config', body); rules.value = (r.config.ha.exclude as string[]).join('\n'); url.value = r.config.ha.url;
-      saveSt.set('Saved to config.json (the previous file is kept as config.json.bak). Restart to apply.', 'ok'); shell.restartNeeded(); renderPreview();
+      if (r?.reloaded && !r?.restartNeeded) saveSt.set('Saved and applied live.', 'ok');
+      else { saveSt.set('Saved to config.json (the previous file is kept as config.json.bak). Restart to apply.', 'ok'); shell.restartNeeded(); }
+      renderPreview();
     } catch (x) { saveSt.set(err(x), 'bad'); }
   }, 'primary');
 
@@ -273,7 +295,12 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
   const plexTok = h('input', { type: 'password', placeholder: plex.present ? 'Stored: paste a new token to replace it' : 'Plex token', autocomplete: 'off' }); const tokSt = statusLine();
   const saveTok = btn('Save Plex token', async () => {
     if (!plexTok.value.trim()) { tokSt.set('Paste a token first.', 'bad'); return; }
-    try { await api('PUT', 'secret/plex-token', { value: plexTok.value }); plexTok.value = ''; tokSt.set('Token saved. Restart to use it.', 'ok'); shell.restartNeeded(); } catch (e) { tokSt.set(err(e), 'bad'); }
+    try {
+      const r = await api('PUT', 'secret/plex-token', { value: plexTok.value });
+      plexTok.value = '';
+      if (r?.reloaded && !r?.restartNeeded) tokSt.set('Saved and applied live.', 'ok');
+      else { tokSt.set('Token saved. Restart to use it.', 'ok'); shell.restartNeeded(); }
+    } catch (e) { tokSt.set(err(e), 'bad'); }
   });
 
   // ---- auto players
@@ -289,7 +316,12 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
       const ex = parsePatterns(autoEx.value); if (ex.errors.length) { saveSt.set(ex.errors[0], 'bad'); return; }
       body.haAutoPlayers = { ...(auto || {}), platforms: autoPlat.value.split(/[\s,]+/).filter(Boolean).map(x => x.toLowerCase()), exclude: ex.patterns };
     }
-    try { const r = await api('PUT', 'players', body); players = r.players; auto = r.haAutoPlayers; saveSt.set('Saved to players.json. Restart to apply.', 'ok'); shell.restartNeeded(); renderList(); renderDiscovered(); }
+    try {
+      const r = await api('PUT', 'players', body); players = r.players; auto = r.haAutoPlayers;
+      if (r?.reloaded && !r?.restartNeeded) saveSt.set('Saved and applied live.', 'ok');
+      else { saveSt.set('Saved to players.json. Restart to apply.', 'ok'); shell.restartNeeded(); }
+      renderList(); renderDiscovered();
+    }
     catch (x) { saveSt.set(err(x), 'bad'); }
   }, 'primary');
 
@@ -445,7 +477,11 @@ export async function security(root: HTMLElement, shell: Shell): Promise<void> {
   const row = (title: string, text: string, on: boolean, set: (v: boolean) => void) =>
     h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', {}, title), h('div', { class: 'small muted' }, text)), toggle(on, set, title));
   const save = btn('Save', async () => {
-    try { await api('PUT', 'config', { security: { allowArm: arm, allowDisarm: disarm } }); st.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); } catch (e) { st.set(err(e), 'bad'); }
+    try {
+      const r = await api('PUT', 'config', { security: { allowArm: arm, allowDisarm: disarm } });
+      if (r?.reloaded && !r?.restartNeeded) st.set('Saved and applied live.', 'ok');
+      else { st.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); }
+    } catch (e) { st.set(err(e), 'bad'); }
   }, 'primary');
   root.append(card('Alarm control from the panel',
     h('p', { class: 'hint small' }, 'When a switch is off the host refuses that command, whatever the panel sends. Cameras and sensors are not affected.'),

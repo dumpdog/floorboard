@@ -1,4 +1,5 @@
 // Types of the Floorboard state bus (docs/STATE-BUS.md, v1).
+import type { HomeMode } from './style';
 
 export interface Room { id: number; name: string }
 export interface Light { id: number; name: string; roomId: number; level: number; on: boolean; online: boolean }
@@ -49,10 +50,12 @@ export interface Weather {
 export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
 export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
 
-/** STATE-BUS v1.11: server-wide default panel style and color mode. */
-export interface PanelDefaults { style?: string; theme?: string }
+/** STATE-BUS v1.11 / v1.13: server-wide default panel style, color mode, and home view mode. */
+export interface PanelDefaults { style?: string; theme?: string; homeMode?: HomeMode }
+/** STATE-BUS v1.13: whether the host has a configured source, admin enabled, and whether the sample plan is still active. */
+export interface HostState { configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
@@ -60,9 +63,11 @@ export interface BrowseItem { title: string; subtitle: string; artUrl: string; k
 export interface Browse { v: 1; type: 'browse'; reqId: string; player: string; path: string; title: string; items: BrowseItem[]; total: number; start: number }
 /** Floor plan changed on the host (STATE-BUS v1.2): reload floorplan.json and the SVGs. */
 export interface FloorplanMsg { v: 1; type: 'floorplan'; rev: number; reqId?: string }
-/** Server-wide default panel style or color mode changed on the host (STATE-BUS v1.11). */
-export interface PanelDefaultsMsg { v: 1; type: 'panelDefaults'; style?: string; theme?: string }
-export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg;
+/** Server-wide default panel style, color mode, or home view mode changed on the host (STATE-BUS v1.11 / v1.13). */
+export interface PanelDefaultsMsg { v: 1; type: 'panelDefaults'; style?: string; theme?: string; homeMode?: HomeMode }
+/** Host setup/configuration state changed on the host (STATE-BUS v1.13). */
+export interface HostStateMsg { v: 1; type: 'hostState'; configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
+export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg | HostStateMsg;
 
 export type Command =
   | { cmd: 'hello'; client: string }

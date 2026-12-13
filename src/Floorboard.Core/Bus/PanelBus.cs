@@ -25,7 +25,8 @@ namespace Floorboard.Core.Bus
         private sealed class Item { public IBusClient Client; public string Json; }
         private sealed class Info { public string Type = ""; public DateTime? LastHelloUtc; public int Hellos; public FrameAssembler Uplink = new FrameAssembler(); }
 
-        private readonly IHomeControl _engine; private readonly CommandDispatcher _dispatch; private readonly IPlayerHook _players; private readonly Floorplan.FloorplanStore _fp; private readonly Action<string> _log;
+        private readonly object _runtimeLock = new object();
+        private IHomeControl _engine; private CommandDispatcher _dispatch; private IPlayerHook _players; private readonly Floorplan.FloorplanStore _fp; private readonly Action<string> _log;
         private readonly Dictionary<IBusClient, Info> _clients = new Dictionary<IBusClient, Info>();
         private readonly BlockingCollection<Item> _queue = new BlockingCollection<Item>(new ConcurrentQueue<Item>());
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
@@ -36,6 +37,7 @@ namespace Floorboard.Core.Bus
         public int FrameDelayMs = 10;
         public int ChunkSize = Frames.ChunkSize;
         public Func<JObject> PanelDefaults { get; set; }
+        public Func<JObject> HostState { get; set; }
         public long MessagesSent, FramesSent, CommandsReceived, CommandErrors;
 
         public PanelBus(IHomeControl engine, Action<string> log = null, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null)
@@ -45,12 +47,42 @@ namespace Floorboard.Core.Bus
 
         public void Start()
         {
-            if (_started) return; _started = true;
-            _engine.Model.Changed += OnModelChanged;
+            lock (_runtimeLock)
+            {
+                if (_started) return;
+                _started = true;
+                _engine.Model.Changed += OnModelChanged;
+            }
             var t = new Thread(Pump) { IsBackground = true, Name = "Floorboard.Bus" }; t.Start();
         }
 
-        public void Dispose() { try { _cts.Cancel(); _queue.CompleteAdding(); } catch (Exception) { } }
+        /// <summary>Hot-swap the engine, players, and climate dispatcher without disconnecting clients, then broadcast a fresh snapshot.</summary>
+        public void SwapRuntime(IHomeControl engine, IPlayerHook players, IClimateControl climate = null)
+        {
+            if (engine == null) throw new ArgumentNullException("engine");
+            bool fireReady = false;
+            lock (_runtimeLock)
+            {
+                if (_started && _engine != null) _engine.Model.Changed -= OnModelChanged;
+                _engine = engine;
+                _players = players;
+                _dispatch = new CommandDispatcher(engine, players, _fp, climate);
+                _wasReady = false;
+                if (_started) _engine.Model.Changed += OnModelChanged;
+                if (_engine.Model.Rooms.Count > 0) { _wasReady = true; fireReady = true; }
+            }
+            if (fireReady) { var rc = ReadyChanged; if (rc != null) rc(true); }
+            SendSnapshotToAll();
+        }
+
+        public void Dispose()
+        {
+            lock (_runtimeLock)
+            {
+                if (_started && _engine != null) { try { _engine.Model.Changed -= OnModelChanged; } catch (Exception) { } }
+            }
+            try { _cts.Cancel(); _queue.CompleteAdding(); } catch (Exception) { }
+        }
 
         public void AddClient(IBusClient c) { lock (_clients) _clients[c] = new Info(); }
         public void RemoveClient(IBusClient c) { lock (_clients) _clients.Remove(c); }
@@ -61,7 +93,7 @@ namespace Floorboard.Core.Bus
             lock (_clients) return _clients.Select(kv => kv.Key.Name + " (" + (kv.Value.Type == "" ? "no hello yet" : kv.Value.Type) + ", hellos " + kv.Value.Hellos + ")").ToList();
         }
         /// <summary>True once the model has been loaded from the source (it has at least one room).</summary>
-        public bool Ready { get { return _engine.Model.Rooms.Count > 0; } }
+        public bool Ready { get { IHomeControl e; lock (_runtimeLock) e = _engine; return e.Model.Rooms.Count > 0; } }
         public event Action<bool> ReadyChanged;
         public int ClientCount { get { lock (_clients) return _clients.Count; } }
 
@@ -74,12 +106,24 @@ namespace Floorboard.Core.Bus
         /// <summary>Queue any bus message for every client (used by the media module for player deltas).</summary>
         public void Broadcast(string json) { _queue.Add(new Item { Json = json }); }
 
-        public string SnapshotJson() { var pd = PanelDefaults; return Wire.Snapshot(_engine.Model, _players == null ? null : _players.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev, pd == null ? null : pd()); }
+        public string SnapshotJson()
+        {
+            IHomeControl e; IPlayerHook pl;
+            lock (_runtimeLock) { e = _engine; pl = _players; }
+            var pd = PanelDefaults;
+            var hs = HostState;
+            return Wire.Snapshot(e.Model, pl == null ? null : pl.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev, pd == null ? null : pd(), hs == null ? null : hs());
+        }
 
         private void OnModelChanged(long seq, IReadOnlyList<Delta> d)
         {
             // runs under the model lock: only serialise and enqueue
-            if (!_wasReady && Ready) { _wasReady = true; var rc = ReadyChanged; if (rc != null) rc(true); }
+            bool fireReady = false;
+            lock (_runtimeLock)
+            {
+                if (!_wasReady && _engine.Model.Rooms.Count > 0) { _wasReady = true; fireReady = true; }
+            }
+            if (fireReady) { var rc = ReadyChanged; if (rc != null) rc(true); }
             if (ClientCount == 0) return;
             _queue.Add(new Item { Json = Wire.DeltaJson(seq, d) });
         }
@@ -96,8 +140,10 @@ namespace Floorboard.Core.Bus
                 json = whole;
             }
             Interlocked.Increment(ref CommandsReceived);
+            CommandDispatcher dispatch;
+            lock (_runtimeLock) dispatch = _dispatch;
             DispatchResult r;
-            try { r = await _dispatch.DispatchAsync(json, _cts.Token).ConfigureAwait(false); }
+            try { r = await dispatch.DispatchAsync(json, _cts.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { r = new DispatchResult { Error = "internal error: " + ex.Message }; }
             if (r.Hello)
