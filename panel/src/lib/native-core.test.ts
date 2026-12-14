@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Poster, activeFold, foldPages, foldTracks, intersects, pageTitle, parseFold, parseLayoutInfo, popupPage, tabsMessage, toolbarMessage, type Fold, type NativeMessage } from './native-core';
+import { DEFAULT_IOS_NAV, IOS_NAV_KEY, Poster, activeFold, foldPages, foldTracks, intersects, pageTitle, parseFold, parseIosNav, parseLayoutInfo, popupPage, resolveIosNav, tabsMessage, toolbarMessage, type Fold, type NativeMessage } from './native-core';
 import { navItems } from './nav';
 import { resolveLayout } from './layout';
 
@@ -106,5 +106,38 @@ describe('layout in the app', () => {
     expect(resolveLayout('tablet', null, 'sidebar', true)).toBe('top');
     expect(resolveLayout('tablet', null, 'sidebar', false)).toBe('sidebar');
     expect(resolveLayout('phone', null, 'top', true)).toBe('sidebar');
+  });
+});
+
+describe('ios nav preference', () => {
+  it('uses expected storage key and default', () => {
+    expect(IOS_NAV_KEY).toBe('fb_ios_nav');
+    expect(DEFAULT_IOS_NAV).toBe('native');
+  });
+
+  it('parses native and panel case-insensitively with trimming, rejecting invalid values', () => {
+    expect(parseIosNav('native')).toBe('native');
+    expect(parseIosNav('panel')).toBe('panel');
+    expect(parseIosNav('  PANEL  ')).toBe('panel');
+    expect(parseIosNav('\tNative\n')).toBe('native');
+    expect(parseIosNav('')).toBeNull();
+    expect(parseIosNav('rail')).toBeNull();
+    expect(parseIosNav('studio')).toBeNull();
+    expect(parseIosNav(null)).toBeNull();
+    expect(parseIosNav(undefined)).toBeNull();
+    expect(parseIosNav(123)).toBeNull();
+    expect(parseIosNav(true)).toBeNull();
+  });
+
+  it('resolves query param > stored > default and falls back cleanly on invalid values', () => {
+    expect(resolveIosNav(null, null)).toBe('native');
+    expect(resolveIosNav(undefined, undefined)).toBe('native');
+    expect(resolveIosNav(null, 'panel')).toBe('panel');
+    expect(resolveIosNav('native', 'panel')).toBe('native');
+    expect(resolveIosNav('panel', 'native')).toBe('panel');
+    expect(resolveIosNav('  PANEL ', 'native')).toBe('panel');
+    expect(resolveIosNav('invalid', 'panel')).toBe('panel');
+    expect(resolveIosNav('invalid', 'also-invalid')).toBe('native');
+    expect(resolveIosNav('', '  panel ')).toBe('panel');
   });
 });

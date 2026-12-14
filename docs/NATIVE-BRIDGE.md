@@ -32,7 +32,8 @@ The bars' footprint (bottom bar, top row, or the side strip on an iPhone Duo, wh
 
 ## Panel behaviour in the app (panel v0.3+)
 
-- `nav: true`: the panel draws no Sidebar, bottom nav, tablet bar, round buttons or page title; the Rooms | Plan switch of Home stays. The clock is the app's.
+- `nav: true`: by default (`Native iOS`), the panel draws no Sidebar, bottom nav, tablet bar, round buttons or page title; the Rooms | Plan switch of Home stays. The clock is the app's.
+- Per-device **iOS navigation** choice on **Status** -> **Appearance** (stored in `fb_ios_nav`, `?iosnav=native|panel` overrides for one page load): switching to **Panel navigation** (labelled **Studio rail** in Studio) stops sending `tabs` and `toolbar` and reloads the page so UIKit hides its bar overlays and resets extra safe-area insets cleanly while the panel draws its own navigation (the Studio left icon rail and clock header in Studio, or Glass's own bars/bottom nav). `modal`, `theme`, and active fold layout updates continue to work in both modes.
 - Tablet form (iPhone Duo inner landscape, iPad) uses the plan + side panel arrangement whatever the stored tablet layout is (the layout choice is hidden on the Status page).
 - Limits the app enforces: at most 6 tab and 6 toolbar items, titles up to 60 characters, 'tabs' without items is ignored. Send `tabs`, `toolbar` and `theme` again after every page load (the panel keeps its dedupe state in memory only).
 - Fold, only when `fold.active` (and `nav`): vertical = plan (or now playing) on the left page and the side panel (or library) on the right page, the fold rect is empty; horizontal = plan above, panel below. Popups sit entirely on the right page / below the fold. Climate puts one card per page of a vertical fold. Scrolling lists may cross the fold.

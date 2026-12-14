@@ -37,7 +37,7 @@ Switch between **Glass** and **Studio**, and **Dark** or **Light** color mode, u
 
 - **Studio** replaces translucent glass and ambient gradients with matte architectural surfaces (cool light grey or charcoal dark), crisp rounded-rectangle corners, and restrained indigo/amber accents.
 - On tablets and desktop browsers, Studio uses its own shell: a top header with a bold-hour 24h time display on the top left beside the page title and circular **Edit** (Home floor plan only) and **Settings** quick-action icons on the top right; a slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), **Devices**, **Media**, **Climate**, and **Security**, plus a dynamic **Weather** condition button at the bottom — **pressing and holding any rail icon** (~0.4 s) opens a labeled popout menu; and on Home, a left column for **Media** and **Room controls** beside the floor plan on the right. Tapping a room on the floor plan updates the left column inline instead of opening a modal popup.
-- Phones and the native iOS app keep their own bottom or native navigation while adopting Studio's matte light and charcoal dark colors, radii, and controls; in non-folded landscape on the native iOS app, Studio also places Media and Room controls on the left beside the framed floor plan on the right.
+- Phones and the native iOS app keep their own bottom or native navigation while adopting Studio's matte light and charcoal dark colors, radii, and controls; in non-folded landscape on the native iOS app, Studio also places Media and Room controls on the left beside the framed floor plan on the right. Inside the native iOS app, **Status** -> **Appearance** -> **iOS navigation** lets you switch per device between **Native iOS** (system tab bar and side strip) and **Studio rail** / **Panel navigation** (Floorboard's own navigation, reloading the page on change).
 - The `/admin` web page follows the configured `panel.style` and `panel.theme` live.
 
 ## Favourites
@@ -114,7 +114,7 @@ Every thermostat is the same size card (a grid that never stretches a lone card)
 
 ## In the app / iPhone Duo
 
-The iOS app shows the panel in a web view and draws the real tab bar and toolbar itself ([NATIVE-BRIDGE.md](NATIVE-BRIDGE.md)). Then the panel has no navigation of its own: Home keeps its Rooms | Plan switch, the weather and now playing are in the side panel next to the plan (tablet form and folds), favourites sit in a slim row on the plan, and the Status page shows **Change server** (any app that defines `FloorboardApp.openSetup`, Android too).
+The iOS app shows the panel in a web view and draws the real tab bar and toolbar itself ([NATIVE-BRIDGE.md](NATIVE-BRIDGE.md)). By default (**Native iOS**) the panel has no navigation of its own: Home keeps its Rooms | Plan switch, the weather and now playing are in the side panel next to the plan (tablet form and folds), favourites sit in a slim row on the plan, and the Status page shows **Change server** (any app that defines `FloorboardApp.openSetup`, Android too). Under **Status** -> **Appearance** -> **iOS navigation** (kept per device in `fb_ios_nav`, or forced with `?iosnav=native|panel`), you can also switch to **Studio rail** / **Panel navigation** to hide the system bars and use Floorboard's own navigation (including the full Studio left icon rail and clock header on landscape / tablet-sized views).
 
 - An upright 669x951 inner display counts as `foldable-open`; landscape 951x669 is `tablet` and shows the plan with the side panel of the selected room (or what is playing and the room last controlled).
 - With the fold active (book pose): the plan on the left page, the side panel on the right page, Media has the cover on the left and the library and volume on the right, Climate one card per page, popups on the right page. Laptop pose: the same, above and below the fold.
@@ -132,7 +132,7 @@ Run the panel full screen, without the browser's toolbars (they take space and f
 
 ## Status page
 
-Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Style: **Glass** or **Studio**, **Dark** or **Light** color mode, **Use server default** when overriding host defaults, and **Low-power mode**: Automatic, Always on, Always off) and recent errors.
+Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Style: **Glass** or **Studio**, **Dark** or **Light** color mode, **Use server default** when overriding host defaults, **iOS navigation** inside the native iOS app to switch per device between **Native iOS** and **Studio rail** / **Panel navigation**, and **Low-power mode**: Automatic, Always on, Always off) and recent errors.
 
 **Low-power mode** removes the blur behind popups and all animation (floor slides, bounces, pulsing sensors) and refreshes camera pictures every 10 s instead of 2 s. Automatic follows the browser's reduced-motion setting.
 
@@ -144,6 +144,7 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | `?layout=sidebar` / `top` / `bottom` | force the tablet layout for this page load |
 | `?style=studio` / `glass` | force the visual style theme for this page load (beats local and server defaults) |
 | `?theme=light` / `dark` | force the light or dark color mode for this page load (beats local and server defaults) |
+| `?iosnav=native` / `panel` | force native iOS bars or panel navigation for this page load inside the iOS app (beats `fb_ios_nav`) |
 | `?lowpower=on`, `off`, `auto` | set low-power mode for this page load (overrides the stored choice) |
 | `?ws=ws://host:port/` | connect to another host's state bus (development) |
 
@@ -151,6 +152,7 @@ Connection (host online, transport, message counter, a model summary and **Refre
 |---|---|
 | `hp_theme` | per-device color mode override: `dark` or `light` (absent = follow server default) |
 | `fb_style` | per-device visual style override: `glass` or `studio` (absent = follow server default) |
+| `fb_ios_nav` | per-device iOS app navigation mode: `native` (default) or `panel` |
 | `hp_lowpower` | `auto`, `on` or `off` |
 | `fb_home_view` | the Rooms or Plan choice per layout, for example `{"phone":"plan"}` |
 | `fb_tablet` | tablet layout and side panel choice: `{"layout":"top","sidePanel":"auto"}` |

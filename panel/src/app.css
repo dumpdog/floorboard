@@ -283,8 +283,8 @@ html.lowpower .wave { display: none; }
 .stage-row > .content { flex: 1 1 0; min-width: 0; }
 .app.native { --edge-w: 20px; }
 /* in the app every hit target is at least 44 px (small round and pill buttons of the pages) */
-.app.native :is(.mini, .rbtn, .zpow, .rbtn.dk, .ibtn, .gear, .shf, .xbtn, .btn.icon-only, .fl) { min-width: 44px; min-height: 44px; }
-.app.native :is(.zchip, .chip, .fchip) { min-height: 44px; }
+:is(.app.native, html[data-native-app] .app) :is(.mini, .rbtn, .zpow, .rbtn.dk, .ibtn, .gear, .shf, .xbtn, .btn.icon-only, .fl) { min-width: 44px; min-height: 44px; }
+:is(.app.native, html[data-native-app] .app) :is(.zchip, .chip, .fchip) { min-height: 44px; }
 .favrow { flex: none; margin: -2px 0 0; padding: 12px 16px 0; position: absolute; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none; }
 .favrow > .fav { pointer-events: auto; }
 /* the side panel scrolls to the bottom edge of the screen too */

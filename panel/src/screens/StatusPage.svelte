@@ -2,6 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { native } from '../lib/native.svelte';
   import FavouritesEditor from '../components/FavouritesEditor.svelte';
   import { favourites } from '../lib/favourites.svelte';
   import type { SidePanelMode, TabletLayout } from '../lib/layout';
@@ -63,6 +64,14 @@
   {#if hasServerDefaults && hasLocalOverride}
     <div class="seg">
       <button class="btn" data-testid="use-server-default" onclick={useServerDefault}>Use server default ({serverDefaultLabel})</button>
+    </div>
+  {/if}
+  {#if native.supportsNav}
+    <div class="card-title">iOS navigation</div>
+    <div class="hint small">Native iOS uses the system tab bar and side strip. Panel navigation uses Floorboard's own navigation (the Studio left icon rail and clock header in Studio). Reloads the page when changed.{native.iosNavForced ? ' The address has ?iosnav=, which wins for this page load.' : ''}</div>
+    <div class="seg" role="group" aria-label="iOS navigation">
+      <button class="chip" data-testid="ios-nav-native" class:active={native.iosNavMode === 'native'} aria-pressed={native.iosNavMode === 'native'} onclick={() => native.setIosNavMode('native')}>Native iOS</button>
+      <button class="chip" data-testid="ios-nav-panel" class:active={native.iosNavMode === 'panel'} aria-pressed={native.iosNavMode === 'panel'} onclick={() => native.setIosNavMode('panel')}>{ui.studio ? 'Studio rail' : 'Panel navigation'}</button>
     </div>
   {/if}
   <div class="card-title">Low-power mode</div>

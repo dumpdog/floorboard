@@ -2,6 +2,21 @@
 import type { NavItem } from './nav';
 import type { SecurityLevel } from './security';
 
+export type IosNavMode = 'native' | 'panel';
+export const IOS_NAV_KEY = 'fb_ios_nav';
+export const DEFAULT_IOS_NAV: IosNavMode = 'native';
+
+/** Parses an iOS navigation mode case-insensitively after trimming whitespace; returns null for anything else. */
+export const parseIosNav = (v: unknown): IosNavMode | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  return s === 'native' || s === 'panel' ? s : null;
+};
+
+/** Effective iOS navigation mode: query param > localStorage > default ('native'). */
+export const resolveIosNav = (param: string | null | undefined, stored: string | null | undefined): IosNavMode =>
+  parseIosNav(param) ?? parseIosNav(stored) ?? DEFAULT_IOS_NAV;
+
 export interface Rect { x: number; y: number; w: number; h: number }
 export type FoldAxis = 'vertical' | 'horizontal';
 export interface Fold extends Rect { axis: FoldAxis; active: boolean }

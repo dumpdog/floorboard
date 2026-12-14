@@ -37,8 +37,8 @@
   const fold = $derived(native.fold);
   const foldAxis = $derived(native.axis);
   const formBn = $derived(usesBottomNav(ui.form));
-  /** Phone-style shell (header, content padding). Not with a fold: there the plan and a side panel fill the two pages. */
-  const bn = $derived(formBn && !foldAxis);
+  /** Phone-style shell (header, content padding). Not with a fold in native bar mode: there the plan and a side panel fill the two pages. */
+  const bn = $derived(formBn && !(nav && foldAxis));
   const plan = $derived(home && ui.homeView === 'plan');
 
   // Top bar / Bottom bar layouts: navigation in a bar, room controls and weather / media in side panels next to the plan.
@@ -94,7 +94,7 @@
     {/if}
     <div class="st-body">
       <StudioRail />
-      <div class="st-stage">
+      <div class="st-stage" class:folded={plan && foldAxis !== null} use:foldBox={{ fold: plan && foldAxis !== null ? fold : null }}>
         {#if plan}<StudioLeftPanel {roomId} />{/if}
         <div class="st-main" class:is-plan={plan}>
           <main class="content" class:bleed={plan} class:fit={route.page === 'media'}>

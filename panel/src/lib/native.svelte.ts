@@ -3,7 +3,7 @@ import { store } from './store.svelte';
 import { ui } from './ui.svelte';
 import { navItems } from './nav';
 import { securityLevel } from './security';
-import { Poster, activeFold, foldTracks as tracksFor, parseLayoutInfo, tabsMessage, toolbarMessage, type Fold, type FoldTracks, type NativeLayout, type NativeMessage } from './native-core';
+import { DEFAULT_IOS_NAV, IOS_NAV_KEY, Poster, activeFold, foldTracks as tracksFor, parseIosNav, parseLayoutInfo, resolveIosNav, tabsMessage, toolbarMessage, type Fold, type FoldTracks, type IosNavMode, type NativeLayout, type NativeMessage } from './native-core';
 
 interface NativeWindow extends Window {
   FloorboardNative?: { platform?: string; bridge?: number; nav?: boolean; layout?: unknown };
@@ -13,29 +13,55 @@ interface NativeWindow extends Window {
 class Native {
   /** The iOS app shell is around the panel. */
   present = $state(false);
+  /** The iOS app shell supports native bars (regardless of the user's per-device navigation choice). */
+  supportsNav = $state(false);
+  /** Per-device iOS navigation choice: 'native' (system bars) or 'panel' (Floorboard's own navigation). */
+  iosNavMode = $state<IosNavMode>(DEFAULT_IOS_NAV);
+  /** True when ?iosnav= is present in the URL for this page load. */
+  iosNavForced = $state(false);
   /** The app draws the tab bar and toolbar: the panel draws no navigation. */
-  nav = $state(false);
+  get nav(): boolean { return this.supportsNav && this.iosNavMode === 'native'; }
   layout = $state<NativeLayout>({ fold: null });
-  /** The fold that changes the layout (null: none, or the display is flat). Only with `nav`. */
-  get fold(): Fold | null { return this.nav ? activeFold(this.layout) : null; }
+  /** The fold that changes the layout (null: none, or the display is flat). */
+  get fold(): Fold | null { return this.supportsNav ? activeFold(this.layout) : null; }
   get axis(): 'vertical' | 'horizontal' | null { return this.fold?.axis ?? null; }
+  private reloadPage: () => void = () => {
+    if (typeof window !== 'undefined' && typeof location !== 'undefined') location.reload();
+  };
 
-  init(win: NativeWindow = window as NativeWindow): void {
+  init(win: NativeWindow = window as NativeWindow, reload?: () => void): void {
+    if (reload) this.reloadPage = reload;
     const n = win.FloorboardNative;
     if (!n) return;
     this.present = true;
-    this.nav = n.nav === true;
+    this.supportsNav = n.nav === true;
+    let param: string | null = null;
+    let stored: string | null = null;
+    try { param = new URLSearchParams(win.location?.search ?? '').get('iosnav'); } catch { /* ignore */ }
+    try { stored = win.localStorage?.getItem(IOS_NAV_KEY) ?? null; } catch { /* storage may be blocked */ }
+    this.iosNavForced = parseIosNav(param) !== null;
+    this.iosNavMode = resolveIosNav(param, stored);
     this.layout = parseLayoutInfo(n.layout);
     this.apply();
     win.addEventListener('fb-native', (e) => this.onEvent((e as CustomEvent).detail));
   }
 
-  /** CSS side of the state: `data-native`, `data-fold` and the fold rect in px (--fold-x/-y/-w/-h) on the root. */
+  /** Switches between native iOS bars and panel navigation, persists per device, and reloads so UIKit hides/restores its overlays cleanly. */
+  setIosNavMode(mode: IosNavMode): void {
+    if (mode === this.iosNavMode) return;
+    try { localStorage.setItem(IOS_NAV_KEY, mode); } catch { /* ignore */ }
+    this.iosNavMode = mode;
+    this.apply();
+    if (this.supportsNav) this.reloadPage();
+  }
+
+  /** CSS side of the state: `data-native`, `data-native-app`, `data-fold` and the fold rect in px (--fold-x/-y/-w/-h) on the root. */
   private apply(): void {
     ui.setNative(this.nav, this.axis);
     if (typeof document === 'undefined') return;
     const el = document.documentElement, f = this.fold;
     el.toggleAttribute('data-native', this.nav);
+    el.toggleAttribute('data-native-app', this.present);
     if (f) el.dataset.fold = f.axis; else delete el.dataset.fold;
     for (const [k, v] of [['x', f?.x], ['y', f?.y], ['w', f?.w], ['h', f?.h]] as const) {
       if (v === undefined) el.style.removeProperty('--fold-' + k); else el.style.setProperty('--fold-' + k, v + 'px');

@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Per-device iOS navigation mode on Status** (no bus change)
+- Native iOS app users can now switch per device under **Status** -> **Appearance** -> **iOS navigation** (`fb_ios_nav`, `?iosnav=native|panel`) between **Native iOS** (default system tab bar and side strip) and **Studio rail** / **Panel navigation** (Floorboard's own navigation, including the Studio left icon rail and clock header, plus folded Book/Laptop support). Changing the option persists locally and reloads the page so UIKit hides or restores its bar overlays and safe-area insets cleanly while keeping `modal` and `theme` bridge updates active.
+
 **Guided new-user setup wizard, live host reload, multi-floor starter plans, Rooms-first mode, and Welcome screen** (STATE-BUS 1.13)
 - **Panel first-run Welcome screen**: unconfigured hosts now present a clean **Welcome to Floorboard** screen with a direct link to `/admin/#/setup` (or manual file instructions when admin is disabled) and a **Preview sample floor plan** option, automatically clearing live as soon as Home Assistant connects. The Status page also adds an **Open Admin & Setup** button when admin is enabled.
 - **Guided 6-step Setup Wizard (`/admin/#/setup`)**: auto-launches on first admin sign-in (and re-runnable anytime from **Overview → Run Setup Wizard**): (1) Connect Home Assistant with Docker `localhost` warning and token guide; (2) HA floor & room discovery with click-to-exclude entity filtering; (3) Speakers & automatic same-room TV / Shield / Plex Now Playing linking; (4) 1-click single or multi-floor starter floor plan generator, multi-floor custom SVG upload with automatic room matching, or **Rooms view**; (5) live interactive **Studio** / **Glass** and **Dark** / **Light** preview cards plus alarm permissions; (6) active setup summary.
