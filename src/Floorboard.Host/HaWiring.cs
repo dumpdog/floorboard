@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Floorboard.Core;
@@ -33,7 +34,14 @@ namespace Floorboard.Host
         public IClimateControl Climate { get { return _ha; } }
         public Task RunAsync(CancellationToken ct) { return _ha.RunAsync(ct); }
         public string Health() { return (_ha.IsUp ? "HA UP" : "HA DOWN" + (string.IsNullOrEmpty(_ha.LastError) ? "" : " (" + _ha.LastError + ")")) + ", " + _url; }
-        public void OnModelReady(Floorboard.Core.Media.PlayerHubHook players) { }
+        /// <summary>Link each media room to the configured "ha" player on the same entity. Safe to call more than once and before the model is loaded.</summary>
+        public void OnModelReady(Floorboard.Core.Media.PlayerHubHook players)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var cfg in players.Configs)
+                if (cfg.Kind == "ha" && !string.IsNullOrEmpty(cfg.EntityId) && !map.ContainsKey(cfg.EntityId)) map[cfg.EntityId] = cfg.Id;
+            _ha.LinkPlayers(map);
+        }
         public void Dispose() { }
     }
 }

@@ -43,11 +43,11 @@ export function moveFavourite(list: Favourite[], f: Favourite, dir: -1 | 1): Fav
 
 export interface ResolvedFavourite { fav: Favourite; label: string; icon: string; active: boolean; online: boolean }
 
-/** The player that a media room's play/pause drives: the one its current source is linked to, else the first linked source. */
+/** The player that a media room's play/pause drives: its own (v1.14), else the one its current source is linked to, else the first linked source. */
 export function mediaRoomPlayerId(m: ModelData, mediaRoomId: number): string {
   const r = m.media.find((x) => x.id === mediaRoomId);
   if (!r) return '';
-  return r.sources.find((s) => s.id === r.sourceId)?.playerId ?? r.sources.find((s) => s.playerId)?.playerId ?? '';
+  return r.playerId || (r.sources.find((s) => s.id === r.sourceId)?.playerId ?? r.sources.find((s) => s.playerId)?.playerId ?? '');
 }
 
 /** Label, icon and state of each favourite from the live model. Favourites whose scene, light, room or media room no longer exists are left out (but stay stored). */
@@ -57,7 +57,7 @@ export function resolveFavourites(list: Favourite[], m: ModelData): ResolvedFavo
     if (fav.k === 'scene') { const s = m.scenes.find((x) => x.id === fav.id); if (s) out.push({ fav, label: s.name, icon: 'scene', active: s.active, online: true }); }
     else if (fav.k === 'light') { const l = m.lights.find((x) => x.id === fav.id); if (l) out.push({ fav, label: l.name, icon: 'bulb', active: l.online && l.on, online: l.online }); }
     else if (fav.k === 'roomoff') { const r = m.rooms.find((x) => x.id === fav.id); if (r) out.push({ fav, label: r.name + ' off', icon: 'power', active: false, online: roomLights(m, r.id).length > 0 }); }
-    else { const r = m.media.find((x) => x.id === fav.id); if (r) { const pid = mediaRoomPlayerId(m, r.id); const pl = pid ? m.players.find((p) => p.id === pid) : undefined; out.push({ fav, label: r.name, icon: 'speaker', active: r.power === 'on' && (pl ? pl.state === 'playing' : true), online: true }); } }
+    else { const r = m.media.find((x) => x.id === fav.id); if (r) { const pid = mediaRoomPlayerId(m, r.id); const pl = pid ? m.players.find((p) => p.id === pid) : undefined; out.push({ fav, label: r.name, icon: r.deviceClass === 'tv' ? 'tv' : 'speaker', active: r.power === 'on' && (pl ? pl.state === 'playing' : true), online: true }); } }
   }
   return out;
 }

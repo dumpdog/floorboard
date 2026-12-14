@@ -193,13 +193,14 @@ class Store {
     if (m && t) { m.power = 'on'; m.sourceId = t.sourceId; m.groupId = t.groupId; }
     this.send({ cmd: 'media.join', id, targetId });
   }
-  mediaLeave(id: number): void { const m = this.data.media.find((x) => x.id === id); if (m) { m.power = 'off'; m.groupId = ''; } this.send({ cmd: 'media.leave', id }); }
+  /** A groupable speaker (canGroup) only leaves the group; a Crestron room that leaves is switched off. */
+  mediaLeave(id: number): void { const m = this.data.media.find((x) => x.id === id); if (m) { if (!m.canGroup) m.power = 'off'; m.groupId = ''; } this.send({ cmd: 'media.leave', id }); }
   /** Apply a planned group change (see lib/zones.ts planGroup). */
   applyZoneOps(ops: ZoneOp[]): void {
     for (const o of ops) {
       if (o.op === 'leave') this.mediaLeave(o.id);
       else if (o.targetId !== undefined) this.mediaJoin(o.id, o.targetId);
-      else this.mediaSource(o.id, o.sourceId);
+      else if (o.sourceId !== undefined) this.mediaSource(o.id, o.sourceId);
     }
   }
   mediaVolume(id: number, volume: number, final = false): void {
@@ -209,6 +210,8 @@ class Store {
     if (final) this.flush('vol' + id);
   }
   mediaMute(id: number, muted: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.muted = muted; this.used(m); this.send({ cmd: 'media.mute', id, muted }); }
+  /** Relative volume (volumeControl "relative"): the level is not known, so nothing changes optimistically. */
+  mediaVolumeStep(id: number, dir: 'up' | 'down'): void { this.used(this.data.media.find((x) => x.id === id)); this.send({ cmd: 'media.volumeStep', id, dir }); }
   playerTransport(player: string, action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek', positionMs?: number): void {
     this.send({ cmd: 'player.transport', player, action, ...(positionMs === undefined ? {} : { positionMs }) });
   }

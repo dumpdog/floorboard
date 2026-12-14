@@ -23,10 +23,10 @@ namespace Floorboard.Core.Ha
     /// light.* and light-like switch.* -> lights, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
     /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
     /// </summary>
-    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, ISecurityControl, ICameraAccess
+    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess
     {
         public const int UnassignedRoomId = 1;
-        private const int FeatVolumeSet = 4, FeatVolumeMute = 8, FeatTurnOn = 128, FeatTurnOff = 256;
+        private const int FeatVolumeSet = 4, FeatVolumeMute = 8, FeatTurnOn = 128, FeatTurnOff = 256, FeatVolumeStep = 1024, FeatSelectSource = 2048, FeatGrouping = 524288;
         private const int AlarmHome = 1, AlarmAway = 2, AlarmNight = 4, AlarmCustomBypass = 16, AlarmVacation = 32, CameraStream = 2;
         private static readonly HashSet<string> SensorClasses = new HashSet<string>(StringComparer.Ordinal)
         { "door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "gas", "carbon_monoxide", "moisture", "tamper", "vibration", "safety", "sound" };
@@ -40,6 +40,7 @@ namespace Floorboard.Core.Ha
         private Dictionary<string, string> _areaNames = new Dictionary<string, string>(StringComparer.Ordinal), _deviceArea = new Dictionary<string, string>(StringComparer.Ordinal);
         private Dictionary<string, JObject> _entReg = new Dictionary<string, JObject>(StringComparer.Ordinal);
         private string _tempUnit = "C";
+        private Dictionary<string, string> _playerLinks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<JObject> _buffer = new List<JObject>();
         private bool _loaded; private volatile HaConnection _conn; private int _reloadPending;
         private List<Regex> _inc, _exc;
@@ -388,8 +389,13 @@ namespace Floorboard.Core.Ha
             m.Power = state != "off" && state != "standby" && state != "unavailable" && state != "unknown" && state != "";
             m.Volume = Dbl(Attr(st, "volume_level")) ?? 0; var mu = Attr(st, "is_volume_muted"); m.Muted = mu != null && mu.Type == JTokenType.Boolean && (bool)mu;
             m.CanVolume = (feat & FeatVolumeSet) != 0; m.CanMute = (feat & FeatVolumeMute) != 0;
+            m.DeviceClass = Str(Attr(st, "device_class"));
+            m.CanPower = (feat & (FeatTurnOn | FeatTurnOff)) != 0;
+            m.CanGroup = (feat & FeatGrouping) != 0;
+            m.CanVolumeStep = (feat & FeatVolumeStep) != 0;
+            m.PlayerId = PlayerOf(eid);
             var used = new HashSet<int>(); var srcs = Attr(st, "source_list") as JArray;
-            if (srcs != null && (feat & 2048) != 0)
+            if (srcs != null && (feat & FeatSelectSource) != 0)
                 foreach (var s in srcs)
                 {
                     string sn = Str(s); if (sn == "") continue;
@@ -400,6 +406,26 @@ namespace Floorboard.Core.Ha
             var members = (Attr(st, "group_members") as JArray ?? new JArray()).Select(x => Str(x)).Where(x => x != "").ToList();
             m.GroupIdOverride = members.Count >= 2 ? "g" + _ids.Get("ent:" + members[0]) : "";
             return m;
+        }
+
+        private string PlayerOf(string eid) { string p; return _playerLinks.TryGetValue(eid, out p) ? p : null; }
+
+        /// <summary>Tell the source which media_player entities are also configured players (entity id -> Player.Id). Replaces the previous links,
+        /// updates the media rooms already in the model and applies to every later rebuild.</summary>
+        public void LinkPlayers(IReadOnlyDictionary<string, string> entityToPlayerId)
+        {
+            var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (entityToPlayerId != null) foreach (var kv in entityToPlayerId) links[kv.Key] = kv.Value;
+            lock (_gate)
+            {
+                _playerLinks = links;
+                foreach (var room in _model.Media)
+                {
+                    string key; if (!_ids.TryKey(room.Id, out key)) continue;
+                    var m = room.Clone(); m.PlayerId = PlayerOf(key.Substring(4));
+                    _model.Upsert(m);
+                }
+            }
         }
 
         /// <summary>Full rebuild of the model from the caches. Caller holds the lock.</summary>
@@ -496,6 +522,8 @@ namespace Floorboard.Core.Ha
 
         public Task SetVolumeAsync(int id, double volume01, CancellationToken ct = default(CancellationToken))
         { return CallServiceAsync("media_player", "volume_set", EntityOf(id, "media_player"), new JObject { ["volume_level"] = Math.Round(Math.Max(0, Math.Min(1, volume01)), 3) }, ct); }
+        public Task VolumeStepAsync(int id, bool up, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("media_player", up ? "volume_up" : "volume_down", EntityOf(id, "media_player"), null, ct); }
         public Task MuteAsync(int id, CancellationToken ct = default(CancellationToken)) { return Mute(id, true, ct); }
         public Task UnmuteAsync(int id, CancellationToken ct = default(CancellationToken)) { return Mute(id, false, ct); }
         private Task Mute(int id, bool m, CancellationToken ct) { return CallServiceAsync("media_player", "volume_mute", EntityOf(id, "media_player"), new JObject { ["is_volume_muted"] = m }, ct); }

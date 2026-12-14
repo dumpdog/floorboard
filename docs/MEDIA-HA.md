@@ -49,7 +49,114 @@ A speaker connected to a TV (for example a Sonos soundbar on HDMI/optical TV aud
 - `sources`: primary speaker `source` names (case-insensitive) that enable the overlay; defaults to `["TV"]`. Sonos HDMI/optical (`x-sonos-htastream:`) and bare `media_title: "TV"` are also recognized automatically.
 - `when`: `"tv"` (default — overlay applies only while the primary speaker is in TV mode, so switching to Spotify or Sonos Favorites immediately clears `appId`/`appName` and shows the speaker's own music) or `"always"` (overlay applies whenever the primary entity is online and not `off`/`standby`, useful for standalone TV players).
 - Resolution priority when active: (1) active `playing`/`paused` entity in `mediaEntities` (title, `"Series · S02E05"` episode subtitle, proxied `/api/art/<id>/<hash>` poster, live duration/position, and `appId`/`appName`), (2) active `playing`/`paused` Cast/app entity in `appEntities` with its own rich `media_title`, else the first awake app/`remote.*` entity mapped to a clean display name (`Netflix`, `YouTube`, `Plex`, `Plezy`, `Jellyfin`, `SmartTube`, `Disney+`, `Prime Video`, `Apple TV`, `Spotify`, `Twitch`, `Max`, `Kodi`, etc.), (3) fallback to the primary speaker's own fields.
-- Volume, mute, browse, search, and transport commands always stay on the primary speaker entity.
+- Volume, mute, browse and search always stay on the primary speaker entity.
+- Transport (play, pause, stop, next, previous, seek) goes to the active companion `media_player.*` while the overlay is active, and to the primary entity otherwise (STATE-BUS 1.14). `remote.*` entities only name the app; they never take commands.
+
+## Audio + video rooms (TV + streaming box + speaker)
+
+A room with a TV and a speaker shows as two devices in one room, with `TV | Speaker` tabs on the panel. It needs only Home Assistant's local integrations (for example LG webOS, Android TV Remote, Google Cast, Plex, Sonos) and a [Universal Media Player](https://www.home-assistant.io/integrations/universal/) that makes one well-behaved "TV" out of them: power by Wake-on-LAN or HDMI-CEC, inputs from the TV, volume from whatever actually makes the sound. The entity ids, names and MAC address below are examples.
+
+### A. Shared soundbar (TV -> eARC -> Sonos Arc)
+The TV's sound comes out of the soundbar, so the TV's volume controls drive the soundbar. The soundbar stays a speaker of its own (music, grouping).
+
+    # configuration.yaml
+    wake_on_lan:
+
+    media_player:
+      - platform: universal
+        name: Living Room TV
+        unique_id: living_room_tv
+        device_class: tv
+        children:
+          - media_player.living_room_shield
+          - media_player.living_room_lg
+        commands:
+          turn_on:
+            action: wake_on_lan.send_magic_packet
+            data:
+              mac: "AA:BB:CC:DD:EE:FF"
+          turn_off:
+            action: media_player.turn_off
+            target: { entity_id: media_player.living_room_lg }
+          select_source:
+            action: media_player.select_source
+            target: { entity_id: media_player.living_room_lg }
+            data: { source: "{{ source }}" }
+          volume_set:
+            action: media_player.volume_set
+            target: { entity_id: media_player.living_room_arc }
+            data: { volume_level: "{{ volume_level }}" }
+          volume_up:
+            action: media_player.volume_up
+            target: { entity_id: media_player.living_room_arc }
+          volume_down:
+            action: media_player.volume_down
+            target: { entity_id: media_player.living_room_arc }
+          volume_mute:
+            action: media_player.volume_mute
+            target: { entity_id: media_player.living_room_arc }
+            data: { is_volume_muted: "{{ is_volume_muted }}" }
+        attributes:
+          state: media_player.living_room_lg
+          source: media_player.living_room_lg|source
+          source_list: media_player.living_room_lg|source_list
+          volume_level: media_player.living_room_arc|volume_level
+          is_volume_muted: media_player.living_room_arc|is_volume_muted
+
+`players.json`: the soundbar is the player, with the streaming box as its TV companion:
+
+    { "id": "living-arc", "name": "Living Room", "kind": "ha", "entityId": "media_player.living_room_arc",
+      "tv": { "appEntities": [ "media_player.living_room_shield", "remote.living_room_shield" ],
+              "mediaEntities": [ "media_player.plex_*living_room_shield*" ] } }
+
+### B. Split audio (LG TV on its own speakers, separate Sonos for music)
+Here the TV controls its own sound. If the TV can only step its volume (external or passthrough audio), give the universal player just `volume_up` and `volume_down`: the panel then shows **-** and **+** buttons instead of a slider.
+
+    media_player:
+      - platform: universal
+        name: Bedroom TV
+        unique_id: bedroom_tv
+        device_class: tv
+        children:
+          - media_player.bedroom_lg
+        commands:
+          turn_on:
+            action: wake_on_lan.send_magic_packet
+            data:
+              mac: "AA:BB:CC:DD:EE:FF"
+          turn_off:
+            action: media_player.turn_off
+            target: { entity_id: media_player.bedroom_lg }
+          select_source:
+            action: media_player.select_source
+            target: { entity_id: media_player.bedroom_lg }
+            data: { source: "{{ source }}" }
+          volume_up:
+            action: media_player.volume_up
+            target: { entity_id: media_player.bedroom_lg }
+          volume_down:
+            action: media_player.volume_down
+            target: { entity_id: media_player.bedroom_lg }
+          volume_mute:
+            action: media_player.volume_mute
+            target: { entity_id: media_player.bedroom_lg }
+            data: { is_volume_muted: "{{ is_volume_muted }}" }
+        attributes:
+          state: media_player.bedroom_lg
+          source: media_player.bedroom_lg|source
+          source_list: media_player.bedroom_lg|source_list
+          is_volume_muted: media_player.bedroom_lg|is_volume_muted
+
+    // players.json
+    { "id": "bedroom-tv", "name": "Bedroom TV", "kind": "ha", "entityId": "media_player.bedroom_tv",
+      "tv": { "appEntities": [ "media_player.bedroom_shield", "remote.bedroom_shield" ], "when": "always" } },
+    { "id": "bedroom-sonos", "name": "Bedroom", "kind": "ha", "entityId": "media_player.bedroom_sonos" }
+
+### Finishing up
+- Give the universal player and the speaker the room's **area** (the `unique_id` makes that possible in the HA UI).
+- Hide the raw entities behind it from the panel with `ha.exclude` in `config.json` (the raw TV and streaming box), so the room shows just **TV** and **Speaker**. Excluded entities still work as TV companions.
+- A media device shows what it plays when a `kind: "ha"` player is configured on the same entity (that is the `playerId` link). The tab with the TV icon is the entity with `device_class: tv`.
+- Speakers that report grouping (Sonos, LinkPlay) can be grouped with each other from **Group** on the card or the Zones chips on the Media page; the universal TV cannot.
 
 ## Plex library on a Sonos
 The HA player's browse root shows a "Plex library" folder (the Plexamp menu, paths `plex-library`, `albums`, `album/ID`, ...), search goes to the Plex library, and

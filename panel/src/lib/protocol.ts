@@ -10,6 +10,8 @@ export interface MediaRoom {
   volumeControl: 'none' | 'discrete' | 'relative'; canMute?: boolean; sources: MediaSource[];
   /** v1.6: rooms with the same non-empty groupId are one audio group. Home Assistant sends "g<leader id>", the Crestron source "s<sourceId>"; "" when the room is in no group. */
   groupId?: string;
+  /** v1.14: all additive. canPower false = an always-on speaker; canGroup = speakers that group with each other; playerId = the configured player that is this same device ("" = none). */
+  canVolumeStep?: boolean; canPower?: boolean; canGroup?: boolean; deviceClass?: string; playerId?: string;
 }
 /** STATE-BUS v1.3. Temperatures are in `units`. EITHER `setpoint` OR `setpointHeat` + `setpointCool` is set; the others are null. */
 export interface Thermostat {
@@ -81,6 +83,7 @@ export type Command =
   | { cmd: 'media.groupVolume'; groupId: string; volume: number }
   | { cmd: 'media.volume'; id: number; volume: number }
   | { cmd: 'media.mute'; id: number; muted: boolean }
+  | { cmd: 'media.volumeStep'; id: number; dir: 'up' | 'down' }
   | { cmd: 'climate.setpoint'; id: number; value: number; which?: 'single' | 'heat' | 'cool' }
   | { cmd: 'climate.mode'; id: number; mode: string }
   | { cmd: 'player.transport'; player: string; action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek'; positionMs?: number }

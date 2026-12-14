@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.13 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.14 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -30,9 +30,10 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 - room `{id, name}`
 - light `{id, name, roomId, level 0..1, on, online}`
 - scene `{id, name, roomId, type, active}` (for Home Assistant scenes `type` is `""` and `active` is always `false`)
-- media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete", canVolume, canMute, groupId, sources:[{id, name, playerId?}]}`
-  `volumeControl` and `canVolume` say the same thing (`"discrete"` / `true` when the room can set a volume). The host never sends `"relative"`, which the panel's types still allow. `canMute` says whether `media.mute` works; `media.volume` and `media.mute` are rejected with an `error` when the matching flag is false.
-  `playerId` links a source to a native player below (e.g. the Plexamp source -> `plexamp-1`). `groupId` (v1.6) is `""` when the room is not in an audio group; rooms with the same non-empty `groupId` are one group
+- media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete"|"relative", canVolume, canVolumeStep, canMute, canPower, canGroup, deviceClass, playerId, groupId, sources:[{id, name, playerId?}]}`
+  `volumeControl` is `"discrete"` when the room can set a level (`canVolume` true), `"relative"` (v1.14) when it can only step up and down (`canVolumeStep`, many TVs; `volume` then means nothing), else `"none"`. `canMute` says whether `media.mute` works; `media.volume` and `media.mute` are rejected with an `error` when the matching flag is false.
+  v1.14, all additive: `canPower` is false for a device without turn on / turn off (always-on speakers such as Sonos; `power` then only follows its state, and the panel shows no switch); `canGroup` is true for Home Assistant speakers that report GROUPING (any two of them can be grouped with `media.join`, no shared source needed); `deviceClass` is Home Assistant's `device_class` (`"tv"`, `"speaker"`, ..., `""` unknown); the room's own `playerId` is the configured `ha` player on the same entity (`""` = none). The Crestron Home source sends `canPower` true, `canGroup` false and empty strings.
+  A source's `playerId` links it to a native player below (e.g. the Plexamp source -> `plexamp-1`). `groupId` (v1.6) is `""` when the room is not in an audio group; rooms with the same non-empty `groupId` are one group
   (Home Assistant: `"g<leader id>"`; Crestron Home: `"s<source id>"`), so every delta stays self-contained and there is no separate groups list.
 - thermostat (v1.3) `{id, name, roomId, currentTemp, setpoint, setpointHeat, setpointCool, mode, availableModes, units "F"|"C", step, online}`
   Temperatures are in `units`; `step` is the setpoint increment (F 1, C 0.5). A thermostat has EITHER one `setpoint` (heat or cool only, or a single target) OR a
@@ -63,6 +64,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   The panel interpolates the progress bar from `positionMs` + (now - `positionAt`) while playing; the host only sends a
   position delta on seek, track change or every 10 s.
   `appId` and `appName` (v1.12) carry the active TV companion app package/id (e.g. `"com.netflix.ninja"`, `"org.jellyfin.androidtv"`) and clean display name (e.g. `"Netflix"`, `"Jellyfin"`) when a TV companion overlay is active; both are `""` otherwise.
+  Companion transport (v1.14): while a TV overlay is active on an `ha` player, `player.transport` (`play`, `pause`, `playPause`, `stop`, `next`, `prev`, `seek`) goes to the companion `media_player.*` that is playing (Shield, Plex, Jellyfin, ...), and `canNext` / `canPrev` describe that companion. Volume and mute stay on the player's own entity; so does transport when no companion can take it.
   `artUrl` is a host-served URL (never a Plex URL with a token): `/api/art/<playerId>/<hash>`, relative to the host origin. `hash` is 20 lowercase hex.
   `Cache-Control: public, max-age=86400`, 404 for anything unknown, no login. A panel that is not served from the host (dev mode, a locally loaded project) must prefix the host origin; the URL itself never contains a host.
 
@@ -79,6 +81,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `media.source` | `id, sourceId` |
 | `media.volume` | `id, volume 0..1` |
 | `media.mute` | `id, muted` |
+| `media.volumeStep` | `id, dir "up"|"down"` (v1.14). One volume step (Home Assistant `media_player.volume_up` / `volume_down`). Accepted when the room has `canVolume` or `canVolumeStep`. |
 | `media.join` | `id, targetId` (v1.6). Joins media room `id` to the audio group of room `targetId`. Only for sources that have audio groups (Home Assistant `group_members`, or a source that maps inputs to players); otherwise an `error`. |
 | `media.leave` | `id` (v1.6). Leaves the group. |
 | `media.groupVolume` | `groupId, volume 0..1` (v1.6). Volume of a whole group. |
@@ -128,3 +131,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.11: server-wide panel defaults. Optional snapshot field `panelDefaults` (`{"style":"glass"|"studio","theme":"dark"|"light"}`) and broadcast message `{"v":1,"type":"panelDefaults","style":"...","theme":"..."}` when updated live via the admin API. Additive; older panels ignore both. No new commands.
 - v1.12: TV companion now-playing fields on `player`: `appId` and `appName` (both `""` when no TV companion app/media overlay is active; sent in snapshots and `player` deltas). Additive; older panels ignore both. No new commands.
 - v1.13: first-run host state and Rooms-first default. Optional snapshot field `hostState` (`{"configured":bool,"adminEnabled":bool,"isSamplePlan":bool}`) and broadcast message `{"v":1,"type":"hostState",...}`; optional `homeMode` (`"plan"` or `"rooms"`) on `panelDefaults` (in `snapshot` and `panelDefaults` broadcasts). Additive; older panels ignore both. No new commands.
+- v1.14: AV rooms. Additive `media` props `deviceClass`, `canPower`, `canGroup`, `canVolumeStep`, `playerId`; `volumeControl` may now be `"relative"`; new command `media.volumeStep`; companion transport routing for TV overlays. Older panels ignore the new props; on a `relative` room they show a slider that the host rejects.

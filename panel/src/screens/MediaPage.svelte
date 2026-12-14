@@ -23,15 +23,22 @@
   const p = $derived(players.find((x) => x.id === chosen) ?? players.find((x) => x.online && x.state === 'playing') ?? players.find((x) => x.online) ?? players[0]);
   const pos = $derived(p ? interpolatePosition(p, now) : 0);
   const b = $derived(p ? store.browse[p.id] : undefined);
-  /** Zones: media rooms with a source linked to this player. The group is the zones that are on and playing it. */
+  /** Zones: media rooms with a source linked to this player, or (groupable speakers) every speaker that can join it. The group is the zones playing it. */
   const zones = $derived(p ? zonesFor(store.data.media, p.id) : []);
   const members = $derived(p ? groupMembers(zones, p.id) : []);
   function toggleZone(z: Zone) {
     if (!p) return;
+    if (z.peer) { if (zoneState(z, p.id) === 'in') store.mediaLeave(z.m.id); else store.mediaJoin(z.m.id, z.primaryId!); return; }
     const want = new Set(members.map((x) => x.m.id)); if (want.has(z.m.id)) want.delete(z.m.id); else want.add(z.m.id);
     store.applyZoneOps(planGroup(zones, p.id, want));
   }
-  const stateLabel = (z: Zone) => { const st = zoneState(z, p!.id); return st === 'in' ? (members.length > 1 ? 'Grouped' : 'Playing') : st === 'other' ? otherSourceName(z) : 'Off'; };
+  const peer = $derived(!!zones[0]?.peer);
+  const stateLabel = (z: Zone) => {
+    const st = zoneState(z, p!.id);
+    if (st === 'in') return members.length > 1 ? 'Grouped' : z.peer ? 'This speaker' : 'Playing';
+    if (st === 'other') return z.peer && z.m.groupId ? 'Other group' : otherSourceName(z);
+    return z.peer ? 'Not grouped' : 'Off';
+  };
   function allRooms() { if (p) store.applyZoneOps(planGroup(zones, p.id, new Set(zones.map((z) => z.m.id)))); }
   let sel = $state('');   // last tapped library row
   let libW = $state(400), mpW = $state(900), mpH = $state(700), artW = $state(460);
@@ -239,7 +246,7 @@
     <section class="side2 glass-flat" bind:clientHeight={s2H}>
       {#if p.volume !== null && p.volume !== undefined}
         <div class="vol">
-          <Icon name={p.volume === 0 ? 'mute' : 'speaker'} />{#if members.length > 1}<span class="gv">Group</span>{/if}
+          <Icon name={p.volume === 0 ? 'mute' : 'speaker'} />{#if members.length > 1 && !peer}<span class="gv">Group</span>{/if}
           <Slider value={p.volume} label="{p.name} volume" disabled={!store.online} onchange={(v, fin) => store.playerVolume(p.id, v, fin)} />
           <span class="pct">{Math.round(p.volume * 100)}%</span>
         </div>
@@ -247,14 +254,14 @@
       {#if zones.length > 0}
         <div class="zones" role="group" aria-label="Audio zones" data-testid="zones">
           <div class="zh"><span class="zl">Zones{members.length > 1 ? ' · ' + members.length + ' grouped' : ''}</span>
-            <button class="mini" onclick={allRooms} disabled={!store.online || members.length === zones.length}>All rooms</button>
+            <button class="mini" onclick={allRooms} disabled={!store.online || members.length === zones.length}>{peer ? 'All speakers' : 'All rooms'}</button>
             <button class="mini" aria-label="Edit group" onclick={() => ui.open({ t: 'zones', player: p.id })}><Icon name="users" size="sm" />Group</button></div>
           {#each zones as z (z.m.id)}
             {@const st = zoneState(z, p.id)}
             <span class="zone">
-              <button class="zchip" class:in={st === 'in'} class:other={st === 'other'} aria-pressed={st === 'in'} disabled={!store.online} onclick={() => toggleZone(z)}>
+              <button class="zchip" class:in={st === 'in'} class:other={st === 'other'} aria-pressed={st === 'in'} disabled={!store.online || (z.m.id === z.primaryId && members.length < 2)} onclick={() => toggleZone(z)}>
                 <span class="zn">{z.m.name}</span><span class="zs">{stateLabel(z)}</span></button>
-              <button class="zpow" class:lit={z.m.power === 'on'} aria-pressed={z.m.power === 'on'} aria-label="{z.m.name} power" disabled={!store.online} onclick={() => store.mediaPower(z.m.id, z.m.power !== 'on')}><Icon name="power" size="sm" /></button>
+              {#if z.m.canPower !== false}<button class="zpow" class:lit={z.m.power === 'on'} aria-pressed={z.m.power === 'on'} aria-label="{z.m.name} power" disabled={!store.online} onclick={() => store.mediaPower(z.m.id, z.m.power !== 'on')}><Icon name="power" size="sm" /></button>{/if}
             </span>
           {/each}
         </div>

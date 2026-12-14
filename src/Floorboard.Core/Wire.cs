@@ -8,15 +8,11 @@ namespace Floorboard.Core
     /// <summary>JSON for the future panel state bus: {v:1,type:"snapshot",...} and {v:1,type:"delta",seq,changes:[{k,id,prop,value}]}.</summary>
     public static class Wire
     {
-        /// <summary>Model property to wire property (STATE-BUS.md): media power is "on"/"off", volumeControl replaces canVolume (canVolume stays as an extra).</summary>
+        /// <summary>Model property to wire property (STATE-BUS.md): media power is "on"/"off". Everything else goes out as the model names it
+        /// (volumeControl is a model property, so it changes when either volume capability does).</summary>
         public static IEnumerable<KeyValuePair<string, object>> Map(string kind, string prop, object value)
         {
             if (kind == "media" && prop == "power") { yield return new KeyValuePair<string, object>("power", (value is bool && (bool)value) ? "on" : "off"); yield break; }
-            if (kind == "media" && prop == "canVolume")
-            {
-                yield return new KeyValuePair<string, object>("volumeControl", (value is bool && (bool)value) ? "discrete" : "none");
-                yield return new KeyValuePair<string, object>("canVolume", value); yield break;
-            }
             yield return new KeyValuePair<string, object>(prop, value);
         }
 

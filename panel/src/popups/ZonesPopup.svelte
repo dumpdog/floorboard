@@ -1,5 +1,6 @@
 <script lang="ts">
   // Group editor (a multi-room group editor): tick the zones that should play this player together, Apply joins and leaves them.
+  // With groupable speakers (peer zones) the player's own speaker is fixed and the others join it.
   import Icon from '../components/Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -8,27 +9,35 @@
   let { player }: { player: string } = $props();
   const pl = $derived(store.data.players.find((x) => x.id === player));
   const zs = $derived(zonesFor(store.data.media, player));
+  const peer = $derived(!!zs[0]?.peer);
+  const own = $derived(peer ? zs[0].primaryId : undefined);
   let want = $state<Set<number>>(new Set());
   let seeded = false;
   $effect(() => { if (!seeded && zs.length > 0) { seeded = true; want = new Set(groupMembers(zs, player).map((z) => z.m.id)); } });
   const toggle = (id: number) => { const n = new Set(want); if (n.has(id)) n.delete(id); else n.add(id); want = n; };
   const allOn = $derived(zs.length > 0 && zs.every((z) => want.has(z.m.id)));
   const ops = $derived(planGroup(zs, player, want));
-  const sub = (z: (typeof zs)[number]) => { const s = zoneState(z, player); return s === 'in' ? 'Playing ' + (pl?.name ?? 'here') : s === 'other' ? 'On: ' + otherSourceName(z) : 'Off'; };
+  const none = $derived(new Set<number>(own === undefined ? [] : [own]));
+  const sub = (z: (typeof zs)[number]) => {
+    const s = zoneState(z, player);
+    if (z.peer) return z.m.id === z.primaryId ? 'Playing here' : s === 'in' ? 'Grouped' : s === 'off' ? 'Not grouped' : z.m.groupId ? 'In another group' : 'On: ' + otherSourceName(z);
+    return s === 'in' ? 'Playing ' + (pl?.name ?? 'here') : s === 'other' ? 'On: ' + otherSourceName(z) : 'Off';
+  };
   function apply() { store.applyZoneOps(ops); ui.close(); }
 </script>
 <div class="zp" data-testid="zones-popup">
   <div class="top">
-    <div class="hint">Rooms playing <b>{pl?.name ?? 'the player'}</b> together share one volume: the player's.</div>
-    <div class="quick"><button class="btn" onclick={() => (want = new Set(zs.map((z) => z.m.id)))} disabled={allOn}>All rooms</button><button class="btn" onclick={() => (want = new Set())} disabled={want.size === 0}>None</button></div>
+    {#if peer}<div class="hint">Select speakers to group with <b>{pl?.name ?? 'this speaker'}</b>.</div>
+    {:else}<div class="hint">Rooms playing <b>{pl?.name ?? 'the player'}</b> together share one volume: the player's.</div>{/if}
+    <div class="quick"><button class="btn" onclick={() => (want = new Set(zs.map((z) => z.m.id)))} disabled={allOn}>{peer ? 'All speakers' : 'All rooms'}</button><button class="btn" onclick={() => (want = none)} disabled={want.size === none.size}>None</button></div>
   </div>
   <div class="list">
     {#each zs as z (z.m.id)}
       {@const on = want.has(z.m.id)}
-      <button class="zrow" class:on role="checkbox" aria-checked={on} aria-label={z.m.name} disabled={!store.online} onclick={() => toggle(z.m.id)}>
+      <button class="zrow" class:on role="checkbox" aria-checked={on} aria-label={z.m.name} disabled={!store.online || z.m.id === own} onclick={() => toggle(z.m.id)}>
         <span class="box">{#if on}<Icon name="check" size="sm" />{/if}</span>
         <span class="txt"><span class="t">{z.m.name}</span><span class="s">{sub(z)}</span></span>
-        {#if zoneState(z, player) === 'other' && on}<span class="warn">switches source</span>{/if}
+        {#if zoneState(z, player) === 'other' && on}<span class="warn">{z.peer && z.m.groupId ? 'moves groups' : 'switches source'}</span>{/if}
       </button>
     {/each}
     {#if zs.length === 0}<div class="hint">No room has this player as a source.</div>{/if}

@@ -112,13 +112,33 @@ export function formatTime(ms: number): string {
   return m + ':' + String(s % 60).padStart(2, '0');
 }
 
-/** What a media room is playing, for a room card: the linked player's title and artist when the room plays a player source, else the source name. null when the room is off or has no media. */
+/** The player that is this media room: its own (Home Assistant, v1.14), else the one behind the selected source. "" = none. */
+export const linkedPlayerId = (r: MediaRoom): string => r.playerId || r.sources.find((s) => s.id === r.sourceId)?.playerId || '';
+
+/** The device a room with several (TV, speaker, turntable) opens on: one whose player is playing, else one that is switched on, else the first. */
+export function preferredMedia(m: ModelData, roomId: number): number | null {
+  const rooms = roomMedia(m, roomId);
+  const playing = rooms.find((r) => { const id = linkedPlayerId(r); return !!id && m.players.some((p) => p.id === id && p.online && p.state === 'playing'); });
+  return (playing ?? rooms.find((r) => r.power === 'on' && r.canPower !== false) ?? rooms[0])?.id ?? null;
+}
+
+/**
+ * What a room is playing, for a room card: the linked player's title and artist (or TV app), else the source name. A media room is linked to a player
+ * by its own playerId (Home Assistant, v1.14) or through the selected source. With several devices, one whose player is playing wins, then a TV that is on,
+ * then any that is on. null when everything is off, idle without a source, or the room has no media.
+ */
 export function roomNowPlaying(m: ModelData, roomId: number): { room: string; title: string; subtitle: string; artUrl: string | null } | null {
-  for (const r of roomMedia(m, roomId)) {
-    if (r.power !== 'on') continue;
+  const rows = roomMedia(m, roomId).map((r) => {
     const src = r.sources.find((s) => s.id === r.sourceId);
-    const pl = src?.playerId ? m.players.find((p) => p.id === src.playerId) : undefined;
-    if (pl && pl.online && pl.title && pl.state !== 'stopped') return { room: r.name, title: pl.title, subtitle: pl.artist || src?.name || '', artUrl: pl.artUrl };
+    const id = linkedPlayerId(r);
+    const pl = id ? m.players.find((p) => p.id === id) : undefined;
+    return { r, src, pl: pl && pl.online && pl.state !== 'stopped' && (pl.title || pl.appName) ? pl : undefined };
+  });
+  // an always-on speaker (canPower false) may be playing while its power says off
+  const live = rows.filter((x) => x.r.power === 'on' || (x.r.canPower === false && x.pl?.state === 'playing'));
+  const rank = (x: (typeof rows)[number]) => (x.pl?.state === 'playing' ? 3 : x.r.deviceClass === 'tv' ? 2 : x.pl ? 1 : 0);
+  for (const { r, src, pl } of live.sort((a, b) => rank(b) - rank(a))) {
+    if (pl) return { room: r.name, title: pl.title || pl.appName!, subtitle: pl.artist || (pl.title && pl.appName) || src?.name || r.name, artUrl: pl.artUrl };
     if (src) return { room: r.name, title: src.name, subtitle: r.name, artUrl: null };
   }
   return null;

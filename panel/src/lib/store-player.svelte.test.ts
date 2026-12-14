@@ -42,3 +42,23 @@ describe('player controls', () => {
     expect(shuffleable('album:1')).toBe(true); expect(shuffleable('track:1@album:2')).toBe(false); expect(shuffleable(undefined)).toBe(false);
   });
 });
+
+describe('media grouping and relative volume', () => {
+  const t = new Fake();
+  const dev = (id: number, canGroup: boolean) => ({ id, roomId: id, name: 'R' + id, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'relative' as const, sources: [], canGroup, groupId: 'g1' });
+  const last = () => JSON.parse(t.sent[t.sent.length - 1]);
+
+  it('volume step is a command', () => {
+    store.start(t); store.data.media = [dev(1, true), dev(2, false)];
+    store.mediaVolumeStep(1, 'up');
+    expect(last()).toMatchObject({ cmd: 'media.volumeStep', id: 1, dir: 'up' });
+  });
+  it('a groupable speaker that leaves stays on, another room is switched off', () => {
+    store.mediaLeave(1); store.mediaLeave(2);
+    expect(store.data.media.map((m) => [m.power, m.groupId])).toEqual([['on', ''], ['off', '']]);
+  });
+  it('a join without a source is media.join', () => {
+    store.applyZoneOps([{ op: 'join', id: 1, targetId: 2 }]);
+    expect(last()).toMatchObject({ cmd: 'media.join', id: 1, targetId: 2 });
+  });
+});

@@ -43,6 +43,8 @@ namespace Floorboard.Core.Media
         private PlayerState _s; private int _features; private bool _havePos, _started;
         private IDisposable _watch; private string _plexServerId;
         private JObject _primaryState;
+        // TV overlay transport companion ("" = transport goes to the primary speaker)
+        private string _transportEntityId = ""; private int _transportFeatures;
 
         public event Action<IReadOnlyList<PlayerDelta>> Changed;
         public event Action<JObject> Message;
@@ -101,6 +103,7 @@ namespace Floorboard.Core.Media
                 _companionWatches.Clear();
                 _companionStates.Clear();
                 _primaryState = null;
+                ClearTransportLocked();
             }
             _link.Disconnected -= OnDisconnected;
             var w = _watch; _watch = null; if (w != null) w.Dispose();
@@ -120,8 +123,11 @@ namespace Floorboard.Core.Media
             }
         }
 
+        private void ClearTransportLocked() { _transportEntityId = ""; _transportFeatures = 0; }
+
         private void SetOfflineLocked()
         {
+            ClearTransportLocked();
             if (!_s.Online && _s.State == "stopped" && _s.Title == "" && _s.AppId == "" && _s.AppName == "") return;
             var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = ""; n.DurationMs = 0;
             Publish(n, false);
@@ -173,12 +179,12 @@ namespace Floorboard.Core.Media
             n.Volume = vol.HasValue ? (Bool(a["is_volume_muted"]) ? 0 : Math.Max(0, Math.Min(1, vol.Value))) : (double?)null;
             n.Shuffle = n.Online && Bool(a["shuffle"]);
             string rp = Str(a["repeat"]); n.Repeat = rp == "one" || rp == "all" ? rp : "off";
-            n.CanNext = n.Online && n.State != "stopped" && (f & FNext) != 0;
-            n.CanPrev = n.Online && n.State != "stopped" && (f & FPrev) != 0;
 
             long now = _now(); long pos = 0, at = now;
             bool hasPos = false; string posUpdatedAt = "";
             var overlay = _cfg.Tv != null ? TvOverlay.Resolve(_cfg.Tv, st, _companionStates) : null;
+            _transportEntityId = overlay != null ? overlay.TransportEntityId : "";
+            _transportFeatures = overlay != null ? overlay.TransportFeatures : 0;
             if (overlay != null)
             {
                 if (!string.IsNullOrEmpty(overlay.State)) n.State = overlay.State;
@@ -189,8 +195,6 @@ namespace Floorboard.Core.Media
                 n.AppId = overlay.AppId ?? "";
                 n.AppName = overlay.AppName ?? "";
                 n.DurationMs = overlay.DurationMs;
-                n.CanNext = n.Online && n.State != "stopped" && (f & FNext) != 0;
-                n.CanPrev = n.Online && n.State != "stopped" && (f & FPrev) != 0;
                 if (overlay.PositionMs.HasValue)
                 {
                     hasPos = true;
@@ -208,6 +212,9 @@ namespace Floorboard.Core.Media
                     posUpdatedAt = Str(a["media_position_updated_at"]);
                 }
             }
+            int tf = _transportEntityId != "" ? _transportFeatures : f;
+            n.CanNext = n.Online && n.State != "stopped" && (tf & FNext) != 0;
+            n.CanPrev = n.Online && n.State != "stopped" && (tf & FPrev) != 0;
             if (hasPos)
             {
                 DateTimeOffset t;
@@ -306,22 +313,27 @@ namespace Floorboard.Core.Media
 
         private void Raise(JObject m) { var h = Message; if (h != null) { try { h(m); } catch (Exception) { } } }
 
-        private Task<JToken> Service(string service, JObject data, CancellationToken ct)
+        private Task<JToken> Service(string service, JObject data, CancellationToken ct) { return Service(_cfg.EntityId, service, data, ct); }
+
+        private Task<JToken> Service(string entityId, string service, JObject data, CancellationToken ct)
         {
-            return _link.CallAsync(new JObject { ["type"] = "call_service", ["domain"] = "media_player", ["service"] = service, ["service_data"] = data ?? new JObject(), ["target"] = new JObject { ["entity_id"] = _cfg.EntityId } }, ct);
+            return _link.CallAsync(new JObject { ["type"] = "call_service", ["domain"] = "media_player", ["service"] = service, ["service_data"] = data ?? new JObject(), ["target"] = new JObject { ["entity_id"] = entityId } }, ct);
         }
 
         public async Task TransportAsync(string action, long positionMs, CancellationToken ct)
         {
+            string companion; lock (_gate) companion = _transportEntityId;
+            string target = companion != "" ? companion : _cfg.EntityId;
             switch (action)
             {
-                case "play": await Service("media_play", null, ct).ConfigureAwait(false); break;
-                case "pause": await Service("media_pause", null, ct).ConfigureAwait(false); break;
-                case "stop": await Service("media_stop", null, ct).ConfigureAwait(false); break;
-                case "next": await Service("media_next_track", null, ct).ConfigureAwait(false); break;
-                case "prev": await Service("media_previous_track", null, ct).ConfigureAwait(false); break;
-                case "playPause": await Service(State.State == "playing" ? "media_pause" : "media_play", null, ct).ConfigureAwait(false); break;
-                case "seek": await Service("media_seek", new JObject { ["seek_position"] = Math.Max(0, positionMs) / 1000.0 }, ct).ConfigureAwait(false); break;
+                case "play": await Service(target, "media_play", null, ct).ConfigureAwait(false); break;
+                case "pause": await Service(target, "media_pause", null, ct).ConfigureAwait(false); break;
+                case "stop": await Service(target, "media_stop", null, ct).ConfigureAwait(false); break;
+                case "next": await Service(target, "media_next_track", null, ct).ConfigureAwait(false); break;
+                case "prev": await Service(target, "media_previous_track", null, ct).ConfigureAwait(false); break;
+                // A companion toggles from its own state: the player state can still be the speaker's ("playing" TV audio).
+                case "playPause": await Service(target, companion != "" ? "media_play_pause" : State.State == "playing" ? "media_pause" : "media_play", null, ct).ConfigureAwait(false); break;
+                case "seek": await Service(target, "media_seek", new JObject { ["seek_position"] = Math.Max(0, positionMs) / 1000.0 }, ct).ConfigureAwait(false); break;
                 default: throw new MediaException("unknown transport action " + action);
             }
         }

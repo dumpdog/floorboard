@@ -31,7 +31,8 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 5. iPhone app on a real iPhone Duo: the list in [app/IOS.md](../app/IOS.md#what-to-check-on-a-phone).
 6. Android app on a real Pixel and Galaxy, and a real fold and unfold.
 7. Arm and disarm a real alarm, with the owner present.
-8. Speaker grouping and Plex on Sonos.
+8. Speaker grouping and Plex on Sonos, including grouping Home Assistant speakers from the panel.
+9. AV rooms (STATE-BUS 1.14) on a real TV: step volume, transport to the streaming box, and the Universal Media Player examples in [MEDIA-HA.md](MEDIA-HA.md#audio--video-rooms-tv--streaming-box--speaker).
 
 ## Next: to build
 

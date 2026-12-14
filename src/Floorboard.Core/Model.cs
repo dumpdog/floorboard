@@ -58,6 +58,14 @@ namespace Floorboard.Core
     {
         public string Name = ""; public int RoomId; public bool Power; public int SourceId; public double Volume; public bool Muted;
         public bool CanVolume; public bool CanMute; public List<Source> Sources = new List<Source>();
+        /// <summary>"tv", "speaker", ... as the source reports it; null or "" = unknown.</summary>
+        public string DeviceClass;
+        public bool CanPower = true;
+        public bool CanGroup;
+        /// <summary>The volume can be stepped up and down (media.volumeStep), with or without an absolute level.</summary>
+        public bool CanVolumeStep;
+        /// <summary>The configured player (Player.Id) that is this same device; null or "" = none.</summary>
+        public string PlayerId;
         /// <summary>Audio group (STATE-BUS v1.6): rooms in the same group share a group id, "" when the room is not in a group.
         /// It is part of the room's own state, so every delta stays self-contained: the members of a group are the rooms with the same groupId.</summary>
         public string GroupId { get { return GroupIdOverride ?? ""; } }
@@ -71,6 +79,9 @@ namespace Floorboard.Core
             {
                 { "name", Name }, { "roomId", RoomId }, { "power", Power }, { "sourceId", SourceId }, { "volume", Volume }, { "muted", Muted },
                 { "canVolume", CanVolume }, { "canMute", CanMute }, { "groupId", GroupId },
+                { "volumeControl", CanVolume ? "discrete" : CanVolumeStep ? "relative" : "none" },
+                { "canVolumeStep", CanVolumeStep }, { "canPower", CanPower }, { "canGroup", CanGroup },
+                { "deviceClass", DeviceClass ?? "" }, { "playerId", PlayerId ?? "" },
                 { "sources", Sources.Select(s => { var d = new Dictionary<string, object> { { "id", s.Id }, { "name", s.Name } }; if (s.PlayerId != null) d["playerId"] = s.PlayerId; return (object)d; }).ToList() }
             };
         }

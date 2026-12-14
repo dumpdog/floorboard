@@ -38,6 +38,12 @@ namespace Floorboard.Core
         Task GroupVolumeAsync(string groupId, double volume01, CancellationToken ct);
     }
 
+    /// <summary>Optional: a source that can step a media room's volume (devices without an absolute level, such as many TVs). media.volumeStep is routed here; without it it is rejected.</summary>
+    public interface IMediaVolumeStepControl
+    {
+        Task VolumeStepAsync(int id, bool up, CancellationToken ct);
+    }
+
     /// <summary>Optional: a source with an alarm panel (Home Assistant alarm_control_panel). alarm.arm / alarm.disarm are routed here; without it they are rejected.
     /// The code is passed straight to the source and must never be logged, stored or echoed.</summary>
     public interface ISecurityControl

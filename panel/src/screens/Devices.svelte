@@ -36,7 +36,7 @@
             <Tile icon="thermo" name={t.name} state="{fmtTemp(t.currentTemp, t.units)}{t.mode ? ' · ' + modeLabel(t.mode) : ''}" on={t.online && t.mode !== '' && t.mode !== 'off'} dim={!t.online} onclick={() => ui.open({ t: 'thermostat', id: t.id })} />
           {/each}
           {#each s.media as m (m.id)}
-            <Tile icon="speaker" name={m.name} state={m.power === 'on' ? sourceName(m) || 'On' : 'Off'} on={m.power === 'on'} onclick={() => ui.open({ t: 'media', id: m.id })} />
+            <Tile icon={m.deviceClass === 'tv' ? 'tv' : 'speaker'} name={m.name} state={m.power === 'on' ? sourceName(m) || 'On' : 'Off'} on={m.power === 'on'} onclick={() => ui.open({ t: 'media', id: m.id })} />
           {/each}
           {#each s.scenes as sc (sc.id)}
             <Tile icon="scene" name={sc.name} state={sc.active ? 'Active' : 'Scene'} on={sc.active} disabled={!store.online} fav={favourites.has({ k: 'scene', id: sc.id })} onclick={() => store.recallScene(sc.id)} onlong={() => favourites.toggle({ k: 'scene', id: sc.id })} />

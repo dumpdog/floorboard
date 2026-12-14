@@ -1964,3 +1964,18 @@ html[data-style="studio"][data-theme="light"].lowpower .popup {
     transform: none !important;
   }
 }
+
+/* Audio zones popup: matte rows, crisp radii */
+html[data-style="studio"] .zp .zrow {
+  border-radius: var(--r-tile);
+  background: var(--glass-2);
+  box-shadow: inset 0 0 0 1px var(--st-elev-edge), var(--st-elev-shadow);
+}
+
+html[data-style="studio"] .zp .zrow.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+html[data-style="studio"] .zp .box {
+  border-radius: var(--r-item);
+}

@@ -43,6 +43,7 @@ namespace Floorboard.Host
             RegisterSecrets(_cfg);
             _src = BuildSource(_cfg);
             _hook = BuildPlayers(_cfg);
+            LinkPlayers(_src, _hook);
             _cameras = _src.Engine is ICameraAccess ca ? new CameraProxy(ca) : null;
         }
 
@@ -147,6 +148,7 @@ namespace Floorboard.Host
                 RegisterSecrets(nextCfg);
                 var newSrc = BuildSource(nextCfg);
                 var newHook = BuildPlayers(nextCfg);
+                LinkPlayers(newSrc, newHook);
                 var newCams = newSrc.Engine is ICameraAccess ca ? new CameraProxy(ca) : null;
 
                 await StopCurrentAsync(2000).ConfigureAwait(false);
@@ -196,6 +198,12 @@ namespace Floorboard.Host
             try { oldCts?.Dispose(); } catch (Exception) { }
             try { oldSrc?.Dispose(); } catch (Exception) { }
             try { oldHook?.Dispose(); } catch (Exception) { }
+        }
+
+        // HA links only need the player config, so they are set before the model loads (the Crestron mapping needs the model and waits for OnModelReady).
+        private static void LinkPlayers(ISourceBundle src, PlayerHubHook hook)
+        {
+            if (src is HaWiring ha) ha.OnModelReady(hook);
         }
 
         private static void RegisterSecrets(Config cfg)

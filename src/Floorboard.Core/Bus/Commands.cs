@@ -76,6 +76,14 @@ namespace Floorboard.Core.Bus
                             if (!m.CanVolume) throw new BusException("media room " + m.Id + " has no volume control");
                             await _engine.SetVolumeAsync(m.Id, v, ct).ConfigureAwait(false); break;
                         }
+                    case "media.volumeStep":
+                        {
+                            var m = Media(Id(o)); string dir = Str(o["dir"]);
+                            if (dir != "up" && dir != "down") throw new BusException("dir must be up or down");
+                            if (!m.CanVolume && !m.CanVolumeStep) throw new BusException("media room " + m.Id + " has no volume control");
+                            var step = _engine as IMediaVolumeStepControl; if (step == null) throw new BusException("this source has no volume steps");
+                            await step.VolumeStepAsync(m.Id, dir == "up", ct).ConfigureAwait(false); break;
+                        }
                     case "media.mute":
                         {
                             var m = Media(Id(o)); bool mute = Bool(o, "muted");

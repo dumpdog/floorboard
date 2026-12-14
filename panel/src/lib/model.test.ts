@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom } from './model';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom } from './model';
 import type { Player, Snapshot, Thermostat } from './protocol';
 
 const snap = (): Snapshot => ({
@@ -121,5 +121,34 @@ describe('home focus', () => {
     m.rooms[1]!.name = 'Unassigned';
     expect(focusRoom(m, null)).toBe(1);
     expect(focusRoom(m, 2)).toBe(2);
+  });
+});
+
+describe('rooms with Home Assistant players (v1.14)', () => {
+  const dev = (id: number, name: string, extra: object = {}) => ({ id, roomId: 1, name, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'none' as const, sources: [], ...extra });
+  const player = (id: string, state: 'playing' | 'paused' | 'stopped', extra: object = {}) => ({ id, name: id, kind: 'ha', online: true, state, title: '', artist: '', album: '', artUrl: null, durationMs: 0, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off' as const, canNext: false, canPrev: false, volume: null, ...extra });
+  const speaker = dev(1, 'Speaker', { canPower: false, deviceClass: 'speaker', playerId: 'spk' });
+  const tv = dev(2, 'TV', { canPower: true, deviceClass: 'tv', playerId: 'tv' });
+  const house = (media: ReturnType<typeof dev>[], players: ReturnType<typeof player>[]) => { const m = emptyModel(); applySnapshot(m, snap()); m.media = media; m.players = players; return m; };
+
+  it('shows track and artist through the room\'s own playerId', () => {
+    const m = house([speaker], [player('spk', 'playing', { title: 'Song', artist: 'Band' })]);
+    expect(roomNowPlaying(m, 1)).toEqual({ room: 'Speaker', title: 'Song', subtitle: 'Band', artUrl: null });
+  });
+  it('shows the TV app, alone or under its title', () => {
+    expect(roomNowPlaying(house([tv], [player('tv', 'playing', { appName: 'Netflix' })]), 1)).toMatchObject({ title: 'Netflix', subtitle: 'TV' });
+    expect(roomNowPlaying(house([tv], [player('tv', 'playing', { title: 'Film', appName: 'Plex' })]), 1)).toMatchObject({ title: 'Film', subtitle: 'Plex' });
+  });
+  it('prefers the playing device, then the TV that is on, over an idle always-on speaker', () => {
+    const idle = player('spk', 'paused', { title: 'Old song' });
+    expect(roomNowPlaying(house([speaker, tv], [idle, player('tv', 'playing', { title: 'Film' })]), 1)?.room).toBe('TV');
+    expect(roomNowPlaying(house([speaker, tv], [idle, player('tv', 'paused', { title: 'Film' })]), 1)?.room).toBe('TV');
+    expect(roomNowPlaying(house([tv, speaker], [player('spk', 'playing', { title: 'Song' }), player('tv', 'paused', { title: 'Film' })]), 1)?.room).toBe('Speaker');
+  });
+  it('opens a room on the playing device, else the one switched on, else the first', () => {
+    expect(preferredMedia(house([tv, speaker], [player('spk', 'playing')]), 1)).toBe(1);
+    expect(preferredMedia(house([speaker, tv], []), 1)).toBe(2);
+    expect(preferredMedia(house([speaker, { ...tv, power: 'off' as never }], []), 1)).toBe(1);
+    expect(preferredMedia(house([], []), 1)).toBeNull();
   });
 });

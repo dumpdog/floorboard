@@ -43,6 +43,87 @@ namespace Floorboard.Core.Tests.Media
             public List<PlayerDelta> Take() { Thread.Sleep(60); lock (Deltas) { var l = Deltas.ToList(); Deltas.Clear(); return l; } }
         }
 
+        // ------------------------------------------------------------------ Transport companion
+        const int Pause = 1, Seek = 2, Prev = 16, Next = 32, Play = 16384, FullTransport = Pause | Seek | Prev | Next | Play;
+
+        static TvOverlayResult Resolve(params JObject[] companions)
+        {
+            return TvOverlay.Resolve(LivingRoomTvConfig(), Fx("ha-state-sonos-linein.json"), companions.ToDictionary(c => (string)c["entity_id"]));
+        }
+
+        [Fact]
+        public void Transport_uses_the_rich_media_entity_when_it_can_control_playback()
+        {
+            var o = Resolve(
+                HaFx.S("media_player.living_room_shield", "playing", new { app_id = "com.plexapp.android", supported_features = Pause | Play }),
+                HaFx.S("media_player.plex_living_room_shield", "playing", new { media_title = "Arrival", supported_features = FullTransport }));
+            Assert.Equal("media_player.plex_living_room_shield", o.TransportEntityId);
+            Assert.Equal(FullTransport, o.TransportFeatures);
+        }
+
+        [Fact]
+        public void Transport_skips_a_passive_observer_and_never_picks_a_remote()
+        {
+            var remote = HaFx.S("remote.living_room_shield", "on", new { current_activity = "com.plexapp.android", supported_features = FullTransport });
+            var plex = HaFx.S("media_player.plex_living_room_shield", "playing", new { media_title = "Arrival", supported_features = 131584 });
+            var o = Resolve(remote, plex,
+                HaFx.S("media_player.living_room_shield", "on", new { app_id = "com.plexapp.android", supported_features = Pause | Play | Next }));
+            Assert.Equal("Arrival", o.Title);
+            Assert.Equal("media_player.living_room_shield", o.TransportEntityId);
+            Assert.Equal(Pause | Play | Next, o.TransportFeatures);
+
+            // a playing or paused app entity beats an earlier one that is only on
+            o = Resolve(plex,
+                HaFx.S("media_player.living_room_shield", "on", new { supported_features = Pause | Play }),
+                HaFx.S("media_player.living_room_shield_cast", "paused", new { supported_features = FullTransport }));
+            Assert.Equal("media_player.living_room_shield_cast", o.TransportEntityId);
+
+            o = Resolve(remote, plex, HaFx.S("media_player.living_room_shield", "standby", new { supported_features = FullTransport }));
+            Assert.Equal("", o.TransportEntityId);
+            Assert.Equal(0, o.TransportFeatures);
+        }
+
+        [Fact]
+        public void Transport_is_set_on_the_cast_and_app_only_overlays()
+        {
+            var shield = HaFx.S("media_player.living_room_shield", "idle", new { app_id = "com.netflix.ninja", supported_features = Pause | Play });
+            Assert.Equal("media_player.living_room_shield", Resolve(shield).TransportEntityId);
+
+            var o = Resolve(shield, HaFx.S("media_player.living_room_shield_cast", "playing", new { media_title = "Dreams", supported_features = FullTransport }));
+            Assert.Equal("media_player.living_room_shield_cast", o.TransportEntityId);
+        }
+
+        [Fact]
+        public async Task Transport_goes_to_the_companion_while_volume_stays_on_the_speaker()
+        {
+            const string sonos = "media_player.living_room_sonos", shield = "media_player.living_room_shield";
+            var r = new TvRig();
+            var primary = Fx("ha-state-sonos-linein.json");
+            primary["attributes"]["supported_features"] = Next | Prev;
+            r.Link.Push(sonos, primary);
+            r.Link.Push(shield, HaFx.S(shield, "paused", new { app_id = "com.netflix.ninja", supported_features = Pause | Play | Next | Seek }));
+            Assert.True(r.P.State.CanNext);
+            Assert.False(r.P.State.CanPrev);
+
+            foreach (var x in new[] { new[] { "play", "media_play" }, new[] { "pause", "media_pause" }, new[] { "playPause", "media_play_pause" }, new[] { "stop", "media_stop" },
+                new[] { "next", "media_next_track" }, new[] { "prev", "media_previous_track" }, new[] { "seek", "media_seek" } })
+            {
+                await r.P.TransportAsync(x[0], 5000, CancellationToken.None);
+                Assert.Equal(x[1], (string)r.Link.Last["service"]);
+                Assert.Equal(shield, (string)r.Link.Last["target"]["entity_id"]);
+            }
+            await r.P.SetVolumeAsync(0.3, CancellationToken.None);
+            Assert.Equal(sonos, (string)r.Link.Last["target"]["entity_id"]);
+
+            // TV mode ends: back to the speaker
+            r.Link.Push(sonos, HaFx.S(sonos, "playing", new { source = "Spotify", media_title = "Song", media_artist = "Artist", supported_features = Prev }));
+            Assert.False(r.P.State.CanNext);
+            Assert.True(r.P.State.CanPrev);
+            await r.P.TransportAsync("playPause", 0, CancellationToken.None);
+            Assert.Equal("media_pause", (string)r.Link.Last["service"]);
+            Assert.Equal(sonos, (string)r.Link.Last["target"]["entity_id"]);
+        }
+
         // ------------------------------------------------------------------ Active App Detection
         [Fact]
         public void Sonos_on_TV_with_Shield_running_Netflix_shows_Netflix_app()

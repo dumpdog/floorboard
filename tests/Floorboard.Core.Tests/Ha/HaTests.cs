@@ -94,7 +94,7 @@ namespace Floorboard.Core.Tests.Ha
         }
     }
 
-    public class HaTests
+    public partial class HaTests
     {
         sealed class Rig : IDisposable
         {

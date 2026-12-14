@@ -4,6 +4,13 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**AV rooms: TV and speaker tabs, Sonos grouping, step volume** (STATE-BUS 1.14)
+- A room with several media devices shows `TV | Speaker` tabs with one card at a time (TV icon for `device_class: tv`), opening on the device that is playing.
+- Home Assistant speakers that can group (Sonos, LinkPlay) have **Group**, Zones chips and the zones editor; no Control4 or shared source needed.
+- Devices that only step their volume get **-** / **+** buttons (`media.volumeStep`); always-on speakers no longer show a power switch that snaps back.
+- Home shows track, artist or TV app for Home Assistant rooms (`playerId`); transport during TV viewing goes to the streaming box or Plex / Jellyfin instead of the speaker.
+- [MEDIA-HA.md](docs/MEDIA-HA.md#audio--video-rooms-tv--streaming-box--speaker): guide with Universal Media Player examples.
+
 **Per-device iOS navigation mode on Status** (no bus change)
 - Native iOS app users can now switch per device under **Status** -> **Appearance** -> **iOS navigation** (`fb_ios_nav`, `?iosnav=native|panel`) between **Native iOS** (default system tab bar and side strip) and **Studio rail** / **Panel navigation** (Floorboard's own navigation, including the Studio left icon rail and clock header, plus folded Book/Laptop support). Changing the option persists locally and reloads the page so UIKit hides or restores its bar overlays and safe-area insets cleanly while keeping `modal` and `theme` bridge updates active.
 

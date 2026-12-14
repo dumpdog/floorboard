@@ -23,6 +23,10 @@ namespace Floorboard.Core.Media
         public string PositionUpdatedAt = "";
         public string AppId = "";
         public string AppName = "";
+        /// <summary>Companion media_player.* that takes play / pause / stop / next / prev / seek while the overlay is active (never a remote.*); "" = the primary speaker.</summary>
+        public string TransportEntityId = "";
+        /// <summary>That companion's Home Assistant supported_features bitmask.</summary>
+        public int TransportFeatures;
     }
 
     /// <summary>
@@ -90,7 +94,7 @@ namespace Floorboard.Core.Media
             }
             if (bestMedia.HasValue)
             {
-                return BuildRichMediaOverlay(bestMedia.Value.Key, bestMedia.Value.Value, activeApp);
+                return WithTransport(BuildRichMediaOverlay(bestMedia.Value.Key, bestMedia.Value.Value, activeApp), bestMedia, appMatches);
             }
 
             // 2a. Active app entity with its own rich media metadata (e.g. Cast media_player playing Spotify/YouTube with media_title).
@@ -109,13 +113,13 @@ namespace Floorboard.Core.Media
             }
             if (bestCast.HasValue)
             {
-                return BuildAppRichOverlay(bestCast.Value.Value, activeApp);
+                return WithTransport(BuildAppRichOverlay(bestCast.Value.Value, activeApp), bestCast, appMatches);
             }
 
             // 2b. First awake app entity with a non-empty app_id, app_name, or current_activity.
             if (activeApp != null)
             {
-                return new TvOverlayResult
+                return WithTransport(new TvOverlayResult
                 {
                     State = null,
                     Title = activeApp.Item2,
@@ -126,12 +130,53 @@ namespace Floorboard.Core.Media
                     PositionMs = null,
                     AppId = activeApp.Item1,
                     AppName = activeApp.Item2
-                };
+                }, null, appMatches);
             }
 
             // 3. Fallback: keep primary speaker's own fields.
             return null;
         }
+
+        // Home Assistant MediaPlayerEntityFeature: PAUSE=1, SEEK=2, PREVIOUS_TRACK=16, NEXT_TRACK=32, STOP=4096, PLAY=16384.
+        private static bool HasTransport(int feat) { return (feat & (1 | 2 | 16 | 32 | 4096 | 16384)) != 0; }
+
+        private static int FeaturesOf(JObject obj) { var a = obj["attributes"] as JObject; return a == null ? 0 : IntVal(a["supported_features"]) ?? 0; }
+
+        private static TvOverlayResult WithTransport(TvOverlayResult result, KeyValuePair<string, JObject>? preferred, IEnumerable<KeyValuePair<string, JObject>> appMatches)
+        {
+            var c = FindTransportCompanion(preferred, appMatches);
+            if (c.HasValue)
+            {
+                result.TransportEntityId = c.Value.Key;
+                result.TransportFeatures = FeaturesOf(c.Value.Value);
+            }
+            return result;
+        }
+
+        /// <summary>The metadata entity when it can control playback (passive Plex / Plezy observers cannot), else a playing or paused app media_player, else the first awake one.</summary>
+        private static KeyValuePair<string, JObject>? FindTransportCompanion(KeyValuePair<string, JObject>? preferred, IEnumerable<KeyValuePair<string, JObject>> appMatches)
+        {
+            if (preferred.HasValue && IsMediaPlayer(preferred.Value.Key) && HasTransport(FeaturesOf(preferred.Value.Value)))
+            {
+                string st = Str(preferred.Value.Value["state"]).Trim().ToLowerInvariant();
+                if (st != "off" && st != "unavailable" && st != "unknown") return preferred;
+            }
+            KeyValuePair<string, JObject>? best = null;
+            int bestRank = -1;
+            foreach (var kv in appMatches)
+            {
+                if (!IsMediaPlayer(kv.Key) || !IsAwake(kv.Value) || !HasTransport(FeaturesOf(kv.Value))) continue;
+                int rank = PlaybackRank(Str(kv.Value["state"]));
+                if (rank > bestRank)
+                {
+                    bestRank = rank;
+                    best = kv;
+                }
+            }
+            return best;
+        }
+
+        private static bool IsMediaPlayer(string entityId) { return entityId.StartsWith("media_player.", StringComparison.OrdinalIgnoreCase); }
 
         /// <summary>Map known Android TV package IDs to clean display names, falling back to appName or a cleaned last package segment.</summary>
         public static string FriendlyAppName(string appId, string appName)
