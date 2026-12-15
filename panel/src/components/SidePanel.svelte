@@ -28,7 +28,7 @@
     {:else}
       <div class="glass panel">
         <div class="ph">
-          {#if slot !== 'room-left'}<h2>{room?.name ?? 'Room'}</h2>{:else}<h2>Climate and media</h2>{/if}
+          {#if slot !== 'room-left'}<h2>{room?.name ?? 'Room'}</h2>{:else}<h2>Media and climate</h2>{/if}
           {#if !fold}<button class="mini" aria-label="Hide the side panel" onclick={() => (ui.panelCollapsed = true)}><Icon name="chevron" size="sm" /></button>{/if}
           {#if slot !== 'room-left'}<button class="mini" aria-label="Close room" onclick={() => ui.selectRoom(null)}><Icon name="close" size="sm" /></button>{/if}
         </div>
@@ -38,7 +38,7 @@
   </aside>
 {/if}
 <style>
-  .sp { flex: none; width: var(--panel-w, 330px); display: flex; flex-direction: column; gap: var(--s3); min-height: 0; margin: 12px 12px 12px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; animation: sp-in .28s var(--spring); }
+  .sp { flex: none; width: var(--panel-w, 330px); display: flex; flex-direction: column; gap: var(--s3); min-height: 0; margin: 12px 12px 12px 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; animation: sp-in .28s var(--spring); }
   .sp.left { margin: 12px 0 12px 12px; }
   /* with a fold the panel is the whole second page: it fills the track the app grid gives it */
   .sp.fold { width: auto; min-width: 0; margin: 12px; }
@@ -47,7 +47,7 @@
   .panel { border-radius: 28px; display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
   .ph { flex: none; display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 0 10px 0 20px; border-bottom: 1px solid var(--hairline); }
   .ph h2 { flex: 1; min-width: 0; font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pb { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s4); scrollbar-width: none; }
+  .pb { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; padding: var(--s4); scrollbar-width: none; }
   .pb::-webkit-scrollbar { display: none; }
   .mini { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer; color: var(--ink); background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); }
   .mini:active { background: var(--glass-sheen), var(--glass-3); }

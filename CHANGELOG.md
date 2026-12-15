@@ -4,6 +4,12 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Room controls: media first, no sideways scrolling on phones** (no bus change)
+- A room now shows media first, then lights and scenes, then the thermostat. A wide popup has media on the left and the thermostat under the lights; the split tablet panel reads **Media and climate**.
+- The media card has now playing, transport and volume at the top and sources / playlists below them. With several media devices the switcher sits under the card.
+- A room opens on the TV when it is on and the speaker only plays its sound; a TV that is on wins over other devices that are on, and a paused speaker over a TV that is off.
+- Phones only scroll up and down: room popups, pages and side panels no longer pan sideways, and long chip names wrap.
+
 **AV rooms: TV and speaker tabs, Sonos grouping, step volume** (STATE-BUS 1.14)
 - A room with several media devices shows `TV | Speaker` tabs with one card at a time (TV icon for `device_class: tv`), opening on the device that is playing.
 - Home Assistant speakers that can group (Sonos, LinkPlay) have **Group**, Zones chips and the zones editor; no Control4 or shared source needed.

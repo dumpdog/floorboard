@@ -115,11 +115,21 @@ export function formatTime(ms: number): string {
 /** The player that is this media room: its own (Home Assistant, v1.14), else the one behind the selected source. "" = none. */
 export const linkedPlayerId = (r: MediaRoom): string => r.playerId || r.sources.find((s) => s.id === r.sourceId)?.playerId || '';
 
-/** The device a room with several (TV, speaker, turntable) opens on: one whose player is playing, else one that is switched on, else the first. */
+/**
+ * The device a room with several (TV, speaker, turntable) opens on: one whose player is playing (but not a speaker that only carries the sound of a TV
+ * that is on), else one that is switched on (a TV first), else one whose player is paused, else the first.
+ */
 export function preferredMedia(m: ModelData, roomId: number): number | null {
   const rooms = roomMedia(m, roomId);
-  const playing = rooms.find((r) => { const id = linkedPlayerId(r); return !!id && m.players.some((p) => p.id === id && p.online && p.state === 'playing'); });
-  return (playing ?? rooms.find((r) => r.power === 'on' && r.canPower !== false) ?? rooms[0])?.id ?? null;
+  const playerState = (r: MediaRoom) => { const id = linkedPlayerId(r); return id ? m.players.find((p) => p.id === id && p.online)?.state : undefined; };
+  const tvOn = rooms.some((r) => r.deviceClass === 'tv' && r.power === 'on');
+  const carriesTv = (r: MediaRoom) => tvOn && r.deviceClass !== 'tv' && sourceName(r).toLowerCase() === 'tv';
+  const on = rooms.filter((r) => r.power === 'on' && r.canPower !== false);
+  const pick = rooms.find((r) => playerState(r) === 'playing' && !carriesTv(r))
+    ?? on.find((r) => r.deviceClass === 'tv') ?? on[0]
+    ?? rooms.find((r) => playerState(r) === 'paused')
+    ?? rooms[0];
+  return pick?.id ?? null;
 }
 
 /**

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One media device of a room: power (unless it is always on), source chips, volume (its own slider or up/down steps, else the linked player's) and the mini now-playing card.
+  // One media device of a room: power (unless it is always on), the mini now-playing card and transport, volume (its own slider or up/down steps, else the linked player's), grouping, then source / playlist chips.
   // Used in the room popup and the media-room popup.
   import Icon from './Icon.svelte';
   import Slider from './Slider.svelte';
@@ -34,16 +34,27 @@
 <section class="mcard">
   <div class="head"><Icon name={m.deviceClass === 'tv' ? 'tv' : 'speaker'} /><span class="nm">{m.name}</span>
     {#if m.canPower !== false}<Switch checked={m.power === 'on'} label="{m.name} power" disabled={!store.online} onchange={() => store.mediaPower(m.id, m.power !== 'on')} />{/if}</div>
-  {#if showGroup}
-    <div class="grp" data-testid="room-group">
-      <Icon name="users" size="sm" /><span class="gt">{!playsHere ? 'Not playing here' : grp.length ? 'Grouped with ' + grp.join(', ') : peer ? 'Not grouped' : 'Playing alone'}</span>
-      <button class="btn" onclick={() => ui.open({ t: 'zones', player: linked })}>Group</button>
+  {#if lp}
+    <div class="mini" data-testid="mini-player">
+      <div class="art">{#if lp.online && lp.state !== 'stopped' && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else if lp.online && lp.state !== 'stopped' && (lp.appId?.trim() || lp.appName?.trim())}<TvAppIcon appId={lp.appId} appName={lp.appName} />{:else}<Icon name="media" />{/if}</div>
+      <div class="txt">
+        {#if lp.online}
+          <div class="title">{lp.title || lp.appName || 'Nothing playing'}</div>
+          <div class="hint small ell">{[lp.artist, lp.album].filter(Boolean).join(' · ') || lp.name}</div>
+          <div class="seek" data-testid="mini-seek"><Slider value={lp.durationMs > 0 ? Math.min(1, pos / lp.durationMs) : 0} label="Seek" disabled={!store.online || lp.durationMs <= 0 || lp.state === 'stopped'} onchange={(v, fin) => { if (fin) store.playerSeek(lp.id, v); }} /></div>
+          <div class="times small"><span>{formatTime(pos)}</span><span>{lp.durationMs > 0 ? formatTime(lp.durationMs) : '--:--'}</span></div>
+        {:else}
+          <div class="title">{lp.name} offline</div>
+          <div class="hint small">The player is not reachable. Controls are paused.</div>
+        {/if}
+      </div>
     </div>
-  {/if}
-  {#if m.sources.length > 0 || !lp}
-    <div class="seg" role="group" aria-label="Source">
-      {#each m.sources as s (s.id)}<button class="chip" class:active={m.sourceId === s.id} disabled={!store.online} onclick={() => store.mediaSource(m.id, s.id)}>{s.name}</button>{/each}
-      {#if m.sources.length === 0}<span class="hint">No sources.</span>{/if}
+    <div class="ctl">
+      <button class="btn icon-only" aria-label="Previous" disabled={!lp.online || !lp.canPrev || !store.online} onclick={() => store.playerTransport(lp.id, 'prev')}><Icon name="prev" /></button>
+      <button class="btn icon-only primary" aria-label={lp.state === 'playing' ? 'Pause' : 'Play'} disabled={!lp.online || !store.online} onclick={() => store.playerTransport(lp.id, 'playPause')}><Icon name={lp.state === 'playing' ? 'pause' : 'play'} /></button>
+      <button class="btn icon-only" aria-label="Stop" disabled={!lp.online || lp.state === 'stopped' || !store.online} onclick={() => store.playerTransport(lp.id, 'stop')}><Icon name="stop" /></button>
+      <button class="btn icon-only" aria-label="Next" disabled={!lp.online || !lp.canNext || !store.online} onclick={() => store.playerTransport(lp.id, 'next')}><Icon name="next" /></button>
+      <button class="btn open" onclick={() => store.go({ page: 'media' })}>Open Media</button>
     </div>
   {/if}
   {#if m.volumeControl === 'discrete'}
@@ -67,39 +78,30 @@
   {:else}
     <div class="hint small">This room has no volume control in the home system.</div>
   {/if}
-  {#if lp}
-    <div class="mini" data-testid="mini-player">
-      <div class="art">{#if lp.online && lp.state !== 'stopped' && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else if lp.online && lp.state !== 'stopped' && (lp.appId?.trim() || lp.appName?.trim())}<TvAppIcon appId={lp.appId} appName={lp.appName} />{:else}<Icon name="media" />{/if}</div>
-      <div class="txt">
-        {#if lp.online}
-          <div class="title">{lp.title || lp.appName || 'Nothing playing'}</div>
-          <div class="hint small ell">{[lp.artist, lp.album].filter(Boolean).join(' · ') || lp.name}</div>
-          <div class="seek" data-testid="mini-seek"><Slider value={lp.durationMs > 0 ? Math.min(1, pos / lp.durationMs) : 0} label="Seek" disabled={!store.online || lp.durationMs <= 0 || lp.state === 'stopped'} onchange={(v, fin) => { if (fin) store.playerSeek(lp.id, v); }} /></div>
-          <div class="times small"><span>{formatTime(pos)}</span><span>{lp.durationMs > 0 ? formatTime(lp.durationMs) : '--:--'}</span></div>
-        {:else}
-          <div class="title">{lp.name} offline</div>
-          <div class="hint small">The player is not reachable. Controls are paused.</div>
-        {/if}
-      </div>
+  {#if showGroup}
+    <div class="grp" data-testid="room-group">
+      <Icon name="users" size="sm" /><span class="gt">{!playsHere ? 'Not playing here' : grp.length ? 'Grouped with ' + grp.join(', ') : peer ? 'Not grouped' : 'Playing alone'}</span>
+      <button class="btn" onclick={() => ui.open({ t: 'zones', player: linked })}>Group</button>
     </div>
-    <div class="ctl">
-      <button class="btn icon-only" aria-label="Previous" disabled={!lp.online || !lp.canPrev || !store.online} onclick={() => store.playerTransport(lp.id, 'prev')}><Icon name="prev" /></button>
-      <button class="btn icon-only primary" aria-label={lp.state === 'playing' ? 'Pause' : 'Play'} disabled={!lp.online || !store.online} onclick={() => store.playerTransport(lp.id, 'playPause')}><Icon name={lp.state === 'playing' ? 'pause' : 'play'} /></button>
-      <button class="btn icon-only" aria-label="Stop" disabled={!lp.online || lp.state === 'stopped' || !store.online} onclick={() => store.playerTransport(lp.id, 'stop')}><Icon name="stop" /></button>
-      <button class="btn icon-only" aria-label="Next" disabled={!lp.online || !lp.canNext || !store.online} onclick={() => store.playerTransport(lp.id, 'next')}><Icon name="next" /></button>
-      <span class="grow"></span>
-      <button class="btn" onclick={() => store.go({ page: 'media' })}>Open Media</button>
+  {/if}
+  {#if m.sources.length > 0 || !lp}
+    <div class="seg" class:alt={m.deviceClass !== 'tv' && m.sources.length > 1} role="group" aria-label="Source">
+      {#each m.sources as s (s.id)}<button class="chip" class:active={m.sourceId === s.id} disabled={!store.online} onclick={() => store.mediaSource(m.id, s.id)}>{s.name}</button>{/each}
+      {#if m.sources.length === 0}<span class="hint">No sources.</span>{/if}
     </div>
   {/if}
 </section>
 
 <style>
-  .mcard { display: flex; flex-direction: column; gap: var(--s3); background: rgba(255,255,255,.05); border-radius: var(--r-card); padding: var(--s3) var(--s4); }
+  .mcard { min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: var(--s3); background: rgba(255,255,255,.05); border-radius: var(--r-card); padding: var(--s3) var(--s4); }
   .head { display: flex; align-items: center; gap: var(--s3); }
   .nm { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .grp { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: 14px; }
   .gt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .vol { border-top: 0; min-height: 52px; }
+  .vol { border-top: 0; min-height: 52px; min-width: 0; }
+  .vol :global(.slider) { min-width: 0; }
+  /* alternate playlists of a speaker, set apart from the transport and volume */
+  .alt { border-top: 1px solid var(--hairline); padding-top: var(--s3); }
   .step { flex: 1; min-width: var(--touch); }
   .mini { display: flex; gap: var(--s3); align-items: center; }
   .art { width: 76px; height: 76px; flex: none; border-radius: var(--r-item); background: var(--input); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
@@ -107,6 +109,7 @@
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .title { font-weight: 500; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .seek { margin: 0 -18px; }
-  .ctl { display: flex; align-items: center; gap: var(--s2); }
+  .seek :global(.slider) { margin: 0; min-width: 0; }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .open { margin-left: auto; }
 </style>

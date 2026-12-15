@@ -125,7 +125,7 @@ describe('home focus', () => {
 });
 
 describe('rooms with Home Assistant players (v1.14)', () => {
-  const dev = (id: number, name: string, extra: object = {}) => ({ id, roomId: 1, name, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'none' as const, sources: [], ...extra });
+  const dev = (id: number, name: string, extra: object = {}) => ({ id, roomId: 1, name, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'none' as const, sources: [] as { id: number; name: string }[], ...extra });
   const player = (id: string, state: 'playing' | 'paused' | 'stopped', extra: object = {}) => ({ id, name: id, kind: 'ha', online: true, state, title: '', artist: '', album: '', artUrl: null, durationMs: 0, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off' as const, canNext: false, canPrev: false, volume: null, ...extra });
   const speaker = dev(1, 'Speaker', { canPower: false, deviceClass: 'speaker', playerId: 'spk' });
   const tv = dev(2, 'TV', { canPower: true, deviceClass: 'tv', playerId: 'tv' });
@@ -150,5 +150,35 @@ describe('rooms with Home Assistant players (v1.14)', () => {
     expect(preferredMedia(house([speaker, tv], []), 1)).toBe(2);
     expect(preferredMedia(house([speaker, { ...tv, power: 'off' as never }], []), 1)).toBe(1);
     expect(preferredMedia(house([], []), 1)).toBeNull();
+  });
+
+  const tvSource = { sourceId: 3, sources: [{ id: 3, name: 'tv' }] };
+  const echo = dev(1, 'Speaker', { canPower: false, deviceClass: 'speaker', playerId: 'spk', ...tvSource });
+  const off = { power: 'off' as never };
+
+  it('takes the TV over a speaker that only plays its sound', () => {
+    expect(preferredMedia(house([echo, tv], [player('spk', 'playing')]), 1)).toBe(2);
+  });
+  it('keeps the playing speaker on its TV source when no TV is on, and when it plays something else', () => {
+    expect(preferredMedia(house([{ ...tv, ...off }, echo], [player('spk', 'playing')]), 1)).toBe(1);
+    expect(preferredMedia(house([tv, { ...echo, sourceId: 4, sources: [{ id: 4, name: 'Radio' }] }], [player('spk', 'playing')]), 1)).toBe(1);
+  });
+  it('lets a playing TV on its own TV source win as usual', () => {
+    expect(preferredMedia(house([speaker, { ...tv, ...tvSource }], [player('tv', 'playing')]), 1)).toBe(2);
+  });
+  it('prefers a TV that is on over another device that is on, whatever the order', () => {
+    const amp = dev(3, 'Amp', { canPower: true, deviceClass: 'receiver' });
+    expect(preferredMedia(house([amp, tv], []), 1)).toBe(2);
+    expect(preferredMedia(house([amp, { ...tv, ...off }], []), 1)).toBe(3);
+  });
+  it('takes a device that is switched on over a paused speaker', () => {
+    expect(preferredMedia(house([speaker, tv], [player('spk', 'paused')]), 1)).toBe(2);
+  });
+  it('takes a paused speaker over a TV that is off, and ignores an offline player', () => {
+    expect(preferredMedia(house([{ ...tv, ...off }, speaker], [player('spk', 'paused')]), 1)).toBe(1);
+    expect(preferredMedia(house([{ ...tv, ...off }, speaker], [player('spk', 'paused', { online: false })]), 1)).toBe(2);
+  });
+  it('falls back to the first device', () => {
+    expect(preferredMedia(house([{ ...tv, ...off }, speaker], []), 1)).toBe(2);
   });
 });

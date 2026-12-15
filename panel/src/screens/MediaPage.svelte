@@ -368,7 +368,7 @@
   .narrow .lh { flex-direction: column; align-items: stretch; }
   .narrow .lh-act { flex-wrap: wrap; }
   .narrow .lh-act .btn { flex: 1 1 0; min-width: 0; }
-  .blist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; overscroll-behavior: contain; padding: 0 8px 10px; gap: 2px; }
+  .blist { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; overscroll-behavior: contain; padding: 0 8px 10px; gap: 2px; }
   .gh { padding: 12px 10px 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .brow { position: relative; display: flex; align-items: center; flex: none; border-radius: 16px; transition: background-color .2s; }
   .brow.cur { background: linear-gradient(90deg, rgba(3,169,244,.26), rgba(3,169,244,.10)); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(3,169,244,.35); }
