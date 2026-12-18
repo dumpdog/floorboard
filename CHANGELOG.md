@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Compact lights on the Home focus card** (no bus change)
+- The room last controlled, on Home, shows its lights as small pills (name and on / off) instead of a slider and percentage per light. Tap toggles the light; hold (or right-click / the context-menu key) opens the dimmer popup. Up to six pills show, the rest behind "N more lights".
+
 **Room controls: media first, no sideways scrolling on phones** (no bus change)
 - A room now shows media first, then lights and scenes, then the thermostat. A wide popup has media on the left and the thermostat under the lights; the split tablet panel reads **Media and climate**.
 - The media card has now playing, transport and volume at the top and sources / playlists below them. With several media devices the switcher sits under the card.

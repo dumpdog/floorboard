@@ -82,7 +82,7 @@ The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a
 
 ## Home: Rooms list
 
-On phones, and on a foldable when you pick **Rooms**, Home is a list: what is playing (with its buttons and volume), the room you last controlled from this device (its lights as sliders, setpoint and scenes), your favourites, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"). The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
+On phones, and on a foldable when you pick **Rooms**, Home is a list: what is playing (with its buttons and volume), the room you last controlled from this device (its lights as compact pills: tap toggles, hold for the dimmer popup; then the setpoint and scenes), your favourites, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"). The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
 
 ## Weather
 
