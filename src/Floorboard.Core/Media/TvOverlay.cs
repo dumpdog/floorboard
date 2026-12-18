@@ -23,6 +23,8 @@ namespace Floorboard.Core.Media
         public string PositionUpdatedAt = "";
         public string AppId = "";
         public string AppName = "";
+        /// <summary>True when the foreground app is a screensaver or the launcher: the TV is on but nothing is being watched (STATE-BUS v1.15 "tvIdle").</summary>
+        public bool Idle;
         /// <summary>Companion media_player.* that takes play / pause / stop / next / prev / seek while the overlay is active (never a remote.*); "" = the primary speaker.</summary>
         public string TransportEntityId = "";
         /// <summary>That companion's Home Assistant supported_features bitmask.</summary>
@@ -97,6 +99,10 @@ namespace Floorboard.Core.Media
                 return WithTransport(BuildRichMediaOverlay(bestMedia.Value.Key, bestMedia.Value.Value, activeApp), bestMedia, appMatches);
             }
 
+            // The app that is really in front: remote.* current_activity or an androidtv media_player app_id (a package name). A stale PAUSED Cast session of
+            // another app (a podcast left paused in Spotify) must not hide it. null = no foreground information at all.
+            var foreground = FindForeground(appMatches);
+
             // 2a. Active app entity with its own rich media metadata (e.g. Cast media_player playing Spotify/YouTube with media_title).
             KeyValuePair<string, JObject>? bestCast = null;
             int bestCastRank = 0;
@@ -108,6 +114,7 @@ namespace Floorboard.Core.Media
                 var a = kv.Value["attributes"] as JObject;
                 string title = Str(a, "media_title").Trim();
                 if (!HasRichTitle(title, a)) continue;
+                if (rank < 2 && foreground != null && !SameApp(foreground, Str(a, "app_id").Trim(), Str(a, "app_name").Trim())) continue;
                 bestCastRank = rank;
                 bestCast = kv;
             }
@@ -119,6 +126,20 @@ namespace Floorboard.Core.Media
             // 2b. First awake app entity with a non-empty app_id, app_name, or current_activity.
             if (activeApp != null)
             {
+                var front = foreground ?? activeApp;
+                var kind = IdleKind(front.Item1);
+                if (kind != 0)
+                {
+                    bool saver = kind == 1;
+                    return WithTransport(new TvOverlayResult
+                    {
+                        State = null,
+                        Title = saver ? front.Item2 : "",
+                        Idle = true,
+                        AppId = saver ? front.Item1 : "",
+                        AppName = saver ? front.Item2 : ""
+                    }, null, appMatches);
+                }
                 return WithTransport(new TvOverlayResult
                 {
                     State = null,
@@ -135,6 +156,52 @@ namespace Floorboard.Core.Media
 
             // 3. Fallback: keep primary speaker's own fields.
             return null;
+        }
+
+        /// <summary>1 = screensaver (Aerial Views, Android TV ambient mode), 2 = launcher / home screen, 0 = a real app.</summary>
+        public static int IdleKind(string appId)
+        {
+            string low = (appId ?? "").Trim().ToLowerInvariant();
+            if (low == "com.neilturner.aerialviews" || low == "com.google.android.backdrop" || low == "com.google.android.apps.tv.dreamx") return 1;
+            if (low == "com.google.android.tvlauncher" || low == "com.google.android.apps.tv.launcherx" || low == "com.google.android.leanbacklauncher" || low == "com.android.tv.launcher") return 2;
+            return 0;
+        }
+
+        /// <summary>The entity id of the first reachable remote.* behind the TV's appEntities (the Android TV Remote), "" when there is none.</summary>
+        public static string FindRemote(TvCompanionConfig tv, IReadOnlyDictionary<string, JObject> companionStates)
+        {
+            if (tv == null || companionStates == null) return "";
+            string firstOff = "";
+            foreach (var kv in MatchPatterns(tv.AppEntities, companionStates))
+            {
+                if (!kv.Key.StartsWith("remote.", StringComparison.OrdinalIgnoreCase)) continue;
+                string st = Str(kv.Value["state"]).Trim().ToLowerInvariant();
+                if (st == "unavailable" || st == "unknown" || st == "") continue;
+                if (st != "off" && st != "standby") return kv.Key;
+                if (firstOff == "") firstOff = kv.Key;
+            }
+            return firstOff;
+        }
+
+        private static Tuple<string, string> FindForeground(List<KeyValuePair<string, JObject>> appMatches)
+        {
+            foreach (var kv in appMatches)
+            {
+                if (!IsAwake(kv.Value)) continue;
+                var a = kv.Value["attributes"] as JObject;
+                string id = "";
+                if (kv.Key.StartsWith("remote.", StringComparison.OrdinalIgnoreCase)) id = Str(a, "current_activity").Trim();
+                else if (IsMediaPlayer(kv.Key)) { id = Str(a, "app_id").Trim(); if (id.IndexOf('.') < 0) id = ""; }   // a Cast receiver id (CAD366A1) is not a foreground package
+                if (id != "") return Tuple.Create(id, FriendlyAppName(id, ""));
+            }
+            return null;
+        }
+
+        private static bool SameApp(Tuple<string, string> foreground, string appId, string appName)
+        {
+            if (appId != "" && string.Equals(appId, foreground.Item1, StringComparison.OrdinalIgnoreCase)) return true;
+            string f = FriendlyAppName(appId, appName);
+            return f != "" && string.Equals(f, foreground.Item2, StringComparison.OrdinalIgnoreCase);
         }
 
         // Home Assistant MediaPlayerEntityFeature: PAUSE=1, SEEK=2, PREVIOUS_TRACK=16, NEXT_TRACK=32, STOP=4096, PLAY=16384.

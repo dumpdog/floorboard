@@ -55,6 +55,8 @@ namespace Floorboard.Core.Media
         public string State = "stopped";
         public string Title = "", Artist = "", Album = "", ArtUrl = "";
         public string AppId = "", AppName = "";
+        /// <summary>v1.15: the TV is on a screensaver or the launcher (nothing watched). HasRemote: an Android TV remote.* entity can take player.tvKey / player.tvLaunch.</summary>
+        public bool TvIdle, HasRemote;
         public long DurationMs, PositionMs, PositionAt;
         public bool Shuffle;
         public string Repeat = "off";
@@ -70,7 +72,7 @@ namespace Floorboard.Core.Media
             {
                 { "name", TextClean.Name(Name) }, { "kind", Kind }, { "online", Online }, { "state", State }, { "title", TextClean.Name(Title) }, { "artist", TextClean.Name(Artist) }, { "album", TextClean.Name(Album) },
                 { "artUrl", ArtUrl }, { "appId", AppId ?? "" }, { "appName", TextClean.Name(AppName) }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
-                { "volume", Volume }
+                { "volume", Volume }, { "tvIdle", TvIdle }, { "hasRemote", HasRemote }
             };
         }
 

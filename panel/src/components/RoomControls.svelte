@@ -5,7 +5,7 @@
   import LightPill from '../popups/LightPill.svelte';
   import { store } from '../lib/store.svelte';
   import { untrack } from 'svelte';
-  import { preferredMedia, roomLights, roomMedia, roomScenes, roomThermostats } from '../lib/model';
+  import { avChoices, isAvRoom, preferredMedia, roomInUse, roomLights, roomMedia, roomScenes, roomThermostats, showAvChooser } from '../lib/model';
   // The controls of one room: media first, then light sliders and scenes, then the thermostat. Wide popups put media in a left column; the tablet side panels show one or both parts.
   let { roomId, part = 'all', stacked = false }: { roomId: number; part?: 'all' | 'left' | 'right'; stacked?: boolean } = $props();
   const d = $derived(store.data);
@@ -16,6 +16,24 @@
   // Several media devices: one card at a time. The choice is made on entering the room (and when its devices change), not on every playback change; a tap overrides it.
   const mediaIds = $derived(media.map((m) => m.id).join());
   let msel = $derived.by(() => { const r = roomId; void mediaIds; return untrack(() => preferredMedia(d, r)); });
+  // Audio+video room (a TV and a speaker) with nothing playing: Watch / Listen instead of a card. A pick (button or tab) shows that device until the room is left.
+  let picked = $derived.by(() => { void roomId; return null as number | null; });
+  const av = $derived(isAvRoom(d, roomId));
+  const chooser = $derived(showAvChooser(d, roomId, picked));
+  const choices = $derived(avChoices(d, roomId));
+  let wasChooser = false;
+  $effect(() => {   // playback started on its own: open on the device that plays
+    const c = chooser;
+    if (wasChooser && !c && untrack(() => picked) === null) msel = untrack(() => preferredMedia(d, roomId));
+    wasChooser = c;
+  });
+  function watch() {
+    const tv = choices.watch; if (!tv) return;
+    picked = msel = tv.id;
+    if (tv.power !== 'on' && tv.canPower !== false) store.mediaPower(tv.id, true);
+  }
+  function listen() { const sp = choices.listen; if (sp) picked = msel = sp.id; }
+  const pick = (id: number) => { picked = msel = id; };
   const selectedMedia = $derived(media.find((m) => m.id === msel) ?? media[0]);
   let tsel = $state(0);
   const thermo = $derived(thermos[Math.min(tsel, thermos.length - 1)]);
@@ -36,9 +54,16 @@
 <div class="rp" class:two={showLeft && showRight} class:stacked>
   {#if showLeft}
     <div class="left">
-      {#if selectedMedia}{#key selectedMedia.id}<MediaRoomCard m={selectedMedia} />{/key}{/if}
+      {#if chooser}
+        <div class="choose" data-testid="av-chooser" role="group" aria-label="Watch or listen">
+          <button class="big" data-testid="choose-watch" disabled={!store.online || !choices.watch} onclick={watch}><Icon name="tv" /><span class="bt">Watch</span><span class="bh">{choices.watch?.name ?? 'TV'}</span></button>
+          <button class="big" data-testid="choose-listen" disabled={!store.online || !choices.listen} onclick={listen}><Icon name="speaker" /><span class="bt">Listen</span><span class="bh">{choices.listen?.name ?? 'Speaker'}</span></button>
+        </div>
+      {:else if selectedMedia}{#key selectedMedia.id}<MediaRoomCard m={selectedMedia} />{/key}{/if}
       {#if media.length > 1}
-        <div class="seg msel" role="tablist" aria-label="Media device">{#each media as m (m.id)}<button class="chip" role="tab" aria-selected={selectedMedia.id === m.id} class:active={selectedMedia.id === m.id} onclick={() => (msel = m.id)}><Icon name={m.deviceClass === 'tv' ? 'tv' : 'speaker'} size="sm" />{m.name}</button>{/each}</div>
+        <div class="seg msel" role="tablist" aria-label="Media device">
+          {#if av && !chooser && !roomInUse(d, roomId)}<button class="chip" data-testid="av-back" aria-label="Back to Watch or Listen" onclick={() => (picked = null)}><Icon name="back" size="sm" />Watch / Listen</button>{/if}
+          {#each media as m (m.id)}<button class="chip" role="tab" aria-selected={!chooser && selectedMedia.id === m.id} class:active={!chooser && selectedMedia.id === m.id} onclick={() => pick(m.id)}><Icon name={m.deviceClass === 'tv' ? 'tv' : 'speaker'} size="sm" />{m.name}</button>{/each}</div>
       {/if}
       {#if part === 'left' && thermos.length > 0}{@render climate()}{/if}
     </div>
@@ -58,6 +83,13 @@
   .rp { display: flex; flex-wrap: wrap; gap: var(--s6); align-items: flex-start; justify-content: center; min-width: 0; max-width: 100%; }
   .left { flex: 1 1 0; min-width: min(300px, 100%); max-width: 100%; display: flex; flex-direction: column; gap: var(--s3); align-items: center; }
   .left :global(.mcard) { align-self: stretch; }
+  .choose { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+  .big { min-height: 132px; min-width: 0; border: 0; border-radius: var(--r-card); background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px var(--glass-edge); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s4); transition: transform .2s var(--spring), background-color .15s; }
+  .big:active { background: var(--btn-press); transform: scale(.97); }
+  .big:disabled { color: var(--disabled-fg); cursor: default; }
+  .big :global(.icon) { width: 34px; height: 34px; }
+  .bt { font-size: 20px; font-weight: 500; }
+  .bh { color: var(--muted); font-size: 14px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tsel, .msel { justify-content: center; max-width: 100%; }
   .right { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); max-width: min(520px, 100%); }
   .climate { display: flex; flex-direction: column; gap: var(--s3); align-items: center; min-width: 0; }

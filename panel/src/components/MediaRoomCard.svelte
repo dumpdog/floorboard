@@ -5,8 +5,9 @@
   import Slider from './Slider.svelte';
   import Switch from './Switch.svelte';
   import TvAppIcon from './TvAppIcon.svelte';
+  import TvRemote from './TvRemote.svelte';
   import { store } from '../lib/store.svelte';
-  import { formatTime, interpolatePosition, linkedPlayerId } from '../lib/model';
+  import { formatTime, interpolatePosition, linkedPlayerId, tvRemoteAuto } from '../lib/model';
   import { ui } from '../lib/ui.svelte';
   import { groupMembers, zonesFor } from '../lib/zones';
   import type { MediaRoom } from '../lib/protocol';
@@ -16,6 +17,9 @@
   const playerId = $derived(linkedPlayerId(m));
   const awake = $derived(m.power === 'on' || m.canPower === false);   // an always-on speaker is never "off"
   const lp = $derived(playerId ? d.players.find((p) => p.id === playerId) : undefined);
+  // the Shield remote: open by itself while nothing rich plays (idle, an app menu), a tap on Remote overrides it
+  let remoteForce = $state<boolean | null>(null);
+  const showRemote = $derived(!!lp?.hasRemote && awake && (remoteForce ?? tvRemoteAuto(lp)));
   const pos = $derived(lp ? interpolatePosition(lp, store.tick) : 0);
   const linked = $derived((m.canGroup && m.playerId) || m.sources.find((s) => s.playerId)?.playerId || '');   // the player this room can be grouped on, even while it is off
   const zs = $derived(linked ? zonesFor(d.media, linked) : []);
@@ -54,9 +58,11 @@
       <button class="btn icon-only primary" aria-label={lp.state === 'playing' ? 'Pause' : 'Play'} disabled={!lp.online || !store.online} onclick={() => store.playerTransport(lp.id, 'playPause')}><Icon name={lp.state === 'playing' ? 'pause' : 'play'} /></button>
       <button class="btn icon-only" aria-label="Stop" disabled={!lp.online || lp.state === 'stopped' || !store.online} onclick={() => store.playerTransport(lp.id, 'stop')}><Icon name="stop" /></button>
       <button class="btn icon-only" aria-label="Next" disabled={!lp.online || !lp.canNext || !store.online} onclick={() => store.playerTransport(lp.id, 'next')}><Icon name="next" /></button>
+      {#if lp.hasRemote}<button class="btn" class:selected={showRemote} aria-pressed={showRemote} data-testid="remote-toggle" disabled={!awake} onclick={() => (remoteForce = !showRemote)}><Icon name="tv" size="sm" />Remote</button>{/if}
       <button class="btn open" onclick={() => store.go({ page: 'media' })}>Open Media</button>
     </div>
   {/if}
+  {#if showRemote && lp}<TvRemote playerId={lp.id} disabled={!lp.online} />{/if}
   {#if m.volumeControl === 'discrete'}
     <div class="row vol">
       <button class="btn icon-only" aria-label={m.muted ? 'Unmute' : 'Mute'} class:selected={m.muted} disabled={!awake || !store.online} onclick={() => store.mediaMute(m.id, !m.muted)}><Icon name={m.muted ? 'mute' : 'speaker'} /></button>
