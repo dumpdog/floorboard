@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**TV rooms: Watch / Listen, Shield remote, foreground app wins** (STATE-BUS 1.15)
+- A room with a TV and a speaker shows **Watch** and **Listen** buttons while nothing plays; Watch turns the TV on and shows its card, Listen the speaker.
+- The TV card has a remote (D-pad, OK, Back, Home, play/pause, app shortcuts) for Android TV boxes through the Home Assistant remote entity (`player.tvKey`, `player.tvLaunch`, `hasRemote`).
+- Fix: a paused Cast session (a podcast left paused) no longer hides the app really in front on the Shield. A screensaver or launcher counts as idle (`tvIdle`), not as now playing.
+
 **Room controls: media first, no sideways scrolling on phones** (no bus change)
 - A room now shows media first, then lights and scenes, then the thermostat. A wide popup has media on the left and the thermostat under the lights; the split tablet panel reads **Media and climate**.
 - The media card has now playing, transport and volume at the top and sources / playlists below them. With several media devices the switcher sits under the card.

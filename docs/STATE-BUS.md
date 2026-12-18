@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.14 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.15 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -65,6 +65,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   position delta on seek, track change or every 10 s.
   `appId` and `appName` (v1.12) carry the active TV companion app package/id (e.g. `"com.netflix.ninja"`, `"org.jellyfin.androidtv"`) and clean display name (e.g. `"Netflix"`, `"Jellyfin"`) when a TV companion overlay is active; both are `""` otherwise.
   Companion transport (v1.14): while a TV overlay is active on an `ha` player, `player.transport` (`play`, `pause`, `playPause`, `stop`, `next`, `prev`, `seek`) goes to the companion `media_player.*` that is playing (Shield, Plex, Jellyfin, ...), and `canNext` / `canPrev` describe that companion. Volume and mute stay on the player's own entity; so does transport when no companion can take it.
+  v1.15: `hasRemote` and `tvIdle` (both false unless an `ha` player has a TV companion, see Commands `player.tvKey` / `player.tvLaunch`).
   `artUrl` is a host-served URL (never a Plex URL with a token): `/api/art/<playerId>/<hash>`, relative to the host origin. `hash` is 20 lowercase hex.
   `Cache-Control: public, max-age=86400`, 404 for anything unknown, no login. A panel that is not served from the host (dev mode, a locally loaded project) must prefix the host origin; the URL itself never contains a host.
 
@@ -88,6 +89,8 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `climate.setpoint` | `id, value` (number, in the thermostat's units), `which "heat"|"cool"` (required for a heat/cool pair; omit or `"single"` for a single setpoint) (v1.3) |
 | `climate.mode` | `id, mode` (one of the thermostat's `availableModes`) (v1.3) |
 | `player.transport` | `player, action "play"|"pause"|"playPause"|"stop"|"next"|"prev"|"seek"`, `positionMs` for seek (the panel sends it on release of the seek bar) |
+| `player.tvKey` | v1.15. `player, key` (`DPAD_UP|DPAD_DOWN|DPAD_LEFT|DPAD_RIGHT|DPAD_CENTER|BACK|HOME|MEDIA_PLAY_PAUSE`). Sent to the `remote.*` entity of the player's `tv.appEntities` (HA `remote.send_command`). `error` for another key or when the player has no remote. |
+| `player.tvLaunch` | v1.15. `player, app` (package id such as `com.netflix.ninja`, or an https / market link). HA `remote.turn_on` with `activity`. |
 | `player.mode` | `player, shuffle?, repeat?` |
 | `player.browse` | `player, reqId, path ("" = root), start, count` |
 | `player.search` | `player, reqId, query (1..100 chars, trimmed), count? (per section, default 12, max 50)` (v1.5). Free-text search in the player's music library (Plex `/hubs/search`). Answered with a `browse` message (`path` = `"search:<query>"`, `title` = `"Search: <query>"`, `start` 0, `total` = number of items) whose items are ordered by section: artists, albums, tracks, playlists (told apart by `kind`; artist/album/playlist items carry `path` and `itemKey`, tracks only `itemKey`). Art URLs go through the usual art route, the Plex token never leaves the host. An empty query or a missing token answers an `error` with the `reqId`. |
@@ -132,3 +135,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.12: TV companion now-playing fields on `player`: `appId` and `appName` (both `""` when no TV companion app/media overlay is active; sent in snapshots and `player` deltas). Additive; older panels ignore both. No new commands.
 - v1.13: first-run host state and Rooms-first default. Optional snapshot field `hostState` (`{"configured":bool,"adminEnabled":bool,"isSamplePlan":bool}`) and broadcast message `{"v":1,"type":"hostState",...}`; optional `homeMode` (`"plan"` or `"rooms"`) on `panelDefaults` (in `snapshot` and `panelDefaults` broadcasts). Additive; older panels ignore both. No new commands.
 - v1.14: AV rooms. Additive `media` props `deviceClass`, `canPower`, `canGroup`, `canVolumeStep`, `playerId`; `volumeControl` may now be `"relative"`; new command `media.volumeStep`; companion transport routing for TV overlays. Older panels ignore the new props; on a `relative` room they show a slider that the host rejects.
+- v1.15: Shield remote and idle TV. Additive `player` props `hasRemote` (an Android TV `remote.*` entity in the player's `tv.appEntities` is reachable) and `tvIdle` (the TV's foreground app is a screensaver or the launcher: nothing is watched; `state` is then `stopped`). New commands `player.tvKey` (`player`, `key` one of `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `DPAD_CENTER`, `BACK`, `HOME`, `MEDIA_PLAY_PAUSE` -> HA `remote.send_command`) and `player.tvLaunch` (`player`, `app` a package id, turned into `market://launch?id=<package>`, or an http(s) / market / plex link -> HA `remote.turn_on` with `activity`). Anything else answers an `error`. A paused Cast session no longer overrides the foreground app when the Shield reports a different one. Older panels ignore the new props.

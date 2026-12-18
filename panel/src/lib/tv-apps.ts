@@ -58,6 +58,16 @@ const MATCHERS: { key: TvAppKey; test: (s: string) => boolean }[] = [
   { key: 'aerial', test: (s) => s.includes('aerialviews') || s.includes('aerial') },
 ];
 
+/** Launch shortcuts of the TV remote: label and Android package id (the host turns a package into a launch link). */
+export const TV_LAUNCHERS: { label: string; app: string }[] = [
+  { label: 'YouTube', app: 'com.google.android.youtube.tv' },
+  { label: 'Netflix', app: 'com.netflix.ninja' },
+  { label: 'Plex', app: 'com.plexapp.android' },
+  { label: 'Jellyfin', app: 'org.jellyfin.androidtv' },
+  { label: 'Disney+', app: 'com.disney.disneyplus' },
+  { label: 'Prime Video', app: 'com.amazon.amazonvideo.livingroom' },
+];
+
 export const TV_APP_FALLBACK: TvAppMeta = APPS.tv;
 
 /** Resolve a TV / Android TV package id or app name to its badge metadata, or null when both are empty. */
