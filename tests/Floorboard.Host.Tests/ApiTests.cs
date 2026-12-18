@@ -540,6 +540,20 @@ namespace Floorboard.Host.Tests
     public class PlayersTests
     {
         [Fact]
+        public void PutAcceptsALineInSourceAndChecksItsFields()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                var ok = t.Call("PUT", "players", new { players = new object[] { new { id = "den", kind = "ha", entityId = "media_player.den" }, new { id = "turntable", name = "Turntable", kind = "sonosLineIn", entityId = "media_player.example_port", icon = "turntable" } } });
+                Assert.Equal(200, ok.Status);
+                Assert.Equal("sonosLineIn", (string)t.Call("GET", "players").Json["players"][1]["kind"]);
+                Assert.Equal(422, t.Call("PUT", "players", new { players = new object[] { new { id = "turntable", kind = "sonosLineIn", entityId = "light.nope" } } }).Status);
+                Assert.Equal(422, t.Call("PUT", "players", new { players = new object[] { new { id = "turntable", kind = "sonosLineIn", entityId = "media_player.example_port", icon = "../x" } } }).Status);
+                Assert.Equal(422, t.Call("PUT", "players", new { players = new object[] { new { id = "a", kind = "ha", entityId = "media_player.same" }, new { id = "b", kind = "sonosLineIn", entityId = "media_player.same" } } }).Status);
+            }
+        }
+
+        [Fact]
         public void PutValidatesAndStoresBothShapes()
         {
             using (var t = new Rig().SignIn())

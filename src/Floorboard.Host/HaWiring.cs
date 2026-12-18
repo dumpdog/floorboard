@@ -41,6 +41,7 @@ namespace Floorboard.Host
             foreach (var cfg in players.Configs)
                 if (cfg.Kind == "ha" && !string.IsNullOrEmpty(cfg.EntityId) && !map.ContainsKey(cfg.EntityId)) map[cfg.EntityId] = cfg.Id;
             _ha.LinkPlayers(map);
+            _ha.HideMediaEntities(players.Sources.EntityIds);   // a line-in source (turntable on a Sonos Port) is a source, not a media device of its room
         }
         public void Dispose() { }
     }

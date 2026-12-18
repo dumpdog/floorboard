@@ -32,7 +32,7 @@ namespace Floorboard.Core.Media
         }
 
         /// <param name="ha">The Home Assistant session for kind "ha" players; without it those entries are skipped (logged).</param>
-        public static PlayerHub FromConfig(IEnumerable<PlayerConfig> cfg, IMediaHttp http, Action<string> log = null, Func<long> now = null, IHaLink ha = null)
+        public static PlayerHub FromConfig(IEnumerable<PlayerConfig> cfg, IMediaHttp http, Action<string> log = null, Func<long> now = null, IHaLink ha = null, SourceCatalog sources = null)
         {
             var list = new List<IPlayer>(); var cfgs = cfg.ToList();
             foreach (var c in cfgs)
@@ -54,6 +54,7 @@ namespace Floorboard.Core.Media
                 var src = c.LibraryPlayer == null ? plex.FirstOrDefault() : plex.FirstOrDefault(x => x.Id == c.LibraryPlayer);
                 if (src == null && c.LibraryPlayer != null && log != null) log("[hub] player " + c.Id + ": libraryPlayer " + c.LibraryPlayer + " is not a configured plexamp player");
                 h.Library = src;
+                h.Sources = sources;
             }
             return new PlayerHub(list, ha);
         }

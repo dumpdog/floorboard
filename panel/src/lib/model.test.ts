@@ -15,6 +15,15 @@ describe('model', () => {
     const m = emptyModel(); applySnapshot(m, snap());
     expect(m.loaded).toBe(true); expect(lightsOn(m, 1)).toEqual({ on: 1, total: 2 }); expect(mediaStatus(m, 1)).toBe('Radio · 22%');
   });
+  it('keeps the line-in sources of a v1.16 snapshot and applies source deltas to the player', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    expect(m.sources).toEqual([]);   // an older host sends none
+    const players = [{ id: 'sonos-1', name: 'Kitchen', kind: 'ha', online: true, state: 'playing', title: 'Turntable', sourceId: 'turntable', sourceIcon: 'turntable' } as unknown as Player];
+    applySnapshot(m, { ...snap(), players, sources: [{ id: 'turntable', name: 'Turntable', kind: 'lineIn', icon: 'turntable' }] });
+    expect(m.sources.map((x) => x.id)).toEqual(['turntable']);
+    expect(applyDelta(m, { v: 1, type: 'delta', changes: [{ k: 'player', id: 'sonos-1', prop: 'sourceId', value: '' }] })).toBe('ok');
+    expect(m.players[0].sourceId).toBe('');
+  });
   it('applies deltas in order', () => {
     const m = emptyModel(); applySnapshot(m, snap());
     expect(applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'light', id: 5, prop: 'level', value: 0.3 }, { k: 'light', id: 5, prop: 'on', value: true }] })).toBe('ok');

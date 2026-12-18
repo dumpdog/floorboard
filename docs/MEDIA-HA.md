@@ -21,6 +21,17 @@ ha entry options: `libraryPlayer` (plexamp player whose Plex library this player
 and `haAutoPlayers.libraryPlayer` / `includeUnavailable` (default false) are optional. `exclude` entries are entity id globs (`*` allowed).
 See `samples/players.example.json`.
 
+## Turntable and other line-in sources (`sonosLineIn`)
+A Sonos Port (or Connect) with a turntable on its line-in is a **source**, not a speaker: it has no queue, no transport and no room media card. Declare it in `players.json` with `kind: "sonosLineIn"` (the admin page, Speakers: tick **Line-in source** on the entry):
+
+    { "id": "turntable", "name": "Turntable", "kind": "sonosLineIn", "entityId": "media_player.example_port", "icon": "turntable" }
+
+- It is not a player (`players` in the snapshot, the Media page and the Zones chips do not list it) and the host hides its `media_player` from the room media devices. The Home Assistant entity itself is untouched.
+- Every Sonos `kind: "ha"` player lists it at the top of its Media page root (a row with the turntable icon, `player.play` key `source:turntable`); non-Sonos entities (checked through the entity registry platform) do not.
+- Choosing it on speaker S calls `media_player.play_media` on S with `media_content_type: "music"` and `media_content_id: "x-rincon-stream:<RINCON uid>"`. The uid is the Port entity's `unique_id` in the Home Assistant entity registry (`config/entity_registry/get`), read in the background once the session is up. If it cannot be read, the host calls `media_player.join` on the Port with S as member and `select_source` `Line-in` on the Port instead. A player on the Port's own entity just selects `Line-in`.
+- While a speaker plays it (its `media_content_id` is that stream, or it is grouped to the Port and reports source `Line-in`, or it is the Port) the player reads `Turntable` with the turntable icon instead of `Line-in` or a raw `x-rincon-stream:` uri; there is no seek bar and no next / previous.
+- `icon` is a short icon name (default `turntable`); the panel knows `turntable` and draws anything else as the music note. Bus: STATE-BUS 1.16, `player.playSource`.
+
 ## TV companion now-playing (`tv`)
 A speaker connected to a TV (for example a Sonos soundbar on HDMI/optical TV audio) normally reports only `TV` while watching Android TV / NVIDIA Shield. Adding a `tv` block on a `kind: "ha"` player overlays the active TV app and live poster, title, episode, and progress from Home Assistant companion entities (`src/Floorboard.Core/Media/TvOverlay.cs`, watched via `HaLink.WatchPattern`):
 

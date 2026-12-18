@@ -25,7 +25,10 @@ const media = [['Living Room Speaker', 'Living Room'], ['Kitchen Speaker', 'Kitc
 const thermoDefs = [['Living Room', 'Living Room', 21.5, ['off', 'heat', 'cool', 'auto'], 'single'], ['Kitchen / Pantry Hallway Thermostat', 'Kitchen', 20, ['off', 'heat'], 'single'], ['Bedroom Thermostat', 'Bedroom', 19.5, ['off', 'heat', 'cool', 'auto', 'fan'], 'pair'], ['Loft', 'Loft', 22, ['heat'], 'single'], ['Office Heat Pump', '', 23, ['off', 'heat', 'cool', 'auto', 'fan', 'dry'], 'pair']];
 const nThermos = Math.min(thermoDefs.length, Math.max(1, Number(process.env.FB_MOCK_THERMOS || 2)));   // FB_MOCK_THERMOS=1..5: differing mode counts, single and heat/cool setpoints
 const thermostats = thermoDefs.slice(0, nThermos).map(([name, room, t, modes, kind], i) => ({ id: 500 + i, name, roomId: room ? roomId(room) : 0, currentTemp: t, setpoint: kind === 'pair' ? null : 21, setpointHeat: kind === 'pair' ? 20 : null, setpointCool: kind === 'pair' ? 24 : null, mode: modes.includes('heat') ? 'heat' : modes[0], availableModes: modes, units: 'C', step: 0.5, online: true }));
-const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: process.env.FB_MOCK_ART === 'none' ? '' : process.env.FB_MOCK_ART === 'tall' ? '/api/art/tall' : '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 }];
+const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: process.env.FB_MOCK_ART === 'none' ? '' : process.env.FB_MOCK_ART === 'tall' ? '/api/art/tall' : '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 },
+  // a Sonos speaker; the Turntable (a Sonos Port line-in) is a SOURCE on it (see `sources`), not a player and not a media room
+  { id: 'sonos-1', name: 'Kitchen Sonos', kind: 'ha', online: true, state: 'stopped', title: '', artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: 0.3, sourceId: '', sourceIcon: '' }];
+const sources = [{ id: 'turntable', name: 'Turntable', kind: 'lineIn', icon: 'turntable' }];
 const weather = [{ id: 600, name: 'Home', condition: 'partlycloudy', temperature: 18.4, unit: 'C', humidity: 62, windSpeed: 14, windUnit: 'km/h', pressure: 1014, pressureUnit: 'hPa',
   daily: Array.from({ length: 6 }, (_, i) => ({ time: new Date(Date.now() + i * 86400000).toISOString(), condition: ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'sunny'][i], high: 20 - i, low: 11 - i, precipitation: null, precipitationProbability: i === 2 ? 70 : 10 })),
   hourly: Array.from({ length: 24 }, (_, i) => ({ time: new Date(Date.now() + i * 3600000).toISOString(), condition: i < 8 ? 'partlycloudy' : 'cloudy', temperature: 18 - Math.round(i / 4), precipitationProbability: 10 })) }];
@@ -45,7 +48,7 @@ function wsSend(sock, text) {
 const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
   ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
   : undefined;
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, scenes, media, thermostats, players, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;
@@ -69,10 +72,17 @@ function onText(sock, text) {
     const root = c.path === '' ? [['Plex library', 'Albums, artists, playlists', '', 'folder', 'plex-library'], ['Favorites', '', th, 'folder', 'c:fav'], ['Plex', '', th, 'folder', 'c:plex'], ['My media', '', th, 'folder', 'c:mymedia'],
       ['Radio Browser', '', th, 'folder', 'c:radio'], ['UniFi Protect', '', th, 'folder', 'c:unifi'], ['Harbour Songs', 'The Paper Lanterns', '/api/art/plex-1', 'album', 'c:album']] : [];
     const items = root.map(([title, subtitle, artUrl, kind, p]) => ({ title, subtitle, artUrl, kind, path: p }));
+    if (c.path === '' && c.player === 'sonos-1') items.unshift(...sources.map((x) => ({ title: x.name, subtitle: 'Line-in', artUrl: '', kind: 'source', icon: x.icon, itemKey: 'source:' + x.id })));
     return wsSend(sock, frame({ v: 1, type: 'browse', reqId: c.reqId, player: c.player, path: c.path, title: c.path === '' ? 'Library' : c.path, items, total: items.length, start: 0 }));
   }
+  if (c.cmd === 'player.playSource' || (c.cmd === 'player.play' && String(c.itemKey).startsWith('source:'))) {   // plays the line-in on a Sonos: it then reads as the source
+    const src = sources.find((x) => x.id === (c.sourceId ?? String(c.itemKey).slice(7))), p = players.find((x) => x.id === c.player && x.kind === 'ha');
+    if (!src || !p) return wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message: 'unknown source' }));
+    Object.assign(p, { state: 'playing', title: src.name, artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, canNext: false, canPrev: false, sourceId: src.id, sourceIcon: src.icon });
+    return broadcast({ v: 1, type: 'delta', changes: ['state', 'title', 'artist', 'album', 'artUrl', 'durationMs', 'canNext', 'canPrev', 'sourceId', 'sourceIcon'].map((k) => ch('player', p.id, k, p[k])) });
+  }
   if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
-  if (c.cmd === 'player.transport') { const p = players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
+  if (c.cmd === 'player.transport') { const p = players.find((x) => x.id === c.player) ?? players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
   if (c.cmd === 'media.power') { const m = media.find((x) => x.id === c.id); if (m) { m.power = c.on ? 'on' : 'off'; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('media', m.id, 'power', m.power)] }); } return; }
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);

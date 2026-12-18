@@ -6,6 +6,7 @@
   import Switch from './Switch.svelte';
   import TvAppIcon from './TvAppIcon.svelte';
   import { store } from '../lib/store.svelte';
+  import { sourceIconName } from '../lib/media-icons';
   import { formatTime, interpolatePosition, linkedPlayerId } from '../lib/model';
   import { ui } from '../lib/ui.svelte';
   import { groupMembers, zonesFor } from '../lib/zones';
@@ -36,7 +37,7 @@
     {#if m.canPower !== false}<Switch checked={m.power === 'on'} label="{m.name} power" disabled={!store.online} onchange={() => store.mediaPower(m.id, m.power !== 'on')} />{/if}</div>
   {#if lp}
     <div class="mini" data-testid="mini-player">
-      <div class="art">{#if lp.online && lp.state !== 'stopped' && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else if lp.online && lp.state !== 'stopped' && (lp.appId?.trim() || lp.appName?.trim())}<TvAppIcon appId={lp.appId} appName={lp.appName} />{:else}<Icon name="media" />{/if}</div>
+      <div class="art">{#if lp.online && lp.state !== 'stopped' && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else if lp.online && lp.state !== 'stopped' && (lp.appId?.trim() || lp.appName?.trim())}<TvAppIcon appId={lp.appId} appName={lp.appName} />{:else if lp.online && lp.state !== 'stopped' && lp.sourceId}<Icon name={sourceIconName(lp.sourceIcon)} />{:else}<Icon name="media" />{/if}</div>
       <div class="txt">
         {#if lp.online}
           <div class="title">{lp.title || lp.appName || 'Nothing playing'}</div>

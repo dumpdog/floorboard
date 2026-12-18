@@ -113,7 +113,7 @@
   const themeIcon = (it: BrowseItem): string | null => PATH_ICON[it.path ?? ''] ?? mediaIcon(it);
   const iconOf = (it: BrowseItem): string => PATH_ICON[it.path ?? ''] ?? KIND_ICON[it.kind] ?? 'media';
   const keyOf = (it: BrowseItem) => it.path ?? it.itemKey ?? it.title;
-  const isNow = (it: BrowseItem) => !!p && p.state !== 'stopped' && it.kind === 'track' && !!p.title && it.title === p.title;
+  const isNow = (it: BrowseItem) => !!p && p.state !== 'stopped' && ((it.kind === 'track' && !!p.title && it.title === p.title) || (it.kind === 'source' && !!p.sourceId && it.itemKey === 'source:' + p.sourceId));
   function tapRow(it: BrowseItem) {
     sel = keyOf(it);
     if (!p) return;

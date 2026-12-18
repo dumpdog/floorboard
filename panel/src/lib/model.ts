@@ -1,20 +1,23 @@
-import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, Thermostat, Weather } from './protocol';
+import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, Thermostat, Weather } from './protocol';
 
 export interface ModelData {
   loaded: boolean;
   seq: number;
   rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
   cameras: Camera[]; alarms: Alarm[]; sensors: SecuritySensor[]; weather: Weather[];
+  /** Line-in sources (v1.16); absent on older hosts. */
+  sources: SourceDef[];
 }
 
 export function emptyModel(): ModelData {
-  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [] };
+  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [], sources: [] };
 }
 
 export function applySnapshot(m: ModelData, s: Snapshot): void {
   m.rooms = s.rooms ?? []; m.lights = s.lights ?? []; m.scenes = s.scenes ?? []; m.media = s.media ?? []; m.thermostats = s.thermostats ?? []; m.players = s.players ?? [];
   m.cameras = s.cameras ?? []; m.alarms = s.alarms ?? []; m.sensors = s.sensors ?? [];   // absent on hosts older than v1.8
   m.weather = s.weather ?? [];   // absent before v1.9
+  m.sources = s.sources ?? [];   // absent before v1.16
   m.seq = s.seq; m.loaded = true;
 }
 

@@ -25,7 +25,7 @@ namespace Floorboard.Core
         }
 
         /// <param name="players">Optional JSON array text for "players" (the media module); default empty.</param>
-        public static string Snapshot(HomeModel m, string players = null, long? floorplanRev = null, JObject panelDefaults = null, JObject hostState = null)
+        public static string Snapshot(HomeModel m, string players = null, long? floorplanRev = null, JObject panelDefaults = null, JObject hostState = null, string sources = null)
         {
             var o = new JObject
             {
@@ -40,6 +40,7 @@ namespace Floorboard.Core
                 ["sensors"] = new JArray(m.Sensors.Select(Obj)),
                 ["weather"] = new JArray(m.Weather.Select(Obj)),
                 ["players"] = string.IsNullOrEmpty(players) ? new JArray() : JArray.Parse(players),
+                ["sources"] = string.IsNullOrEmpty(sources) ? new JArray() : JArray.Parse(sources),
             };
             if (floorplanRev.HasValue) o["floorplanRev"] = floorplanRev.Value;
             if (panelDefaults != null) o["panelDefaults"] = panelDefaults;

@@ -3,7 +3,7 @@ import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
 import {
   addFloor, addHaPlayer, addPlexamp, arePatternListsEqual, buildWizardPlayersPayload, defaultShortLabelForLevel, deleteFloor, floorContents, floorId,
-  groupAreasByFloor, hasPlayerTv, initialSpeakerSelections, isLocalhostUrl, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv,
+  groupAreasByFloor, hasPlayerTv, initialSpeakerSelections, isLineInSource, setPlayerSource, isLocalhostUrl, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv,
   shouldAutoEnterSetup, svgViewBox, toggleEntityExclude, updateFloor, type DiscoveredSpeaker, type PlanDoc, formatBytes, formatUptime, globToRegExp,
   healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId,
   validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord,
@@ -82,6 +82,16 @@ describe('speakers', () => {
     p = addHaPlayer(p, { entityId: 'media_player.living-room', name: 'Other' });
     expect(p.map(x => x.id)).toEqual(['living_room', 'living-room']);
     expect(slugId('media_player.a', ['a'])).toBe('a-2');
+  });
+  it('turns a Home Assistant player into a line-in source and back', () => {
+    const ha = { id: 'turntable', name: 'Turntable', kind: 'ha', entityId: 'media_player.example_port', tv: { appEntities: ['media_player.x'] } };
+    const src = setPlayerSource(ha, true);
+    expect(src).toEqual({ id: 'turntable', name: 'Turntable', kind: 'sonosLineIn', entityId: 'media_player.example_port', icon: 'turntable' });
+    expect(isLineInSource(src)).toBe(true);
+    expect(setPlayerSource(src, true)).toBe(src);
+    expect(setPlayerSource(src, false)).toEqual({ id: 'turntable', name: 'Turntable', kind: 'ha', entityId: 'media_player.example_port' });
+    const plex = { id: 'p', kind: 'plexamp', url: 'http://x' };
+    expect(setPlayerSource(plex, true)).toBe(plex);
   });
   it('adds plexamp with the token reference only', () => {
     const p = addPlexamp([], { name: 'Plexamp', url: 'http://pi:32500/', plexUrl: 'http://plex:32400/', library: 'Music' });

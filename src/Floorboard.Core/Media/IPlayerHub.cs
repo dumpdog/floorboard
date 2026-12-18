@@ -55,6 +55,8 @@ namespace Floorboard.Core.Media
         public string State = "stopped";
         public string Title = "", Artist = "", Album = "", ArtUrl = "";
         public string AppId = "", AppName = "";
+        /// <summary>STATE-BUS v1.16: id and icon of the line-in source this player is playing ("" = none; the title is then the source's name).</summary>
+        public string SourceId = "", SourceIcon = "";
         public long DurationMs, PositionMs, PositionAt;
         public bool Shuffle;
         public string Repeat = "off";
@@ -69,7 +71,7 @@ namespace Floorboard.Core.Media
             return new Dictionary<string, object>
             {
                 { "name", TextClean.Name(Name) }, { "kind", Kind }, { "online", Online }, { "state", State }, { "title", TextClean.Name(Title) }, { "artist", TextClean.Name(Artist) }, { "album", TextClean.Name(Album) },
-                { "artUrl", ArtUrl }, { "appId", AppId ?? "" }, { "appName", TextClean.Name(AppName) }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
+                { "artUrl", ArtUrl }, { "appId", AppId ?? "" }, { "appName", TextClean.Name(AppName) }, { "sourceId", SourceId ?? "" }, { "sourceIcon", SourceIcon ?? "" }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
                 { "volume", Volume }
             };
         }
@@ -86,7 +88,9 @@ namespace Floorboard.Core.Media
     public sealed class BrowseItem
     {
         public string Title = "", Subtitle = "", ArtUrl = "";
-        /// <summary>folder | artist | album | playlist | track | action</summary>
+        /// <summary>Optional themed icon name (line-in sources).</summary>
+        public string Icon = "";
+        /// <summary>folder | artist | album | playlist | track | action | source (v1.16: a line-in source)</summary>
         public string Kind = "folder";
         /// <summary>Path to give player.browse to open this item (null: not openable).</summary>
         public string Path;
@@ -96,6 +100,7 @@ namespace Floorboard.Core.Media
         public JObject ToJson()
         {
             var j = new JObject { ["title"] = TextClean.Name(Title), ["subtitle"] = TextClean.Name(Subtitle), ["artUrl"] = ArtUrl, ["kind"] = Kind };
+            if (!string.IsNullOrEmpty(Icon)) j["icon"] = Icon;
             if (Path != null) j["path"] = Path;
             if (ItemKey != null) j["itemKey"] = ItemKey;
             return j;

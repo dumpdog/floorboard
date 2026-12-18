@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Turntable on a Sonos Port is a source, not a speaker** (STATE-BUS 1.16)
+- `players.json` entries with `kind: "sonosLineIn"` are no longer players and no longer show as a room media device. They appear at the top of every Sonos speaker's Media page as a source (turntable icon); choosing one plays the Port's line-in on that speaker (`x-rincon-stream:<RINCON uid>`, or join the Port group and select Line-in when the uid is unknown).
+- A speaker playing it reads `Turntable` with the turntable icon, not `Line-in` or a raw stream uri. New command `player.playSource`, snapshot `sources`, `player.sourceId` / `sourceIcon`.
+- Admin, Speakers: **Line-in source** checkbox on a Home Assistant entry. Mock host data and [MEDIA-HA.md](docs/MEDIA-HA.md#turntable-and-other-line-in-sources-sonoslinein) updated.
+
 **Room controls: media first, no sideways scrolling on phones** (no bus change)
 - A room now shows media first, then lights and scenes, then the thermostat. A wide popup has media on the left and the thermostat under the lights; the split tablet panel reads **Media and climate**.
 - The media card has now playing, transport and volume at the top and sources / playlists below them. With several media devices the switcher sits under the card.

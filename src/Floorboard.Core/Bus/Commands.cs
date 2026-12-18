@@ -23,6 +23,15 @@ namespace Floorboard.Core.Bus
         Task HandleAsync(JObject command, CancellationToken ct);
     }
 
+    /// <summary>Optional, next to <see cref="IPlayerHook"/> (STATE-BUS v1.16): line-in sources shown in the snapshot and checked before player.playSource.</summary>
+    public interface IPlayerSources
+    {
+        /// <summary>JSON array text of the sources for the snapshot.</summary>
+        string SourcesJson();
+        bool HasSource(string id);
+        bool HasPlayer(string id);
+    }
+
     /// <summary>Parses panel commands (STATE-BUS.md) and runs them on the <see cref="IHomeControl"/>.</summary>
     public sealed class CommandDispatcher
     {
@@ -120,6 +129,17 @@ namespace Floorboard.Core.Bus
                     case "player.transport": case "player.mode": case "player.browse": case "player.search": case "player.play": case "player.volume":
                         if (_players == null) throw new BusException("no media players are available");
                         await _players.HandleAsync(o, ct).ConfigureAwait(false); break;
+                    case "player.playSource":
+                        {
+                            if (_players == null) throw new BusException("no media players are available");
+                            string pid = Str(o["player"]), sid = Str(o["sourceId"]);
+                            if (pid == "" || pid.Length > 64) throw new BusException("missing or invalid player");
+                            if (sid == "" || sid.Length > 64) throw new BusException("missing or invalid sourceId");
+                            var src = _players as IPlayerSources;
+                            if (src == null || !src.HasSource(sid)) throw new BusException("unknown source " + sid);
+                            if (!src.HasPlayer(pid)) throw new BusException("unknown player " + pid);
+                            await _players.HandleAsync(o, ct).ConfigureAwait(false); break;
+                        }
                     case "floorplan.get":
                         if (_fp == null) throw new BusException("floor plans are not available");
                         r.ReplyJson = FloorplanMsg(_fp.Rev, r.ReqId); break;

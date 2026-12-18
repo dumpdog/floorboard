@@ -20,6 +20,8 @@ namespace Floorboard.Core.Media
         public string PlexServerId = "";
         /// <summary>kind "ha": optional TV companion config (Android TV / Shield app detection and Plex/Plezy/Jellyfin rich media overlay).</summary>
         public TvCompanionConfig Tv;
+        /// <summary>kind "sonosLineIn": icon name shown for the source ("turntable" by default).</summary>
+        public string Icon = "";
         /// <summary>Resolved at load time, in memory only.</summary>
         public string Token;
     }
@@ -85,6 +87,14 @@ namespace Floorboard.Core.Media
                 c.Raw = o;
                 if (c.Kind == "") c.Kind = "plexamp";
                 if (c.Name == "") c.Name = c.Id;
+                if (c.Kind == LineInSource.Kind)
+                {
+                    // a line-in source (a Sonos Port/Connect with a turntable on its line-in): a choosable source on the speakers, never a player
+                    c.EntityId = S(o, "entityId");
+                    if (c.Id == "" || !c.EntityId.StartsWith("media_player.")) throw new FormatException("each sonosLineIn source needs id and entityId (media_player.xxx)");
+                    file.Sources.Add(new LineInSource { Id = c.Id, Name = TextClean.Name(c.Name), EntityId = c.EntityId, Icon = S(o, "icon") == "" ? "turntable" : S(o, "icon") });
+                    continue;
+                }
                 if (c.Kind == "ha")
                 {
                     c.EntityId = S(o, "entityId"); c.PlexServerId = S(o, "plexServerId");
@@ -166,6 +176,8 @@ namespace Floorboard.Core.Media
     public sealed class PlayersFile
     {
         public List<PlayerConfig> Players = new List<PlayerConfig>();
+        /// <summary>Entries of kind "sonosLineIn": not players, see <see cref="LineInSource"/>.</summary>
+        public List<LineInSource> Sources = new List<LineInSource>();
         public HaAutoPlayers Auto;
     }
 

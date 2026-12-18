@@ -27,6 +27,13 @@
         "sources": [ "TV" ],
         "when": "tv"
       }
+    },
+    {
+      "id": "turntable",
+      "name": "Turntable",
+      "kind": "sonosLineIn",
+      "entityId": "media_player.example_port",
+      "icon": "turntable"
     }
   ],
   "haAutoPlayers": {

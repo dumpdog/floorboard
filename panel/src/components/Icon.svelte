@@ -2,6 +2,7 @@
   // 24 unit line icons, currentColor (same style as the Utility).
   const paths: Record<string, string> = {
     home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
+    turntable: 'M3 12a9 9 0 1018 0 9 9 0 10-18 0M10 12a2 2 0 104 0 2 2 0 10-4 0M20 3l-5 7',
     media: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
     status: 'M3 12h4l3-8 4 16 3-8h4',
     back: 'M15 5l-7 7 7 7',

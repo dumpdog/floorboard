@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mediaIcon } from './media-icons';
+import { mediaIcon, sourceIconName } from './media-icons';
 import type { BrowseItem } from './protocol';
 
 const f = (title: string, extra: Partial<BrowseItem> = {}): BrowseItem => ({ title, subtitle: '', artUrl: '/api/art/x/abc', kind: 'folder', ...extra });
@@ -25,4 +25,13 @@ describe('mediaIcon', () => {
     for (const kind of ['album', 'artist', 'playlist', 'track'] as const) expect(mediaIcon(f('Favorites', { kind }))).toBeNull();
   });
   it('leaves actions alone', () => { expect(mediaIcon(f('Shuffle all', { kind: 'action' }))).toBeNull(); });
+});
+
+describe('line-in sources', () => {
+  it('shows a source row with its own icon, never its thumbnail', () => {
+    expect(mediaIcon(f('Turntable', { kind: 'source', icon: 'turntable', artUrl: '' }))).toBe('turntable');
+    expect(mediaIcon(f('Tape deck', { kind: 'source', icon: 'cassette' }))).toBe('media');
+    expect(sourceIconName(undefined)).toBe('media');
+    expect(sourceIconName('turntable')).toBe('turntable');
+  });
 });

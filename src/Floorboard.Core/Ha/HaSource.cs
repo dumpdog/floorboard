@@ -257,7 +257,7 @@ namespace Floorboard.Core.Ha
                 case "scene": kind = "scene"; break;
                 case "script": if (!_o.IncludeScripts) return null; kind = "scene"; break;
                 case "climate": kind = "thermostat"; break;
-                case "media_player": kind = "media"; break;
+                case "media_player": if (_hidden.Contains(eid)) return null; kind = "media"; break;
                 case "camera": kind = "camera"; break;
                 case "alarm_control_panel": kind = "alarm"; break;
                 case "weather": kind = "weather"; break;
@@ -406,6 +406,20 @@ namespace Floorboard.Core.Ha
             var members = (Attr(st, "group_members") as JArray ?? new JArray()).Select(x => Str(x)).Where(x => x != "").ToList();
             m.GroupIdOverride = members.Count >= 2 ? "g" + _ids.Get("ent:" + members[0]) : "";
             return m;
+        }
+
+        private HashSet<string> _hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Entities that are not rooms' media devices because the host uses them as line-in sources (players.json kind "sonosLineIn").
+        /// Removes their media rooms from the model now and keeps them out of every later rebuild.</summary>
+        public void HideMediaEntities(IEnumerable<string> entityIds)
+        {
+            var set = new HashSet<string>(entityIds ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            lock (_gate)
+            {
+                _hidden = set;
+                if (_loaded) Rebuild();
+            }
         }
 
         private string PlayerOf(string eid) { string p; return _playerLinks.TryGetValue(eid, out p) ? p : null; }

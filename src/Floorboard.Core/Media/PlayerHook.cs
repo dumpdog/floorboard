@@ -14,7 +14,7 @@ namespace Floorboard.Core.Media
     /// Glue between the <see cref="IPlayerHub"/> and the state bus: snapshot "players", player.* commands, player deltas and hub messages as bus messages,
     /// and the art lookup.
     /// </summary>
-    public sealed class PlayerHubHook : IPlayerHook, IDisposable
+    public sealed class PlayerHubHook : IPlayerHook, IPlayerSources, IDisposable
     {
         public readonly IPlayerHub Hub;
         private readonly Action<string> _log;
@@ -55,11 +55,14 @@ namespace Floorboard.Core.Media
                 }
                 catch (Exception ex) { if (log != null) log("WARN haAutoPlayers: Home Assistant not reachable (" + ex.Message + "); restart the host to retry"); }
             }
-            var hub = PlayerHub.FromConfig(cfg, http, log, null, link);
-            var hook = new PlayerHubHook(hub, log); hook.Configs = cfg; return hook;
+            var catalog = new SourceCatalog(file.Sources);
+            var hub = PlayerHub.FromConfig(cfg, http, log, null, link, catalog);
+            var hook = new PlayerHubHook(hub, log); hook.Configs = cfg; hook.Sources = catalog; return hook;
         }
 
         public List<PlayerConfig> Configs = new List<PlayerConfig>();
+        /// <summary>Line-in sources (kind "sonosLineIn" in players.json): offered on the Sonos players, never players themselves.</summary>
+        public SourceCatalog Sources = SourceCatalog.Empty;
 
         public void Attach(PanelBus bus) { _bus = bus; }
         public void Start() { Hub.Start(); }
@@ -67,6 +70,9 @@ namespace Floorboard.Core.Media
 
         // ---- IPlayerHook
         public string SnapshotJson() { return new JArray(Hub.Players.Select(p => p.ToJson())).ToString(Newtonsoft.Json.Formatting.None); }
+        public string SourcesJson() { return Sources.ToJsonText(); }
+        public bool HasSource(string id) { return Sources.Find(id) != null; }
+        public bool HasPlayer(string id) { return Hub.Players.Any(p => p.Id == id); }
         public Task HandleAsync(JObject command, CancellationToken ct) { return Hub.HandleAsync(command); }
 
         // ---- bus forwarding

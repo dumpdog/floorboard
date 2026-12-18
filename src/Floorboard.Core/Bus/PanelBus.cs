@@ -112,7 +112,7 @@ namespace Floorboard.Core.Bus
             lock (_runtimeLock) { e = _engine; pl = _players; }
             var pd = PanelDefaults;
             var hs = HostState;
-            return Wire.Snapshot(e.Model, pl == null ? null : pl.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev, pd == null ? null : pd(), hs == null ? null : hs());
+            return Wire.Snapshot(e.Model, pl == null ? null : pl.SnapshotJson(), _fp == null ? (long?)null : _fp.Rev, pd == null ? null : pd(), hs == null ? null : hs(), (pl as IPlayerSources) == null ? null : ((IPlayerSources)pl).SourcesJson());
         }
 
         private void OnModelChanged(long seq, IReadOnlyList<Delta> d)

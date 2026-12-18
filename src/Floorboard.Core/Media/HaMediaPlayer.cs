@@ -52,6 +52,10 @@ namespace Floorboard.Core.Media
         /// <summary>The Plex library shown and searched on this player (and the source of the item keys it plays). null = HA's own browse only.</summary>
         public ILibrarySource Library { get; set; }
 
+        /// <summary>The line-in sources (a turntable on a Sonos Port) offered on this player. null or empty = none.</summary>
+        public SourceCatalog Sources { get; set; }
+        private bool? _isSonos;
+
         public HaMediaPlayer(PlayerConfig cfg, IHaLink link, Action<string> log = null, Func<long> nowMs = null)
         {
             _cfg = cfg; _link = link; _log = log ?? (s => { });
@@ -73,6 +77,12 @@ namespace Floorboard.Core.Media
             lock (_gate) { if (_started) return; _started = true; }
             _link.Disconnected += OnDisconnected;
             _watch = _link.Watch(_cfg.EntityId, OnState);
+            var cat = Sources;
+            if (cat != null && cat.Any)
+            {
+                cat.Resolved += OnSourcesResolved; _link.Connected += OnLinkConnected;
+                if (_link.IsUp) cat.ResolveInBackground(_link);
+            }
             var tv = _cfg.Tv;
             if (tv != null)
             {
@@ -106,11 +116,16 @@ namespace Floorboard.Core.Media
                 ClearTransportLocked();
             }
             _link.Disconnected -= OnDisconnected;
+            var cat = Sources; if (cat != null) { cat.Resolved -= OnSourcesResolved; _link.Connected -= OnLinkConnected; }
             var w = _watch; _watch = null; if (w != null) w.Dispose();
             foreach (var c in cw) { try { c.Dispose(); } catch (Exception) { } }
         }
 
         public void Dispose() { Stop(); }
+
+        private void OnLinkConnected() { var cat = Sources; if (cat != null) cat.ResolveInBackground(_link); }
+
+        private void OnSourcesResolved() { lock (_gate) { if (_started && _primaryState != null) RecomputeLocked(); } }
 
         private void OnDisconnected()
         {
@@ -129,7 +144,7 @@ namespace Floorboard.Core.Media
         {
             ClearTransportLocked();
             if (!_s.Online && _s.State == "stopped" && _s.Title == "" && _s.AppId == "" && _s.AppName == "") return;
-            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = ""; n.DurationMs = 0;
+            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = n.SourceId = n.SourceIcon = ""; n.DurationMs = 0;
             Publish(n, false);
         }
 
@@ -212,15 +227,23 @@ namespace Floorboard.Core.Media
                     posUpdatedAt = Str(a["media_position_updated_at"]);
                 }
             }
+            // a speaker playing a line-in source (a turntable on a Sonos Port) reads as that source, not as "Line-in" or a raw x-rincon-stream uri
+            var lineIn = Sources == null || !media || n.State == "stopped" ? null : Sources.Detect(_cfg.EntityId, st);
+            n.SourceId = lineIn == null ? "" : lineIn.Id; n.SourceIcon = lineIn == null ? "" : lineIn.Icon;
+            if (lineIn != null)
+            {
+                n.Title = lineIn.Name; n.Artist = ""; n.Album = ""; n.ArtUrl = ""; n.AppId = ""; n.AppName = ""; n.DurationMs = 0;
+                hasPos = false; pos = 0;
+            }
             int tf = _transportEntityId != "" ? _transportFeatures : f;
-            n.CanNext = n.Online && n.State != "stopped" && (tf & FNext) != 0;
-            n.CanPrev = n.Online && n.State != "stopped" && (tf & FPrev) != 0;
+            n.CanNext = lineIn == null && n.Online && n.State != "stopped" && (tf & FNext) != 0;
+            n.CanPrev = lineIn == null && n.Online && n.State != "stopped" && (tf & FPrev) != 0;
             if (hasPos)
             {
                 DateTimeOffset t;
                 if (DateTimeOffset.TryParse(posUpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out t)) at = Math.Min(now, t.ToUnixTimeMilliseconds());
             }
-            bool trackChanged = n.Title != old.Title || n.Artist != old.Artist || n.Album != old.Album || n.DurationMs != old.DurationMs || n.AppId != old.AppId || n.AppName != old.AppName;
+            bool trackChanged = n.SourceId != old.SourceId || n.Title != old.Title || n.Artist != old.Artist || n.Album != old.Album || n.DurationMs != old.DurationMs || n.AppId != old.AppId || n.AppName != old.AppName;
             bool stateChanged = n.State != old.State || !old.Online;
             long predicted = old.PositionMs + (old.State == "playing" ? now - old.PositionAt : 0);
             bool emitPos = !_havePos || trackChanged || stateChanged || (hasPos && Math.Abs(pos - predicted) > 2500);
@@ -298,6 +321,7 @@ namespace Floorboard.Core.Media
                             var res = await SearchAsync((string)cmd["query"], n, ct).ConfigureAwait(false);
                             Raise(res.ToMessage(_cfg.Id, reqId)); break;
                         }
+                    case "player.playSource": await PlaySourceAsync((string)cmd["sourceId"], ct).ConfigureAwait(false); break;
                     case "player.play": await PlayAsync((string)cmd["itemKey"], cmd["shuffle"] != null && (bool)cmd["shuffle"], ct).ConfigureAwait(false); break;
                     default: throw new MediaException("unknown player command " + name);
                 }
@@ -413,6 +437,8 @@ namespace Floorboard.Core.Media
                 try { r = await _link.CallAsync(cmd, ct).ConfigureAwait(false) as JObject; }
                 catch (FloorboardException) when (path == "" && Library != null) { r = null; }   // no browse on this entity: still offer the Plex library
                 full = new BrowseResult { Path = path, Title = path == "" ? (_cfg.Name) : Str(r == null ? null : r["title"]) };
+                if (path == "" && Sources != null && Sources.Any && await IsSonosAsync(ct).ConfigureAwait(false))
+                    foreach (var src in Sources.All) full.Items.Add(new BrowseItem { Title = src.Name, Subtitle = "Line-in", Kind = "source", Icon = src.Icon, ItemKey = "source:" + src.Id });
                 if (path == "" && Library != null) full.Items.Add(new BrowseItem { Title = "Plex library", Subtitle = "Albums, artists, playlists", Kind = "folder", Path = PlexPath });
                 if (r != null)
                     foreach (var ch in (r["children"] as JArray ?? new JArray()).OfType<JObject>())
@@ -485,8 +511,50 @@ namespace Floorboard.Core.Media
             return new KeyValuePair<string, string>("music", "plex://" + server + "/" + m.Groups[2].Value);
         }
 
+        /// <summary>True unless Home Assistant says this entity is not a Sonos one (line-in streams only exist on Sonos). Unknown counts as Sonos.</summary>
+        private async Task<bool> IsSonosAsync(CancellationToken ct)
+        {
+            if (_isSonos.HasValue) return _isSonos.Value;
+            try
+            {
+                var r = await _link.CallAsync(new JObject { ["type"] = "config/entity_registry/get", ["entity_id"] = _cfg.EntityId }, ct).ConfigureAwait(false) as JObject;
+                var res = r == null ? null : (r["result"] as JObject ?? r);
+                string platform = Str(res == null ? null : res["platform"]);
+                if (platform != "") { _isSonos = string.Equals(platform, "sonos", StringComparison.OrdinalIgnoreCase); return _isSonos.Value; }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { }
+            return true;
+        }
+
+        /// <summary>
+        /// Plays a line-in source on this speaker: <c>media_player.play_media</c> with <c>x-rincon-stream:&lt;RINCON uid of the Port&gt;</c>. When the uid is unknown the speaker is joined to the Port
+        /// (media_player.join on the Port) and the Port's "Line-in" source is selected. On the Port's own entity it only selects "Line-in".
+        /// </summary>
+        public async Task PlaySourceAsync(string sourceId, CancellationToken ct)
+        {
+            var cat = Sources; var src = cat == null ? null : cat.Find(sourceId);
+            if (src == null) throw new MediaException("unknown source");
+            if (!await IsSonosAsync(ct).ConfigureAwait(false)) throw new MediaException(_cfg.Name + " cannot play a line-in source (Sonos only)");
+            if (string.Equals(src.EntityId, _cfg.EntityId, StringComparison.OrdinalIgnoreCase))
+            {
+                await Service(src.EntityId, "select_source", new JObject { ["source"] = LineInSource.LineInName }, ct).ConfigureAwait(false);
+                Log("selected line-in source " + src.Id); return;
+            }
+            if (src.Rincon == "") await cat.ResolveAsync(_link, ct).ConfigureAwait(false);
+            if (src.Rincon != "")
+            {
+                await Service("play_media", new JObject { ["media_content_id"] = LineInSource.StreamPrefix + src.Rincon, ["media_content_type"] = "music" }, ct).ConfigureAwait(false);
+                Log("playing line-in source " + src.Id); return;
+            }
+            await Service(src.EntityId, "join", new JObject { ["group_members"] = new JArray(_cfg.EntityId) }, ct).ConfigureAwait(false);
+            await Service(src.EntityId, "select_source", new JObject { ["source"] = LineInSource.LineInName }, ct).ConfigureAwait(false);
+            Log("playing line-in source " + src.Id + " by joining the Port group (uid unknown)");
+        }
+
         public async Task PlayAsync(string itemKey, bool shuffle, CancellationToken ct)
         {
+            if (itemKey != null && itemKey.StartsWith("source:", StringComparison.Ordinal)) { await PlaySourceAsync(itemKey.Substring(7), ct).ConfigureAwait(false); return; }
             var what = await ResolveAsync(itemKey, ct).ConfigureAwait(false);
             if ((_features & FShuffleSet) != 0 && State.Shuffle != shuffle)
             {

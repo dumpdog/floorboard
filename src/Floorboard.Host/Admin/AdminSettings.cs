@@ -310,7 +310,7 @@ namespace Floorboard.Host.Admin
         public const int MaxPlayers = 64, MaxBytes = 256 * 1024, MaxTvEntries = 32;
         private static readonly Regex Id = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$", RegexOptions.Compiled);
         private static readonly Regex Entity = new Regex(@"^media_player\.[a-z0-9_]{1,100}$", RegexOptions.Compiled);
-        private static readonly string[] Kinds = { "plexamp", "ha" };
+        private static readonly string[] Kinds = { "plexamp", "ha", "sonosLineIn" };
         private static readonly string[] Forbidden = { "token", "password", "secret", "plexToken", "apiKey" };
 
         /// <summary>Read the stored file as {players, haAutoPlayers}. A missing file is an empty list.</summary>
@@ -346,13 +346,14 @@ namespace Floorboard.Host.Admin
                 if (!Id.IsMatch(id)) errs.Add(at + ".id must be 1-40 letters, digits, - or _");
                 else if (!ids.Add(id)) errs.Add(at + ".id '" + id + "' is used twice");
                 if (Str(o, "name").Length > 80) errs.Add(at + ".name is longer than 80 characters");
-                if (!Kinds.Contains(kind)) { errs.Add(at + ".kind must be plexamp or ha"); continue; }
-                if (kind == "ha")
+                if (!Kinds.Contains(kind)) { errs.Add(at + ".kind must be plexamp, ha or sonosLineIn"); continue; }
+                if (kind == "ha" || kind == "sonosLineIn")
                 {
                     string e = Str(o, "entityId");
                     if (!Entity.IsMatch(e)) errs.Add(at + ".entityId must look like media_player.living_room");
                     else if (!ents.Add(e)) errs.Add(at + ".entityId '" + e + "' is used twice");
-                    ValidateTv(o["tv"], at, errs);
+                    if (kind == "ha") ValidateTv(o["tv"], at, errs);
+                    else if (!Regex.IsMatch(Str(o, "icon") == "" ? "turntable" : Str(o, "icon"), @"^[a-z][a-z0-9-]{0,29}$")) errs.Add(at + ".icon must be a short icon name such as turntable");
                 }
                 else
                 {

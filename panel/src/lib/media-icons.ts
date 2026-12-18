@@ -19,7 +19,12 @@ const BY_TITLE: Rule[] = [
  * brand thumbnails that clash with the panel, so they get one of its own line icons. Content with real cover art (albums, artists, playlists,
  * tracks, stations) returns null and keeps its picture. Actions return null as well.
  */
-export function mediaIcon(it: Pick<BrowseItem, 'title' | 'kind' | 'artUrl'>): string | null {
+/** Icon names the panel can draw for a line-in source (STATE-BUS v1.16); anything else falls back to the generic music icon. */
+const SOURCE_ICONS = ['turntable'];
+export const sourceIconName = (icon: string | undefined): string => (icon && SOURCE_ICONS.includes(icon) ? icon : 'media');
+
+export function mediaIcon(it: Pick<BrowseItem, 'title' | 'kind' | 'artUrl' | 'icon'>): string | null {
+  if (it.kind === 'source') return sourceIconName(it.icon);
   if (it.kind !== 'folder') return null;
   const t = it.title.trim().toLowerCase();
   for (const [re, icon] of BY_TITLE) if (re.test(t)) return icon;

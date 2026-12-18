@@ -99,6 +99,14 @@ export function addPlexamp(players: Player[], f: { name: string; url: string; pl
   return [...players, p];
 }
 
+/** A Sonos Port (or other Sonos with a line-in) can be a source instead of a player: kind "sonosLineIn" with an icon. Turning it off gives the Home Assistant player back. */
+export function isLineInSource(p: Player): boolean { return p.kind === 'sonosLineIn'; }
+export function setPlayerSource(p: Player, on: boolean, icon = 'turntable'): Player {
+  if (on) { if (isLineInSource(p) || p.kind !== 'ha') return p; const { tv: _tv, libraryPlayer: _lp, plexServerId: _ps, ...rest } = p; return { ...rest, kind: 'sonosLineIn', icon }; }
+  if (!isLineInSource(p)) return p;
+  const { icon: _icon, ...rest } = p; return { ...rest, kind: 'ha' };
+}
+
 export function movePlayer(players: Player[], i: number, dir: -1 | 1): Player[] {
   const j = i + dir; if (i < 0 || j < 0 || i >= players.length || j >= players.length) return players;
   const a = players.slice(); [a[i], a[j]] = [a[j], a[i]]; return a;

@@ -2,7 +2,7 @@
 
 Reference for running and configuring the host process: configuration, data folder, command line, routes, Home Assistant mapping, Docker and Unraid. For people who install and operate Floorboard.
 
-`src/Floorboard.Host` is one .NET 8 process (published as a Docker image) that serves everything on one port (default 8095). It gets the state of the house from a **source**: Home Assistant (default) or, optionally, Crestron Home (last section). Media players (Home Assistant `media_player`s such as Sonos or WiiM, and Plexamp) are configured separately in `players.json`: [MEDIA-HA.md](MEDIA-HA.md), [MEDIA-PLEXAMP.md](MEDIA-PLEXAMP.md).
+`src/Floorboard.Host` is one .NET 8 process (published as a Docker image) that serves everything on one port (default 8095). It gets the state of the house from a **source**: Home Assistant (default) or, optionally, Crestron Home (last section). Media players (Home Assistant `media_player`s such as Sonos or WiiM, and Plexamp) and line-in sources (`kind: "sonosLineIn"`, a turntable on a Sonos Port) are configured separately in `players.json`: [MEDIA-HA.md](MEDIA-HA.md), [MEDIA-PLEXAMP.md](MEDIA-PLEXAMP.md).
 
 ## Routes
 

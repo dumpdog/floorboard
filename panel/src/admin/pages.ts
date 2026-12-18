@@ -2,8 +2,8 @@ import { api, ApiError, getText } from './api';
 import { openingsEditor } from './openings';
 import { clear, field, h, statusLine, toggle } from './dom';
 import {
-  addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
-  previewExcludes, removePlayer, safeSvgName, setPlayerTv, validatePassword, validateUrl, type EntityRow, type Player,
+  addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, isLineInSource, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
+  previewExcludes, removePlayer, safeSvgName, setPlayerSource, setPlayerTv, validatePassword, validateUrl, type EntityRow, type Player,
   addFloor, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc,
 } from './logic';
 
@@ -236,7 +236,7 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
     players.forEach((p, i) => {
       const name = h('input', { type: 'text', value: p.name || '', 'aria-label': 'Name', maxlength: '80' });
       name.addEventListener('input', () => { players[i].name = name.value; });
-      const detail = p.kind === 'ha' ? String(p.entityId || '') : String(p.url || '');
+      const detail = p.kind === 'ha' || isLineInSource(p) ? String(p.entityId || '') : String(p.url || '');
       let tvCfg: HTMLElement | null = null;
       if (p.kind === 'ha') {
         const badge = h('span', { class: 'pill ok tight', hidden: !hasPlayerTv(p) }, 'linked');
@@ -259,8 +259,14 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
             field('Plex / Jellyfin entities', mediaIn, 'Optional movie/show poster sources, comma or newline separated (* wildcard supported).'),
             field('Trigger sources (optional)', srcIn, 'Speaker source names that show TV apps instead of music. Defaults to TV when blank.')));
       }
+      let srcCfg: HTMLElement | null = null;
+      if (p.kind === 'ha' || isLineInSource(p)) {
+        const asSrc = h('input', { type: 'checkbox', 'data-testid': `as-source-${p.id}` }) as HTMLInputElement; asSrc.checked = isLineInSource(p);
+        asSrc.addEventListener('change', () => { players[i] = setPlayerSource(players[i], asSrc.checked); renderList(); });
+        srcCfg = h('label', { class: 'check small' }, asSrc, ' Line-in source (a turntable on this Sonos Port): offered on the other Sonos speakers, not shown as a speaker');
+      }
       listEl.append(h('div', { class: 'player' },
-        h('div', { class: 'grow' }, name, h('div', { class: 'mono small muted' }, `${p.kind === 'ha' ? 'Home Assistant' : 'Plexamp'}  -  ${detail}  -  id ${p.id}`)),
+        h('div', { class: 'grow' }, name, h('div', { class: 'mono small muted' }, `${isLineInSource(p) ? 'Line-in source' : p.kind === 'ha' ? 'Home Assistant' : 'Plexamp'}  -  ${detail}  -  id ${p.id}`), srcCfg),
         h('div', { class: 'row' },
           h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move up', disabled: i === 0, onclick: () => { players = movePlayer(players, i, -1); renderList(); } }, '↑'),
           h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move down', disabled: i === players.length - 1, onclick: () => { players = movePlayer(players, i, 1); renderList(); } }, '↓'),

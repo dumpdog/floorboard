@@ -106,6 +106,20 @@ namespace Floorboard.Core.Tests.Ha
         }
 
         [Fact]
+        public void HiddenMediaEntitiesAreNotMediaRoomsBeforeOrAfterTheLoad()
+        {
+            var ha = HaSource.Create(new HaOptions());
+            ha.Apply((JArray)AvAnswer("get_states"), (JArray)AvAnswer("config/area_registry/list"), new JArray(), (JArray)AvAnswer("config/entity_registry/list"), null);
+            Assert.Contains(ha.Model.Media, m => m.Name == "Speaker");
+            ha.HideMediaEntities(new[] { "Media_Player.Speaker" });   // a line-in source (turntable on a Port) is not a media device
+            Assert.DoesNotContain(ha.Model.Media, m => m.Name == "Speaker"); Assert.Contains(ha.Model.Media, m => m.Name == "Television");
+            ha.Apply((JArray)AvAnswer("get_states"), (JArray)AvAnswer("config/area_registry/list"), new JArray(), (JArray)AvAnswer("config/entity_registry/list"), null);
+            Assert.DoesNotContain(ha.Model.Media, m => m.Name == "Speaker");
+            ha.HideMediaEntities(new string[0]);
+            Assert.Contains(ha.Model.Media, m => m.Name == "Speaker");
+        }
+
+        [Fact]
         public void LinkPlayersBeforeTheFirstLoadAppliesOnLoad()
         {
             var ha = HaSource.Create(new HaOptions());

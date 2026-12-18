@@ -25,7 +25,11 @@ export interface Player {
   shuffle: boolean; repeat: 'off' | 'one' | 'all'; canNext: boolean; canPrev: boolean; volume: number | null;
   /** STATE-BUS v1.12: active TV / Android TV app package id and friendly name when a TV-linked speaker is playing an app. */
   appId?: string; appName?: string;
+  /** STATE-BUS v1.16: the line-in source this player is playing (its `title` is then the source's name); '' or absent = none. */
+  sourceId?: string; sourceIcon?: string;
 }
+/** STATE-BUS v1.16: a line-in source (a turntable on a Sonos Port) every Sonos player can play. Not a player. */
+export interface SourceDef { id: string; name: string; kind: 'lineIn' | string; icon: string }
 
 /** STATE-BUS v1.8 (docs/SECURITY-CONTRACT.md). */
 export type AlarmState = 'disarmed' | 'armed_home' | 'armed_away' | 'armed_night' | 'armed_vacation' | 'armed_custom_bypass' | 'arming' | 'pending' | 'disarming' | 'triggered' | 'unavailable';
@@ -57,11 +61,11 @@ export interface PanelDefaults { style?: string; theme?: string; homeMode?: Home
 /** STATE-BUS v1.13: whether the host has a configured source, admin enabled, and whether the sample plan is still active. */
 export interface HostState { configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
-export interface BrowseItem { title: string; subtitle: string; artUrl: string; kind: 'folder' | 'artist' | 'album' | 'playlist' | 'track' | 'action'; path?: string; itemKey?: string }
+export interface BrowseItem { title: string; subtitle: string; artUrl: string; kind: 'folder' | 'artist' | 'album' | 'playlist' | 'track' | 'action' | 'source'; path?: string; itemKey?: string; icon?: string }
 export interface Browse { v: 1; type: 'browse'; reqId: string; player: string; path: string; title: string; items: BrowseItem[]; total: number; start: number }
 /** Floor plan changed on the host (STATE-BUS v1.2): reload floorplan.json and the SVGs. */
 export interface FloorplanMsg { v: 1; type: 'floorplan'; rev: number; reqId?: string }
@@ -92,6 +96,7 @@ export type Command =
   | { cmd: 'player.search'; player: string; reqId: string; query: string; count?: number }
   | { cmd: 'player.play'; player: string; reqId: string; itemKey: string; shuffle?: boolean }
   | { cmd: 'player.volume'; player: string; volume: number }
+  | { cmd: 'player.playSource'; player: string; sourceId: string }
   | { cmd: 'alarm.arm'; id: number; mode: string; code?: string }
   | { cmd: 'alarm.disarm'; id: number; code?: string }
   | { cmd: 'floorplan.get' }

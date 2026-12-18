@@ -229,6 +229,8 @@ class Store {
   }
   /** Art URLs from the host are paths on the page's own origin (/api/art/...); absolute and data: URLs pass through. */
   artSrc(url: string | null | undefined): string { return url ?? ''; }
+  /** Plays a line-in source (a turntable on a Sonos Port) on a Sonos player. */
+  playerSource(player: string, sourceId: string): void { this.send({ cmd: 'player.playSource', player, sourceId }); }
   playerMode(player: string, mode: { shuffle?: boolean; repeat?: 'off' | 'one' | 'all' }): void { this.send({ cmd: 'player.mode', player, ...mode }); }
 }
 
