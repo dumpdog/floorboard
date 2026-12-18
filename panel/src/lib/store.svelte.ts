@@ -2,7 +2,7 @@ import { BusClient } from './bus-client';
 import { BrowseController, type BrowseState } from './browse';
 import type { ZoneOp } from './zones';
 import { emptyModel, lightsOnIds, type ModelData } from './model';
-import type { CommandInput, HostState } from './protocol';
+import type { CommandInput, HostState, TvKey } from './protocol';
 import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
 import type { Transport } from './transport';
@@ -215,6 +215,10 @@ class Store {
   playerTransport(player: string, action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek', positionMs?: number): void {
     this.send({ cmd: 'player.transport', player, action, ...(positionMs === undefined ? {} : { positionMs }) });
   }
+  /** v1.15: a key on the player's Android TV remote. */
+  tvKey(player: string, key: TvKey): void { this.send({ cmd: 'player.tvKey', player, key }); }
+  /** v1.15: open an app (package id or link) on the player's Android TV. */
+  tvLaunch(player: string, app: string): void { this.send({ cmd: 'player.tvLaunch', player, app }); }
   /** Seek to a fraction (0..1) of the current track: optimistic position, then the transport command. */
   playerSeek(player: string, fraction: number): void {
     const p = this.data.players.find((x) => x.id === player); if (!p || p.durationMs <= 0) return;

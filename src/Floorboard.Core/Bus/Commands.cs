@@ -127,6 +127,7 @@ namespace Floorboard.Core.Bus
                             await _climate.SetModeAsync(t.Id, mode, ct).ConfigureAwait(false); break;
                         }
                     case "player.transport": case "player.mode": case "player.browse": case "player.search": case "player.play": case "player.volume":
+                    case "player.tvKey": case "player.tvLaunch":
                         if (_players == null) throw new BusException("no media players are available");
                         await _players.HandleAsync(o, ct).ConfigureAwait(false); break;
                     case "player.playSource":

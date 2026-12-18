@@ -25,11 +25,15 @@ export interface Player {
   shuffle: boolean; repeat: 'off' | 'one' | 'all'; canNext: boolean; canPrev: boolean; volume: number | null;
   /** STATE-BUS v1.12: active TV / Android TV app package id and friendly name when a TV-linked speaker is playing an app. */
   appId?: string; appName?: string;
+  /** STATE-BUS v1.15: an Android TV remote entity can take tvKey / tvLaunch; tvIdle: the TV is on a screensaver or the launcher (nothing watched). Absent on older hosts. */
+  hasRemote?: boolean; tvIdle?: boolean;
   /** STATE-BUS v1.16: the line-in source this player is playing (its `title` is then the source's name); '' or absent = none. */
   sourceId?: string; sourceIcon?: string;
 }
 /** STATE-BUS v1.16: a line-in source (a turntable on a Sonos Port) every Sonos player can play. Not a player. */
 export interface SourceDef { id: string; name: string; kind: 'lineIn' | string; icon: string }
+/** STATE-BUS v1.15 keys of `player.tvKey` (Android TV Remote). */
+export type TvKey = 'DPAD_UP' | 'DPAD_DOWN' | 'DPAD_LEFT' | 'DPAD_RIGHT' | 'DPAD_CENTER' | 'BACK' | 'HOME' | 'MEDIA_PLAY_PAUSE';
 
 /** STATE-BUS v1.8 (docs/SECURITY-CONTRACT.md). */
 export type AlarmState = 'disarmed' | 'armed_home' | 'armed_away' | 'armed_night' | 'armed_vacation' | 'armed_custom_bypass' | 'arming' | 'pending' | 'disarming' | 'triggered' | 'unavailable';
@@ -97,6 +101,8 @@ export type Command =
   | { cmd: 'player.play'; player: string; reqId: string; itemKey: string; shuffle?: boolean }
   | { cmd: 'player.volume'; player: string; volume: number }
   | { cmd: 'player.playSource'; player: string; sourceId: string }
+  | { cmd: 'player.tvKey'; player: string; key: TvKey }
+  | { cmd: 'player.tvLaunch'; player: string; app: string }
   | { cmd: 'alarm.arm'; id: number; mode: string; code?: string }
   | { cmd: 'alarm.disarm'; id: number; code?: string }
   | { cmd: 'floorplan.get' }

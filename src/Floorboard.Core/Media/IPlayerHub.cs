@@ -57,6 +57,8 @@ namespace Floorboard.Core.Media
         public string AppId = "", AppName = "";
         /// <summary>STATE-BUS v1.16: id and icon of the line-in source this player is playing ("" = none; the title is then the source's name).</summary>
         public string SourceId = "", SourceIcon = "";
+        /// <summary>v1.15: the TV is on a screensaver or the launcher (nothing watched). HasRemote: an Android TV remote.* entity can take player.tvKey / player.tvLaunch.</summary>
+        public bool TvIdle, HasRemote;
         public long DurationMs, PositionMs, PositionAt;
         public bool Shuffle;
         public string Repeat = "off";
@@ -72,7 +74,7 @@ namespace Floorboard.Core.Media
             {
                 { "name", TextClean.Name(Name) }, { "kind", Kind }, { "online", Online }, { "state", State }, { "title", TextClean.Name(Title) }, { "artist", TextClean.Name(Artist) }, { "album", TextClean.Name(Album) },
                 { "artUrl", ArtUrl }, { "appId", AppId ?? "" }, { "appName", TextClean.Name(AppName) }, { "sourceId", SourceId ?? "" }, { "sourceIcon", SourceIcon ?? "" }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
-                { "volume", Volume }
+                { "volume", Volume }, { "tvIdle", TvIdle }, { "hasRemote", HasRemote }
             };
         }
 

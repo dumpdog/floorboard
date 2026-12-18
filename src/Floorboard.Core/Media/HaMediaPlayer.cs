@@ -45,6 +45,7 @@ namespace Floorboard.Core.Media
         private JObject _primaryState;
         // TV overlay transport companion ("" = transport goes to the primary speaker)
         private string _transportEntityId = ""; private int _transportFeatures;
+        private string _remoteEntityId = "";
 
         public event Action<IReadOnlyList<PlayerDelta>> Changed;
         public event Action<JObject> Message;
@@ -138,13 +139,13 @@ namespace Floorboard.Core.Media
             }
         }
 
-        private void ClearTransportLocked() { _transportEntityId = ""; _transportFeatures = 0; }
+        private void ClearTransportLocked() { _transportEntityId = ""; _transportFeatures = 0; _remoteEntityId = ""; }
 
         private void SetOfflineLocked()
         {
             ClearTransportLocked();
             if (!_s.Online && _s.State == "stopped" && _s.Title == "" && _s.AppId == "" && _s.AppName == "") return;
-            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = n.SourceId = n.SourceIcon = ""; n.DurationMs = 0;
+            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = n.SourceId = n.SourceIcon = ""; n.DurationMs = 0; n.TvIdle = n.HasRemote = false;
             Publish(n, false);
         }
 
@@ -200,9 +201,13 @@ namespace Floorboard.Core.Media
             var overlay = _cfg.Tv != null ? TvOverlay.Resolve(_cfg.Tv, st, _companionStates) : null;
             _transportEntityId = overlay != null ? overlay.TransportEntityId : "";
             _transportFeatures = overlay != null ? overlay.TransportFeatures : 0;
+            _remoteEntityId = _cfg.Tv != null ? TvOverlay.FindRemote(_cfg.Tv, _companionStates) : "";
+            n.HasRemote = _remoteEntityId != "";
+            n.TvIdle = overlay != null && overlay.Idle;
             if (overlay != null)
             {
                 if (!string.IsNullOrEmpty(overlay.State)) n.State = overlay.State;
+                else if (overlay.Idle) n.State = "stopped";   // a screensaver is not playback
                 n.Title = overlay.Title ?? "";
                 n.Artist = overlay.Artist ?? "";
                 n.Album = overlay.Album ?? "";
@@ -322,6 +327,8 @@ namespace Floorboard.Core.Media
                             Raise(res.ToMessage(_cfg.Id, reqId)); break;
                         }
                     case "player.playSource": await PlaySourceAsync((string)cmd["sourceId"], ct).ConfigureAwait(false); break;
+                    case "player.tvKey": await TvKeyAsync((string)cmd["key"], ct).ConfigureAwait(false); break;
+                    case "player.tvLaunch": await TvLaunchAsync((string)cmd["app"], ct).ConfigureAwait(false); break;
                     case "player.play": await PlayAsync((string)cmd["itemKey"], cmd["shuffle"] != null && (bool)cmd["shuffle"], ct).ConfigureAwait(false); break;
                     default: throw new MediaException("unknown player command " + name);
                 }
@@ -360,6 +367,45 @@ namespace Floorboard.Core.Media
                 case "seek": await Service(target, "media_seek", new JObject { ["seek_position"] = Math.Max(0, positionMs) / 1000.0 }, ct).ConfigureAwait(false); break;
                 default: throw new MediaException("unknown transport action " + action);
             }
+        }
+
+        /// <summary>Keys of the Android TV Remote integration that player.tvKey may send (HA remote.send_command).</summary>
+        public static readonly string[] TvKeys = { "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "BACK", "HOME", "MEDIA_PLAY_PAUSE" };
+
+        private string RemoteOrThrow()
+        {
+            string e; lock (_gate) e = _remoteEntityId;
+            if (e == "") throw new MediaException(_cfg.Name + " has no TV remote (add a remote.* entity to its tv.appEntities)");
+            return e;
+        }
+
+        private Task<JToken> RemoteCall(string service, JObject data, CancellationToken ct)
+        {
+            return _link.CallAsync(new JObject { ["type"] = "call_service", ["domain"] = "remote", ["service"] = service, ["service_data"] = data, ["target"] = new JObject { ["entity_id"] = RemoteOrThrow() } }, ct);
+        }
+
+        public Task TvKeyAsync(string key, CancellationToken ct)
+        {
+            key = (key ?? "").Trim().ToUpperInvariant();
+            if (Array.IndexOf(TvKeys, key) < 0) throw new MediaException("unknown TV key " + key);
+            return RemoteCall("send_command", new JObject { ["command"] = key }, ct);
+        }
+
+        private static readonly Regex AppPackage = new Regex(@"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$", RegexOptions.Compiled);
+        private static readonly Regex AppUrl = new Regex(@"^(https?|market|vnd\.youtube|plex)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>The remote's launch activity for an app: a package name becomes its market:// launch link, a plain https / market / app link passes through.</summary>
+        public static string TvActivityFor(string app)
+        {
+            app = (app ?? "").Trim();
+            if (AppPackage.IsMatch(app)) return "market://launch?id=" + app;
+            if (AppUrl.IsMatch(app)) return app;
+            throw new MediaException("unknown TV app " + (app.Length > 40 ? app.Substring(0, 40) : app));
+        }
+
+        public Task TvLaunchAsync(string app, CancellationToken ct)
+        {
+            return RemoteCall("turn_on", new JObject { ["activity"] = TvActivityFor(app) }, ct);
         }
 
         public async Task ModeAsync(bool? shuffle, string repeat, CancellationToken ct)

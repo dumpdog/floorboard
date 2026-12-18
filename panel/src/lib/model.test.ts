@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom } from './model';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom, avChoices, isAvRoom, mediaInUse, roomInUse, showAvChooser, tvRemoteAuto } from './model';
 import type { Player, Snapshot, Thermostat } from './protocol';
 
 const snap = (): Snapshot => ({
@@ -189,5 +189,61 @@ describe('rooms with Home Assistant players (v1.14)', () => {
   });
   it('falls back to the first device', () => {
     expect(preferredMedia(house([{ ...tv, ...off }, speaker], []), 1)).toBe(2);
+  });
+});
+
+describe('Watch / Listen rooms (v1.15)', () => {
+  const dev = (id: number, name: string, extra: object = {}) => ({ id, roomId: 1, name, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'none' as const, sources: [] as { id: number; name: string }[], ...extra });
+  const player = (id: string, state: 'playing' | 'paused' | 'stopped', extra: object = {}): Player => ({ id, name: id, kind: 'ha', online: true, state, title: '', artist: '', album: '', artUrl: null, durationMs: 0, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: null, ...extra });
+  const speaker = dev(1, 'Speaker', { canPower: false, deviceClass: 'speaker', playerId: 'spk' });
+  const tv = dev(2, 'TV', { canPower: true, deviceClass: 'tv', playerId: 'tv', power: 'off' });
+  const house = (media: ReturnType<typeof dev>[], players: Player[]) => { const m = emptyModel(); applySnapshot(m, snap()); m.media = media; m.players = players; return m; };
+  const screensaver = player('tv', 'stopped', { appName: 'Aerial Views', appId: 'com.neilturner.aerialviews', tvIdle: true, hasRemote: true });
+
+  it('knows an audio+video room', () => {
+    expect(isAvRoom(house([speaker, tv], []), 1)).toBe(true);
+    expect(isAvRoom(house([speaker], []), 1)).toBe(false);
+    expect(isAvRoom(house([tv], []), 1)).toBe(false);
+  });
+  it('shows the chooser when nothing plays and the TV is off or on a screensaver', () => {
+    const quiet = player('spk', 'stopped');
+    expect(showAvChooser(house([speaker, tv], [quiet, screensaver]), 1, null)).toBe(true);
+    expect(showAvChooser(house([speaker, { ...tv, power: 'on' as const }], [quiet, screensaver]), 1, null)).toBe(true);
+    expect(showAvChooser(house([speaker, tv], []), 1, null)).toBe(true);
+  });
+  it('shows no chooser in a room that is not audio+video', () => {
+    expect(showAvChooser(house([speaker], [player('spk', 'stopped')]), 1, null)).toBe(false);
+    expect(showAvChooser(house([tv], []), 1, null)).toBe(false);
+  });
+  it('shows no chooser once something plays, a TV is in use, or a device was picked', () => {
+    expect(showAvChooser(house([speaker, tv], [player('spk', 'playing', { title: 'Song' }), screensaver]), 1, null)).toBe(false);
+    expect(showAvChooser(house([speaker, tv], [player('spk', 'paused', { title: 'Song' })]), 1, null)).toBe(false);
+    expect(showAvChooser(house([speaker, { ...tv, power: 'on' as const }], [player('tv', 'stopped', { appName: 'Netflix' })]), 1, null)).toBe(false);
+    expect(showAvChooser(house([speaker, { ...tv, power: 'on' as const }], []), 1, null)).toBe(false);
+    expect(showAvChooser(house([speaker, tv], []), 1, 2)).toBe(false);
+  });
+  it('does not count a paused player without media, an offline player or a screensaver as playing', () => {
+    expect(roomInUse(house([speaker, tv], [player('spk', 'paused')]), 1)).toBe(false);
+    expect(roomInUse(house([speaker, tv], [player('spk', 'playing', { title: 'Song', online: false })]), 1)).toBe(false);
+    expect(roomInUse(house([tv], [player('tv', 'playing', { title: 'Aerial Views', tvIdle: true })]), 1)).toBe(false);
+  });
+  it('a switched-on speaker with a stopped player is not in use; without a player it is', () => {
+    const sw = dev(3, 'Radio', { deviceClass: 'speaker', canPower: true, playerId: 'r' });
+    expect(mediaInUse(house([sw], [player('r', 'stopped')]), sw)).toBe(false);
+    expect(mediaInUse(house([dev(4, 'Amp', { canPower: true })], []), dev(4, 'Amp', { canPower: true }))).toBe(true);
+  });
+  it('points the buttons at the TV and a speaker', () => {
+    const c = avChoices(house([speaker, tv], []), 1);
+    expect(c.watch?.id).toBe(2); expect(c.listen?.id).toBe(1);
+  });
+  it('opens the remote while nothing rich plays on a TV with a remote, not while a film plays', () => {
+    expect(tvRemoteAuto(screensaver)).toBe(true);
+    expect(tvRemoteAuto(player('tv', 'stopped', { hasRemote: true, appName: 'Netflix' }))).toBe(true);
+    expect(tvRemoteAuto(player('tv', 'playing', { hasRemote: true, title: 'Film' }))).toBe(false);
+    expect(tvRemoteAuto(player('tv', 'stopped'))).toBe(false);
+    expect(tvRemoteAuto(undefined)).toBe(false);
+  });
+  it('does not call a screensaver now playing', () => {
+    expect(roomNowPlaying(house([{ ...tv, power: 'on' as const }], [player('tv', 'stopped', { appName: 'Aerial Views', tvIdle: true })]), 1)).toBeNull();
   });
 });

@@ -4,6 +4,14 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Compact lights on the Home focus card** (no bus change)
+- The room last controlled, on Home, shows its lights as small pills (name and on / off) instead of a slider and percentage per light. Tap toggles the light; hold (or right-click / the context-menu key) opens the dimmer popup. Up to six pills show, the rest behind "N more lights".
+
+**TV rooms: Watch / Listen, Shield remote, foreground app wins** (STATE-BUS 1.15)
+- A room with a TV and a speaker shows **Watch** and **Listen** buttons while nothing plays; Watch turns the TV on and shows its card, Listen the speaker.
+- The TV card has a remote (D-pad, OK, Back, Home, play/pause, app shortcuts) for Android TV boxes through the Home Assistant remote entity (`player.tvKey`, `player.tvLaunch`, `hasRemote`).
+- Fix: a paused Cast session (a podcast left paused) no longer hides the app really in front on the Shield. A screensaver or launcher counts as idle (`tvIdle`), not as now playing.
+
 **Turntable on a Sonos Port is a source, not a speaker** (STATE-BUS 1.16)
 - `players.json` entries with `kind: "sonosLineIn"` are no longer players and no longer show as a room media device. They appear at the top of every Sonos speaker's Media page as a source (turntable icon); choosing one plays the Port's line-in on that speaker (`x-rincon-stream:<RINCON uid>`, or join the Port group and select Line-in when the uid is unknown).
 - A speaker playing it reads `Turntable` with the turntable icon, not `Line-in` or a raw stream uri. New command `player.playSource`, snapshot `sources`, `player.sourceId` / `sourceIcon`.

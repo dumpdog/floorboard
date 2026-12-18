@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The room last controlled, on Home: its lights as sliders, a single setpoint and the scenes. The header opens the whole room.
+  // The room last controlled, on Home: its lights as compact toggle pills (tap = toggle, hold = dimmer popup), a single setpoint and the scenes. The header opens the whole room.
   import Icon from './Icon.svelte';
-  import Slider from './Slider.svelte';
+  import { longpress } from '../lib/longpress';
+  import { ui } from '../lib/ui.svelte';
   import { store } from '../lib/store.svelte';
   import { fmtTemp, roomLights, roomScenes, roomThermostats, stepSetpoint } from '../lib/model';
   let { roomId, last, onopen }: { roomId: number; last: boolean; onopen: () => void } = $props();
-  const MAX = 5;
+  const MAX = 6;
+  const dim = (id: number) => ui.open({ t: 'light', id });
   const d = $derived(store.data);
   const room = $derived(d.rooms.find((r) => r.id === roomId));
   const lights = $derived(roomLights(d, roomId));
@@ -19,16 +21,18 @@
       {#if thermo}<span class="tp">{fmtTemp(thermo.currentTemp, thermo.units)}</span>{/if}
       <Icon name="chevron" size="sm" />
     </button>
-    {#each lights.slice(0, MAX) as l (l.id)}
-      {@const dis = !l.online || !store.online}
-      <div class="lr">
-        <button class="round" class:on={l.on} aria-pressed={l.on} aria-label="{l.name} on" disabled={dis} onclick={() => store.toggleLight(l.id)}><Icon name="bulb" size="sm" /></button>
-        <div class="lc">
-          <div class="lt"><span>{l.name}</span><span class="pc">{!l.online ? 'Offline' : l.on ? Math.round(l.level * 100) + '%' : 'Off'}</span></div>
-          <Slider value={l.on ? l.level : 0} label="{l.name} level" disabled={dis} onchange={(v, fin) => store.setLight(l.id, v, fin)} />
-        </div>
+    {#if lights.length > 0}
+      <div class="lg" role="group" aria-label="{room.name} lights">
+        {#each lights.slice(0, MAX) as l (l.id)}
+          {@const dis = !l.online || !store.online}
+          <button class="lp" class:on={l.on} aria-pressed={l.on} aria-label="{l.name}, {!l.online ? 'offline' : l.on ? 'on' : 'off'}, hold to dim" disabled={dis}
+            use:longpress={() => dim(l.id)} oncontextmenu={(e) => { e.preventDefault(); dim(l.id); }} onclick={() => store.toggleLight(l.id)}>
+            <Icon name="bulb" size="sm" />
+            <span class="ln"><span class="n">{l.name}</span><span class="st">{!l.online ? 'Offline' : l.on ? 'On' : 'Off'}</span></span>
+          </button>
+        {/each}
       </div>
-    {/each}
+    {/if}
     {#if lights.length > MAX}<button class="more" onclick={onopen}>{lights.length - MAX} more lights</button>{/if}
     {#if thermo && thermo.setpoint !== null}
       {@const off = !thermo.online || !store.online}
@@ -46,14 +50,16 @@
   .head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .nm { flex: 1; min-width: 0; font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tp { color: var(--muted); font-size: 15px; }
-  .lr { display: flex; align-items: center; gap: 12px; }
+  .lg { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .lp { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0 12px; border: 0; border-radius: 22px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); transition: transform .2s var(--spring), background-color .15s; }
+  .lp:active { background: var(--btn-press); transform: scale(.97); }
+  .lp.on { background: var(--accent-soft); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1.5px var(--warm, var(--accent)); }
+  .lp:disabled { opacity: .45; }
+  .ln { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+  .n { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st { font-size: 12px; color: var(--muted); }
   .round { flex: none; width: 44px; height: 44px; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--glass-edge); }
   .round:disabled { opacity: .45; }
-  .lc { flex: 1; min-width: 0; padding-top: 4px; }
-  .lt { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; line-height: 1.2; margin-bottom: -8px; }
-  .lt span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pc { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .lc :global(.slider) { margin: 0 14px 0 10px; height: 44px; }
   .more { min-height: 44px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; cursor: pointer; }
   .sp { display: flex; align-items: center; gap: 10px; }
   .sl { flex: 1; color: var(--muted); font-size: 15px; }

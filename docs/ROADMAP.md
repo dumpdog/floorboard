@@ -34,6 +34,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 8. Turntable as a line-in source on a real Sonos Port (STATE-BUS 1.16): choose it on another speaker (uid lookup, stream uri) and on the Port's own entity, and check the now-playing reads `Turntable`.
 9. Speaker grouping and Plex on Sonos, including grouping Home Assistant speakers from the panel.
 10. AV rooms (STATE-BUS 1.14) on a real TV: step volume, transport to the streaming box, and the Universal Media Player examples in [MEDIA-HA.md](MEDIA-HA.md#audio--video-rooms-tv--streaming-box--speaker).
+11. TV rooms (STATE-BUS 1.15) on a real Shield: the remote keys and app shortcuts (one gentle key press), a paused Cast session while the screensaver is in front, and the Watch / Listen chooser in an audio+video room. Verified only against the mock host and fake Home Assistant tests.
 
 ## Next: to build
 

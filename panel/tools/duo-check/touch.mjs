@@ -1,4 +1,4 @@
-// Real touches: a swipe that starts on a slider or a dial scrolls and changes nothing; sideways drags, taps and dial handles still work. Also the last used room and the mode menu.
+// Real touches: a swipe that starts on a slider, a light pill or a dial scrolls and changes nothing; taps, holds and dial handles still work. Also the last used room and the mode menu.
 // Changes lights and setpoints: never point BASE at a real home.
 import { launch, close, open, ok } from './lib.mjs';
 if (process.env.BASE) { console.error('touch.mjs changes lights and setpoints; it runs only against its own mock home.'); process.exit(2); }
@@ -14,16 +14,19 @@ const center = (p, sel) => p.evaluate((s) => { const r = document.querySelector(
 const go = (hash) => open({ w: 466, h: 678, sa, native: true, hash });
 const values = (p) => p.evaluate(() => [...document.querySelectorAll('[role=slider]')].filter((e) => e.getAttribute('aria-label') !== 'Seek').map((e) => e.getAttribute('aria-valuenow')).concat([...document.querySelectorAll('[aria-label$=setpoint]')].map((e) => e.textContent)).join());
 
-for (const [hash, scroller, sel] of [['#/home', '.content', '[data-testid=room-focus] .slider'], ['#/media', '.mp', '.side2 .slider'], ['#/media', '.mp', '.stage'], ['#/media', '.mp', '.blist'], ['#/climate', '.content', '.ring svg'], ['#/climate', '.content', '.card']]) {
+for (const [hash, scroller, sel] of [['#/home', '.content', '[data-testid=room-focus] .lp'], ['#/media', '.mp', '.side2 .slider'], ['#/media', '.mp', '.stage'], ['#/media', '.mp', '.blist'], ['#/climate', '.content', '.ring svg'], ['#/climate', '.content', '.card']]) {
   const s = await go(hash), p = s.page; const [x, y] = await center(p, sel); const before = await values(p);
   await swipe(p, x, Math.min(y, 600), 4, -250);
   const top = await p.evaluate((q) => document.querySelector(q).scrollTop, scroller);
   ok(top > 100 && before === await values(p), `${hash} swipe on ${sel} scrolls (${Math.round(top)} px) and changes nothing`); await s.ctx.close();
 }
-{ const s = await go('#/home'), p = s.page; const sel = '[data-testid=room-focus] .slider'; const [x, y] = await center(p, sel);
-  const v = () => p.evaluate((q) => +document.querySelector(q).getAttribute('aria-valuenow'), sel);
-  const a = await v(); await swipe(p, x, y, -70, 3); const b = await v(); await p.touchscreen.tap(x + 60, y); await p.waitForTimeout(300); const c = await v();
-  ok(a !== b && c > b, `sideways drag and tap set a light (${a}, ${b}, ${c})`); await s.ctx.close(); }
+{ const s = await go('#/home'), p = s.page; const sel = '[data-testid=room-focus] .lp'; const [x, y] = await center(p, sel);
+  const st = () => p.evaluate((q) => document.querySelector(q).getAttribute('aria-pressed'), sel);
+  const a = await st(); await p.touchscreen.tap(x, y); await p.waitForTimeout(300); const b = await st();
+  ok(a !== b, `tapping a light pill toggles it (${a}, ${b})`);
+  const c = await p.context().newCDPSession(p);
+  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(700); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
+  ok(await st() === b && await p.locator('[role=dialog] [role=slider]').count() > 0, 'holding a light pill opens the dimmer and does not toggle'); await s.ctx.close(); }
 { const s = await go('#/climate'), p = s.page; const [x, y] = await center(p, '[data-testid=dial-handle]'); const a = await values(p);
   await swipe(p, x, y, 45, 25); ok(a !== await values(p), 'dragging the handle changes the setpoint');
   const pick = p.locator('.pick').first();

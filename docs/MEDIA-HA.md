@@ -169,6 +169,11 @@ Here the TV controls its own sound. If the TV can only step its volume (external
 - A media device shows what it plays when a `kind: "ha"` player is configured on the same entity (that is the `playerId` link). The tab with the TV icon is the entity with `device_class: tv`.
 - Speakers that report grouping (Sonos, LinkPlay) can be grouped with each other from **Group** on the card or the Zones chips on the Media page; the universal TV cannot.
 
+### Foreground app, screensaver and the Shield remote
+- The app really in front (the `remote.*` `current_activity`, or an Android TV `media_player` `app_id` that is a package name) decides what the room shows. A **playing** Cast session (Spotify, YouTube, ...) still wins; a **paused** one only counts when it is that foreground app or when nothing reports a foreground app. A podcast left paused in Cast no longer hides a Shield that sits on its screensaver.
+- A screensaver (Aerial Views, Android TV ambient mode) shows its name and is not playback (`tvIdle`, state `stopped`); the launcher shows nothing.
+- Put the Android TV Remote integration's `remote.*` entity in `tv.appEntities` (as in the examples above). The player then has `hasRemote` and the panel shows a remote on the TV card: D-pad, OK, Back, Home, play/pause and app shortcuts (YouTube, Netflix, Plex, Jellyfin, Disney+, Prime Video). It opens by itself while nothing rich plays; **Remote** toggles it. Keys go through `remote.send_command`, apps through `remote.turn_on` with `activity` (`market://launch?id=<package>`).
+
 ## Plex library on a Sonos
 The HA player's browse root shows a "Plex library" folder (the Plexamp menu, paths `plex-library`, `albums`, `album/ID`, ...), search goes to the Plex library, and
 `player.play` with a Plexamp item key plays on the Sonos as `media_player.play_media {media_content_type:"music", media_content_id:"plex://<serverId>/<ratingKey>", enqueue:"replace"}`.

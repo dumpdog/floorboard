@@ -135,6 +135,50 @@ export function preferredMedia(m: ModelData, roomId: number): number | null {
   return pick?.id ?? null;
 }
 
+// ---- Watch / Listen rooms (a TV and a speaker in one room) ----
+
+const playerOf = (m: ModelData, r: MediaRoom): Player | undefined => { const id = linkedPlayerId(r); return id ? m.players.find((p) => p.id === id && p.online) : undefined; };
+
+/** A room with both a TV and something that is not a TV (speaker, turntable): the one place the Watch / Listen chooser applies. */
+export function isAvRoom(m: ModelData, roomId: number): boolean {
+  const rooms = roomMedia(m, roomId);
+  return rooms.some((r) => r.deviceClass === 'tv') && rooms.some((r) => r.deviceClass !== 'tv');
+}
+
+/** The player has something rich to show: it plays, or is paused with media, and is not a screensaver. */
+export function playerHasMedia(p: Player | undefined): boolean {
+  return !!p && p.online && !p.tvIdle && (p.state === 'playing' || (p.state === 'paused' && !!(p.title || p.appName)));
+}
+
+/**
+ * Is this media device in use right now: its player plays (or is paused on media), or a TV is on and not on a screensaver / the launcher, or a device
+ * with no player to tell is switched on. A speaker that is on but whose player is stopped is not.
+ */
+export function mediaInUse(m: ModelData, r: MediaRoom): boolean {
+  const p = playerOf(m, r);
+  if (playerHasMedia(p)) return true;
+  if (r.canPower === false || r.power !== 'on') return false;
+  if (r.deviceClass === 'tv') return !p?.tvIdle;
+  return !p;
+}
+
+/** Is anything playing or in use in this room. */
+export function roomInUse(m: ModelData, roomId: number): boolean { return roomMedia(m, roomId).some((r) => mediaInUse(m, r)); }
+
+/** Show the Watch / Listen buttons instead of a media card: an audio+video room, nothing in use, and no device picked yet. */
+export function showAvChooser(m: ModelData, roomId: number, picked: number | null): boolean {
+  return picked === null && isAvRoom(m, roomId) && !roomInUse(m, roomId);
+}
+
+/** The TV and the speaker the two buttons lead to. */
+export function avChoices(m: ModelData, roomId: number): { watch: MediaRoom | undefined; listen: MediaRoom | undefined } {
+  const rooms = roomMedia(m, roomId);
+  return { watch: rooms.find((r) => r.deviceClass === 'tv'), listen: rooms.find((r) => r.deviceClass !== 'tv' && r.canPower !== false && r.power === 'on') ?? rooms.find((r) => r.deviceClass !== 'tv') };
+}
+
+/** The TV remote opens by itself while nothing rich plays on the TV (idle, an app menu); a toggle overrides it. */
+export function tvRemoteAuto(p: Player | undefined): boolean { return !!p?.hasRemote && !playerHasMedia(p); }
+
 /**
  * What a room is playing, for a room card: the linked player's title and artist (or TV app), else the source name. A media room is linked to a player
  * by its own playerId (Home Assistant, v1.14) or through the selected source. With several devices, one whose player is playing wins, then a TV that is on,
@@ -145,7 +189,7 @@ export function roomNowPlaying(m: ModelData, roomId: number): { room: string; ti
     const src = r.sources.find((s) => s.id === r.sourceId);
     const id = linkedPlayerId(r);
     const pl = id ? m.players.find((p) => p.id === id) : undefined;
-    return { r, src, pl: pl && pl.online && pl.state !== 'stopped' && (pl.title || pl.appName) ? pl : undefined };
+    return { r, src, pl: pl && pl.online && !pl.tvIdle && pl.state !== 'stopped' && (pl.title || pl.appName) ? pl : undefined };
   });
   // an always-on speaker (canPower false) may be playing while its power says off
   const live = rows.filter((x) => x.r.power === 'on' || (x.r.canPower === false && x.pl?.state === 'playing'));
