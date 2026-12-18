@@ -8,6 +8,7 @@
   import TvRemote from './TvRemote.svelte';
   import { store } from '../lib/store.svelte';
   import { sourceIconName } from '../lib/media-icons';
+  import { lineInActive, lineInChoices } from '../lib/line-in';
   import { formatTime, interpolatePosition, linkedPlayerId, tvRemoteAuto } from '../lib/model';
   import { ui } from '../lib/ui.svelte';
   import { groupMembers, zonesFor } from '../lib/zones';
@@ -21,6 +22,7 @@
   // the Shield remote: open by itself while nothing rich plays (idle, an app menu), a tap on Remote overrides it
   let remoteForce = $state<boolean | null>(null);
   const showRemote = $derived(!!lp?.hasRemote && awake && (remoteForce ?? tvRemoteAuto(lp)));
+  const lineIns = $derived(lineInChoices(d.sources, m, lp));   // a turntable on a Sonos Port: a source this speaker can play (v1.16)
   const pos = $derived(lp ? interpolatePosition(lp, store.tick) : 0);
   const linked = $derived((m.canGroup && m.playerId) || m.sources.find((s) => s.playerId)?.playerId || '');   // the player this room can be grouped on, even while it is off
   const zs = $derived(linked ? zonesFor(d.media, linked) : []);
@@ -46,8 +48,10 @@
         {#if lp.online}
           <div class="title">{lp.title || lp.appName || 'Nothing playing'}</div>
           <div class="hint small ell">{[lp.artist, lp.album].filter(Boolean).join(' · ') || lp.name}</div>
+          {#if !lp.sourceId}
           <div class="seek" data-testid="mini-seek"><Slider value={lp.durationMs > 0 ? Math.min(1, pos / lp.durationMs) : 0} label="Seek" disabled={!store.online || lp.durationMs <= 0 || lp.state === 'stopped'} onchange={(v, fin) => { if (fin) store.playerSeek(lp.id, v); }} /></div>
           <div class="times small"><span>{formatTime(pos)}</span><span>{lp.durationMs > 0 ? formatTime(lp.durationMs) : '--:--'}</span></div>
+          {/if}
         {:else}
           <div class="title">{lp.name} offline</div>
           <div class="hint small">The player is not reachable. Controls are paused.</div>
@@ -89,6 +93,11 @@
     <div class="grp" data-testid="room-group">
       <Icon name="users" size="sm" /><span class="gt">{!playsHere ? 'Not playing here' : grp.length ? 'Grouped with ' + grp.join(', ') : peer ? 'Not grouped' : 'Playing alone'}</span>
       <button class="btn" onclick={() => ui.open({ t: 'zones', player: linked })}>Group</button>
+    </div>
+  {/if}
+  {#if lp && lineIns.length > 0}
+    <div class="seg" role="group" aria-label="Line-in sources" data-testid="line-in-sources">
+      {#each lineIns as s (s.id)}<button class="chip" class:active={lineInActive(lp, s)} aria-pressed={lineInActive(lp, s)} data-testid="line-in-{s.id}" disabled={!lp.online || !store.online} onclick={() => store.playerSource(lp.id, s.id)}><Icon name={sourceIconName(s.icon)} size="sm" /> {s.name}</button>{/each}
     </div>
   {/if}
   {#if m.sources.length > 0 || !lp}
