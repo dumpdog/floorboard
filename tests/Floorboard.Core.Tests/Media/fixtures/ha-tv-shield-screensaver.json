@@ -1,0 +1,6 @@
+[
+  {"entity_id":"media_player.living_room_tv","state":"on","attributes":{"friendly_name":"Living Room TV","device_class":"tv","supported_features":152461}},
+  {"entity_id":"media_player.living_room_shield","state":"on","attributes":{"friendly_name":"Living Room Shield","app_id":"com.neilturner.aerialviews","app_name":"Aerial Views","supported_features":21309}},
+  {"entity_id":"media_player.living_room_shield_cast","state":"paused","attributes":{"friendly_name":"Living Room Shield (Cast)","app_id":"CAD366A1","app_name":"Spotify","media_title":"Episode 212: Slow Mornings","media_artist":"The Example Podcast","media_content_type":"video","media_duration":3100,"media_position":1200,"supported_features":152463}},
+  {"entity_id":"remote.living_room_shield","state":"on","attributes":{"friendly_name":"Living Room Shield","current_activity":"com.neilturner.aerialviews","activity_list":null,"supported_features":4}}
+]
