@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Power-off button on the Home now-playing card** (no bus change)
+- A round power button in the top-right corner of the compact now-playing card switches off what plays: the TVs or amps that are on and play that player, the zones of a multi-room system, or, for an always-on speaker carrying TV audio, the TV in its room. An always-on speaker playing music or a line-in, or a standalone player, is stopped instead. The button is hidden when there is nothing to switch off. Logic: `playerPowerOff` in `panel/src/lib/model.ts`.
+
 **Compact lights on the Home focus card** (no bus change)
 - The room last controlled, on Home, shows its lights as small pills (name and on / off) instead of a slider and percentage per light. Tap toggles the light; hold (or right-click / the context-menu key) opens the dimmer popup. Up to six pills show, the rest behind "N more lights".
 

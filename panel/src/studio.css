@@ -1475,6 +1475,12 @@ html[data-style="studio"] .npc .rb.main {
   box-shadow: none;
 }
 
+html[data-style="studio"] .npc .rb.pw:hover,
+html[data-style="studio"] .npc .rb.pw:active {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 html[data-style="studio"] .st-left .npc.compact {
   --cv: 84px;
   column-gap: 12px;

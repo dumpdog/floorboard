@@ -1,3 +1,4 @@
+import { groupMembers, zonesFor } from './zones';
 import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, Thermostat, Weather } from './protocol';
 
 export interface ModelData {
@@ -203,6 +204,25 @@ export function roomNowPlaying(m: ModelData, roomId: number): { room: string; ti
 
 /** Ids of the lights that are on in a room (what "all off" switches off). */
 export function lightsOnIds(m: ModelData, roomId: number): number[] { return roomLights(m, roomId).filter((l) => l.online && l.on).map((l) => l.id); }
+
+/**
+ * What the power-off button on a now-playing card switches off: the rooms that are on and play this player (a TV or amp with power control, or the
+ * source based zones of a multi-room system); else, for an always-on speaker carrying TV audio, the TV of its room; else the player itself, stopped
+ * (an always-on speaker playing music or a line-in, or a standalone player). Nothing to switch off gives no rooms and stopPlayer false.
+ */
+export function playerPowerOff(m: ModelData, p: Player): { rooms: number[]; stopPlayer: boolean } {
+  const direct = new Set<number>();
+  for (const r of m.media) if (r.playerId === p.id && r.canPower !== false && r.power === 'on') direct.add(r.id);
+  for (const z of groupMembers(zonesFor(m.media, p.id), p.id)) if (!z.peer && z.m.canPower !== false && z.m.power === 'on') direct.add(z.m.id);
+  if (direct.size > 0) return { rooms: [...direct], stopPlayer: false };
+  const own = m.media.find((r) => r.playerId === p.id);
+  if (own && own.canPower === false && (sourceName(own).toLowerCase() === 'tv' || !!(p.appId?.trim() || p.appName?.trim()))) {
+    const tvs = m.media.filter((r) => r.roomId === own.roomId && r.deviceClass === 'tv' && r.canPower !== false && r.power === 'on');
+    if (tvs.length > 0) return { rooms: tvs.map((t) => t.id), stopPlayer: false };
+  }
+  if (p.online && p.state !== 'stopped') return { rooms: [], stopPlayer: true };
+  return { rooms: [], stopPlayer: false };
+}
 
 /** The player to show when nothing else says which: one that is playing, else a paused one, else any online player. */
 export function activePlayer(players: Player[]): Player | undefined {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom, avChoices, isAvRoom, mediaInUse, roomInUse, showAvChooser, tvRemoteAuto } from './model';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom, avChoices, isAvRoom, mediaInUse, roomInUse, showAvChooser, tvRemoteAuto, playerPowerOff } from './model';
 import type { Player, Snapshot, Thermostat } from './protocol';
 
 const snap = (): Snapshot => ({
@@ -245,5 +245,60 @@ describe('Watch / Listen rooms (v1.15)', () => {
   });
   it('does not call a screensaver now playing', () => {
     expect(roomNowPlaying(house([{ ...tv, power: 'on' as const }], [player('tv', 'stopped', { appName: 'Aerial Views', tvIdle: true })]), 1)).toBeNull();
+  });
+});
+
+describe('playerPowerOff', () => {
+  const dev = (id: number, name: string, extra: object = {}) => ({ id, roomId: 1, name, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'none' as const, sources: [] as { id: number; name: string; playerId?: string }[], ...extra });
+  const player = (id: string, state: 'playing' | 'paused' | 'stopped', extra: object = {}): Player => ({ id, name: id, kind: 'ha', online: true, state, title: '', artist: '', album: '', artUrl: null, durationMs: 0, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: null, ...extra });
+  const house = (media: ReturnType<typeof dev>[], players: Player[]) => { const m = emptyModel(); applySnapshot(m, snap()); m.media = media; m.players = players; return m; };
+  const speaker = dev(1, 'Speaker', { canPower: false, deviceClass: 'speaker', playerId: 'spk' });
+  const tv = dev(2, 'TV', { canPower: true, deviceClass: 'tv', playerId: 'tv' });
+
+  it('switches off a TV that has power control and is on', () => {
+    expect(playerPowerOff(house([tv], [player('tv', 'playing')]), player('tv', 'playing'))).toEqual({ rooms: [2], stopPlayer: false });
+  });
+  it('switches off every source based zone that plays the player', () => {
+    const src = () => ({ id: 7, name: 'Radio', playerId: 'pl' });
+    const zones = [dev(10, 'Zone A', { sourceId: 7, sources: [src()] }), dev(11, 'Zone B', { sourceId: 7, sources: [src()] }), dev(12, 'Zone C', { power: 'off', sourceId: 7, sources: [src()] }), dev(13, 'Zone D', { sourceId: 8, sources: [src(), { id: 8, name: 'Other', playerId: 'x' }] })];
+    const p = player('pl', 'playing');
+    expect(playerPowerOff(house(zones, [p]), p)).toEqual({ rooms: [10, 11], stopPlayer: false });
+  });
+  it('does not list a room twice', () => {
+    const own = dev(10, 'Zone A', { canPower: true, playerId: 'pl', sourceId: 7, sources: [{ id: 7, name: 'Radio', playerId: 'pl' }] });
+    const p = player('pl', 'playing');
+    expect(playerPowerOff(house([own], [p]), p)).toEqual({ rooms: [10], stopPlayer: false });
+  });
+  it('turns off the TV of the room when an always-on speaker carries its source', () => {
+    const spk = { ...speaker, sourceId: 5, sources: [{ id: 5, name: 'TV' }] };
+    const p = player('spk', 'playing');
+    expect(playerPowerOff(house([spk, tv], [p]), p)).toEqual({ rooms: [2], stopPlayer: false });
+  });
+  it('turns off the TV of the room when an always-on speaker plays a TV app', () => {
+    const p = player('spk', 'playing', { appName: 'Streaming' });
+    expect(playerPowerOff(house([speaker, tv], [p]), p)).toEqual({ rooms: [2], stopPlayer: false });
+  });
+  it('ignores TVs in other rooms and TVs that are off', () => {
+    const p = player('spk', 'playing', { appName: 'Streaming' });
+    expect(playerPowerOff(house([speaker, { ...tv, roomId: 2 }], [p]), p)).toEqual({ rooms: [], stopPlayer: true });
+    expect(playerPowerOff(house([speaker, { ...tv, power: 'off' as 'on' }], [p]), p)).toEqual({ rooms: [], stopPlayer: true });
+  });
+  it('stops an always-on speaker playing music or a line-in', () => {
+    const music = player('spk', 'playing', { title: 'Song' });
+    expect(playerPowerOff(house([speaker, tv], [music]), music)).toEqual({ rooms: [], stopPlayer: true });
+    const lineIn = player('spk', 'paused', { title: 'Turntable', sourceId: 'turntable' });
+    expect(playerPowerOff(house([speaker], [lineIn]), lineIn)).toEqual({ rooms: [], stopPlayer: true });
+  });
+  it('stops a standalone player that plays, and has nothing to do when it is stopped', () => {
+    const playing = player('solo', 'playing', { title: 'Song' });
+    expect(playerPowerOff(house([], [playing]), playing)).toEqual({ rooms: [], stopPlayer: true });
+    const stopped = player('solo', 'stopped');
+    expect(playerPowerOff(house([], [stopped]), stopped)).toEqual({ rooms: [], stopPlayer: false });
+  });
+  it('has nothing to do for an offline or idle always-on speaker', () => {
+    const off = player('spk', 'playing', { online: false });
+    expect(playerPowerOff(house([speaker], [off]), off)).toEqual({ rooms: [], stopPlayer: false });
+    const idle = player('spk', 'stopped');
+    expect(playerPowerOff(house([speaker, tv], [idle]), idle)).toEqual({ rooms: [], stopPlayer: false });
   });
 });
