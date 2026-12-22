@@ -10,8 +10,7 @@ const config: CapacitorConfig = {
     // http scheme for the bundled page, so it can talk to plain-http hosts on the LAN without mixed-content blocks
     androidScheme: 'http',
     cleartext: true,
-    // the panel is served by the user's own host, whose address is only known at run time
-    allowNavigation: ['*'],
+    // no allowNavigation: the host's address is only known at run time, so MainActivity decides which pages may open in the WebView
   },
   plugins: {
     // native HTTP for fetch(): no CORS, and per-request connect timeouts for the subnet probe

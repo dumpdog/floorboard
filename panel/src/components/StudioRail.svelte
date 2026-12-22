@@ -6,6 +6,7 @@
   import { ui } from '../lib/ui.svelte';
   import { navItems, type NavPage } from '../lib/nav';
   import { securityLevel } from '../lib/security';
+  import { alarmNavLabel } from '../lib/model';
   import { createRailHold } from '../lib/rail';
   import { weatherOptions } from '../lib/weatherprefs.svelte';
   import { conditionLabel, fmtWeatherTemp, iconAt, pickWeather } from '../lib/weather';
@@ -15,6 +16,7 @@
   const active = $derived(route.page === 'room' || route.page === 'floorplan' ? 'home' : route.page);
   const items = $derived(navItems(d));
   const secLevel = $derived(securityLevel(d.alarms));
+  const secName = $derived(alarmNavLabel(d.alarms));
   const w = $derived(pickWeather(d.weather, weatherOptions.prefs));
   const weatherIcon = $derived(w ? iconAt(w.condition, null, new Date(store.tick).getHours()) : 'unknown');
   const weatherTemp = $derived(w ? fmtWeatherTemp(w.temperature, w.unit) : '');
@@ -108,7 +110,7 @@
       class="st-rail-btn"
       class:active={active === it.page}
       data-testid="rail-item-{it.page}"
-      aria-label={it.label}
+      aria-label={it.page === 'security' ? secName : it.label}
       aria-current={active === it.page ? 'page' : undefined}
       title="{it.label} (hold for labels)"
       onpointerdown={(e) => onDown(it.page, e)}
@@ -120,7 +122,7 @@
     >
       <Icon name={it.icon} size="sm" />
       {#if it.page === 'security' && secLevel !== 'none'}
-        <i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>
+        <i class="secdot {secLevel}" data-testid="security-dot" aria-hidden="true"></i>
       {/if}
     </button>
   {/each}
@@ -168,13 +170,14 @@
           role="menuitem"
           class:active={active === it.page}
           data-testid="rail-popout-{it.page}"
+          aria-label={it.page === 'security' ? secName : undefined}
           aria-current={active === it.page ? 'page' : undefined}
           onclick={() => pick(it.page)}
         >
           <Icon name={it.icon} size="sm" />
           <span>{it.label}</span>
           {#if it.page === 'security' && secLevel !== 'none'}
-            <i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>
+            <i class="secdot {secLevel}" data-testid="security-dot" aria-hidden="true"></i>
           {/if}
         </button>
       {/each}

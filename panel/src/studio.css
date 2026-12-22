@@ -56,7 +56,7 @@
 
   /* Typography & dividers */
   --ink: #F2F3F5;
-  --muted: #989DA7;
+  --muted: #A7ACB6;
   --border: rgba(255, 255, 255, .13);
   --hairline: rgba(255, 255, 255, .09);
   --header-bg: rgba(255, 255, 255, .04);
@@ -75,10 +75,10 @@
   /* Semantic states */
   --ok: #34C77B;
   --warn: #F5A623;
-  --danger: #F26457;
+  --danger: #FF7B6E;
   --ok-soft: rgba(52, 199, 123, .16);
   --warn-soft: rgba(245, 166, 35, .16);
-  --danger-soft: rgba(242, 100, 87, .18);
+  --danger-soft: rgba(255, 123, 110, .18);
   --info-soft: rgba(255, 255, 255, .08);
 
   /* Interactive states */
@@ -90,7 +90,7 @@
 
   /* Device tiles */
   --tile-off: #292D34;
-  --tile-off-ink: #9BA0AA;
+  --tile-off-ink: #AEB4BE;
   --tile-on: #F2F3F5;
   --tile-ink: #111315;
   --tile-sub: #5B616A;
@@ -149,29 +149,29 @@
 
   /* Crisp dark charcoal ink & neutral dividers */
   --ink: #151618;
-  --muted: #676A71;
+  --muted: #52565E;
   --border: rgba(0, 0, 0, .12);
   --hairline: rgba(0, 0, 0, .08);
   --header-bg: rgba(0, 0, 0, .03);
   --card-border: rgba(0, 0, 0, .065);
 
   /* Restrained indigo + warm amber accents */
-  --accent: #5B7CFA;
-  --accent-hover: #4C6EF5;
-  --accent-press: #3B5BDB;
-  --accent-soft: rgba(91, 124, 250, .14);
+  --accent: #3B5BDB;
+  --accent-hover: #364FC7;
+  --accent-press: #2B44B0;
+  --accent-soft: rgba(59, 91, 219, .14);
   --on-accent: #FFFFFF;
   --glow: #5B7CFA;
   --warm: #F2992E;
   --lightglow: #F2992E;
 
   /* Semantic states */
-  --ok: #1E9E63;
-  --warn: #D97706;
-  --danger: #D93829;
-  --ok-soft: rgba(30, 158, 99, .13);
-  --warn-soft: rgba(217, 119, 6, .13);
-  --danger-soft: rgba(217, 56, 41, .13);
+  --ok: #147A4B;
+  --warn: #9A5200;
+  --danger: #C1281B;
+  --ok-soft: rgba(20, 122, 75, .12);
+  --warn-soft: rgba(154, 82, 0, .12);
+  --danger-soft: rgba(193, 40, 27, .11);
   --info-soft: rgba(0, 0, 0, .06);
 
   /* Interactive states */
@@ -183,7 +183,7 @@
 
   /* Device tiles */
   --tile-off: #E4E5E7;
-  --tile-off-ink: #5F636B;
+  --tile-off-ink: #4B4F57;
   --tile-on: #FFFFFF;
   --tile-ink: #151618;
   --tile-sub: #676A71;
@@ -842,6 +842,21 @@ html[data-style="studio"] .st-rail-btn .secdot {
   right: 7px;
   width: 8px;
   height: 8px;
+}
+
+html[data-style="studio"] .st-rail-btn .secdot.busy {
+  width: 10px;
+  height: 10px;
+}
+
+html[data-style="studio"] .st-rail-btn .secdot.triggered {
+  width: 12px;
+  height: 11px;
+}
+
+/* the amber light accent is too faint as text on the light cards */
+html[data-style="studio"][data-theme="light"] .rc .m.on {
+  color: #8A5200;
 }
 
 html[data-style="studio"] .st-rail-sep {

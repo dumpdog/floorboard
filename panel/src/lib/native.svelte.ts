@@ -1,4 +1,5 @@
-// Bridge to the iOS app shell (docs/NATIVE-BRIDGE.md). Without window.FloorboardNative (browser, Android app) nothing here does anything.
+// Bridge to the iOS app shell (docs/NATIVE-BRIDGE.md). Without window.FloorboardNative (browser, Android app) nothing here
+// does anything, except that the Android app is told the theme.
 import { store } from './store.svelte';
 import { ui } from './ui.svelte';
 import { navItems } from './nav';
@@ -96,7 +97,7 @@ function scrollToTop(): void {
 
 /** Sends tabs, toolbar, modal and theme to the app on start and whenever they change (deduplicated). Call once, after the stores are started. */
 export function startNative(post?: (m: NativeMessage) => void): () => void {
-  if (!native.present) return () => {};
+  if (!native.present) return syncAndroidBars();
   const send = post ?? ((m: NativeMessage) => (window as NativeWindow).webkit?.messageHandlers?.floorboard?.postMessage(m));
   const poster = new Poster(send);
   return $effect.root(() => {
@@ -105,6 +106,13 @@ export function startNative(post?: (m: NativeMessage) => void): () => void {
     $effect(() => { poster.send({ type: 'modal', open: ui.popup !== null }); });
     $effect(() => { poster.send({ type: 'theme', dark: store.theme === 'dark' }); });
   });
+}
+
+/** The Android app only needs the theme, for its system bar icons (window.FloorboardAndroid, MainActivity.java). */
+function syncAndroidBars(): () => void {
+  const android = typeof window === 'undefined' ? undefined : (window as unknown as { FloorboardAndroid?: { setTheme(theme: string): void } }).FloorboardAndroid;
+  if (!android) return () => {};
+  return $effect.root(() => { $effect(() => { android.setTheme(store.theme === 'light' ? 'light' : 'dark'); }); });
 }
 
 // ---- fold alignment for boxes ----

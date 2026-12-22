@@ -14,10 +14,10 @@
     <FavouritesRow wrap />
     <div class="seg"><button class="chip" onclick={() => ui.open({ t: 'favourites' })}><Icon name="sliders" size="sm" />{favourites.list.length > 0 ? 'Edit favourites' : 'Choose favourites'}</button></div>
   </div>
-  {#if groups.length === 0}<div class="empty">No scenes yet. Create one in Home Assistant (Settings > Automations &amp; scenes > Scenes) and it shows up here.</div>{:else}<div class="hint small">Hold a scene to add or remove it as a favourite.</div>{/if}
+  {#if groups.length === 0}<div class="empty">No scenes yet. Create one in Home Assistant (Settings > Automations &amp; scenes > Scenes) and it shows up here.</div>{:else}<div class="hint small">Hold a scene (or press Shift+F10) to add or remove it as a favourite.</div>{/if}
   {#each groups as g (g.r.id)}
     <div class="grp"><h3>{g.r.name}</h3>
-      <div class="seg">{#each g.s as s (s.id)}<button class="chip" class:active={s.active} disabled={!store.online} use:longpress={() => favourites.toggle({ k: 'scene', id: s.id })} onclick={() => { store.recallScene(s.id); ui.close(); }}><Icon name={favourites.has({ k: 'scene', id: s.id }) ? 'heart' : 'scene'} size="sm" />{s.name}</button>{/each}</div>
+      <div class="seg">{#each g.s as s (s.id)}<button class="chip" class:active={s.active} disabled={!store.online} use:longpress={() => favourites.toggle({ k: 'scene', id: s.id })} onkeydown={(e) => { if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); favourites.toggle({ k: 'scene', id: s.id }); } }} onclick={() => { store.recallScene(s.id); ui.close(); }}><Icon name={favourites.has({ k: 'scene', id: s.id }) ? 'heart' : 'scene'} size="sm" />{s.name}</button>{/each}</div>
     </div>
   {/each}
 </div>

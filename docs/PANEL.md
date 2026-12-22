@@ -49,7 +49,7 @@ Quick actions you pin: a **scene**, a **light** (tap toggles), a room's **all li
 | Page | Address | What it shows |
 |---|---|---|
 | Home | `#/home` | the floor plan, or on phones the Rooms list; see below |
-| Devices ("House") | `#/devices` | a tile grid per room: lights (tap to toggle, hold for the level), thermostats and media rooms (tap to open), scenes (tap to recall) |
+| Devices | `#/devices` | a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), thermostats and media rooms (tap to open), scenes (tap to recall) |
 | Media | `#/media` | players, now playing, the music library: see [Media](#media) |
 | Climate | `#/climate` | one thermostat dial per thermostat. In the navigation only when the host reports a thermostat |
 | Security | `#/security` | alarm, cameras, the floor plan with doors and windows, sensors: [SECURITY.md](SECURITY.md) |
@@ -59,7 +59,7 @@ Other addresses: `#/room/<id>` opens that room's popup over Home (closing it ret
 
 The top right corner has two round buttons: **Scenes** (every scene, grouped by room; tap one to recall it) and **Status**. A red badge on Status means the host is not reachable; a banner then says that controls are paused until it is back.
 
-The sidebar (tablet) also shows the time and date, a Now playing button when something is playing or paused, the weather chip and the current temperature of up to four thermostats. The Security item has a dot when an alarm is armed, arming or triggered.
+The sidebar (tablet) also shows the time and date, a Now playing button when something is playing or paused, the weather chip and the current temperature of up to four thermostats. The Security item marks armed, arming and triggered states with distinct shapes as well as colour and announces the state to screen readers. Modal popups move and trap keyboard focus, restore it on close, and close on Escape or browser Back.
 
 ## Home: floor plan
 

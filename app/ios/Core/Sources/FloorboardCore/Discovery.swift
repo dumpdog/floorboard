@@ -45,8 +45,18 @@ public enum Discovery {
         return Interface(ip: ip, prefix: prefix)
     }
 
-    /// Asks the candidates, `concurrency` at a time, until all are done, the time is spent or the task is cancelled. Yields each host as it is found.
+    /// What to say after a sweep: the time budget can end it early, and then "no host" would claim more than was checked. Nil when nothing needs saying.
+    public static func sweepNote(found: Int, checked: Int, total: Int) -> String? {
+        let partial = checked < total, of = "Checked \(checked) of \(total) addresses"
+        if found > 0 { return partial ? "\(of)." : nil }
+        let help = "Floorboard needs Local Network access (Settings, Apps, Floorboard). Search again, or enter the address."
+        return partial ? "\(of) — no host found. \(help)" : "No host found. \(help)"
+    }
+
+    /// Asks the candidates, `concurrency` at a time, until all are done, the time is spent or the task is cancelled. Yields each host as it is found
+    /// and tells `progress` how many candidates have answered or timed out so far.
     public static func probe(_ candidates: [String], concurrency: Int = 48, budget: Duration = .seconds(5),
+                             progress: @escaping @Sendable (Int) async -> Void = { _ in },
                              check: @escaping @Sendable (String) async -> Bool) -> AsyncStream<String> {
         AsyncStream { continuation in
             let task = Task {
@@ -58,7 +68,10 @@ public enum Discovery {
                         group.addTask { await check(c) ? c : nil }
                     }
                     for _ in 0..<concurrency { add() }
+                    var checked = 0
                     while let hit = await group.next() {
+                        checked += 1
+                        await progress(checked)
                         if let hit { continuation.yield(hit) }
                         add()
                     }

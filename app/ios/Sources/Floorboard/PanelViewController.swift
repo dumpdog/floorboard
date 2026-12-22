@@ -22,6 +22,8 @@ final class PanelViewController: UIViewController {
     private var actions: [PanelMessage.ToolbarItem] = []
     private var pageTitle = ""
     private var titleInStrip: Bool?
+    /// Until the first page has loaded.
+    private let loading = UIActivityIndicatorView(style: .medium)
     /// The panel asked for bars. Pages that do not (/admin, an older host) get the whole screen.
     private var hasBars = false
     private var modal = false
@@ -44,6 +46,14 @@ final class PanelViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .page
         embed(content, in: view)
+        loading.translatesAutoresizingMaskIntoConstraints = false
+        loading.accessibilityLabel = "Loading the panel"
+        view.addSubview(loading)
+        NSLayoutConstraint.activate([
+            loading.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            loading.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+        ])
+        loading.startAnimating()
         web.navigationDelegate = self
         web.uiDelegate = self
         web.configuration.userContentController.add(WeakHandler(self), name: Bridge.handler)
@@ -206,6 +216,14 @@ final class PanelViewController: UIViewController {
                 c.tabBarItem.title = t.title
                 c.tabBarItem.image = UIImage(systemName: Symbols.tab(t))
                 c.tabBarItem.badgeValue = t.badge == .triggered ? "!" : nil
+                // the alarm state is otherwise only a change of symbol
+                let state: String? = switch t.badge {
+                case .armed: "armed"
+                case .changing: "arming or disarming"
+                case .triggered: "alarm triggered"
+                case nil: nil
+                }
+                c.tabBarItem.accessibilityLabel = state.map { "\(t.title), \($0)" } ?? t.title
             }
             tabItems = items
         }
@@ -223,7 +241,8 @@ final class PanelViewController: UIViewController {
             let b = UIBarButtonItem(image: UIImage(systemName: Symbols.name(id: item.id, icon: item.icon)), style: .plain, target: self, action: #selector(toolbarTapped(_:)))
             b.tag = index
             b.title = item.title
-            b.accessibilityLabel = item.title
+            // the "!" on Status means the host cannot be reached
+            b.accessibilityLabel = item.id == "status" && item.badge ? "\(item.title), host unreachable" : item.title
             b.isSelected = item.on
             if #available(iOS 26.0, *), item.badge { b.badge = .string("!") }
             return b
@@ -282,9 +301,18 @@ extension PanelViewController: WKNavigationDelegate, WKUIDelegate {
         webView.allowsBackForwardNavigationGestures = webView.url?.path().hasPrefix("/admin") == true
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { updateFold(resend: true) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loading.stopAnimating()
+        updateFold(resend: true)
+    }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error) }
+
+    /// The connection was lost after the page had started to arrive.
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }
+
+    private func failed(_ error: any Error) {
+        loading.stopAnimating()
         let e = error as NSError
         if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
         onFailure(e.localizedDescription)

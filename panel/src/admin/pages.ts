@@ -1,6 +1,6 @@
 import { api, ApiError, getText } from './api';
 import { openingsEditor } from './openings';
-import { clear, field, h, statusLine, toggle } from './dom';
+import { busyButton, clear, errorBox, field, focusKey, form, h, keepFocus, loadError, statusLine, toggle } from './dom';
 import {
   addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, isLineInSource, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
   previewExcludes, removePlayer, safeSvgName, setPlayerSource, setPlayerTv, validatePassword, validateUrl, type EntityRow, type Player,
@@ -11,13 +11,17 @@ const err = (e: unknown): string => e instanceof ApiError ? (e.errors.length ? e
 const card = (title: string, ...kids: (Node | string | null)[]) => h('section', { class: 'card' }, h('h2', { class: 'card-title' }, title), ...kids);
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : 'never');
 
-function btn(label: string, onclick: () => void | Promise<void>, cls = ''): HTMLButtonElement {
-  const b = h('button', { class: 'btn ' + cls, type: 'button' }, label);
-  b.addEventListener('click', async () => { b.disabled = true; try { await onclick(); } finally { b.disabled = false; } });
-  return b;
-}
+const btn = (label: string, onclick: () => void | Promise<void>, cls = '', attrs: Record<string, unknown> = {}): HTMLButtonElement =>
+  busyButton(label, onclick, { class: ('btn ' + cls).trim(), ...attrs });
+const draftPill = () => h('span', { class: 'pill warn tight', hidden: true, role: 'status' }, 'Draft: click Save to apply');
 
-export interface Shell { restartNeeded(): void; restart(): Promise<void>; signOut(): Promise<void>; setPanelTheme(style: string, theme: string): void; }
+export interface Shell {
+  restartNeeded(): void; restart(): Promise<void>; signOut(): Promise<void>; setPanelTheme(style: string, theme: string): void;
+  /** Run when this view is replaced (stop timers, remove window listeners). */
+  onLeave(fn: () => void): void;
+  /** True while this view holds edits that are not saved; leaving then asks first. */
+  trackDirty(fn: () => boolean): void;
+}
 
 // ------------------------------------------------------------------------------------------ Overview
 export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
@@ -38,10 +42,12 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
   );
   const detail = h('div', { class: 'stack' });
   root.append(card('What the source maps', h('p', { class: 'hint small' }, 'Rooms, devices and entity ids the panel is showing right now. Use it to check names and to build exclude rules.'), detail));
-  try {
+  async function loadEntities(): Promise<void> {
+    clear(detail);
+    try {
     const e = await api('GET', 'entities');
     const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['scenes', 'Scenes'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
-    const filter = h('input', { type: 'search', placeholder: 'Filter by name, room or entity id', class: 'grow' });
+    const filter = h('input', { type: 'search', placeholder: 'Filter by name, room or entity id', class: 'grow', 'aria-label': 'Filter by name, room or entity id' });
     const sections: { d: HTMLDetailsElement; rows: { tr: HTMLElement; text: string }[]; count: HTMLElement; title: string }[] = [];
     detail.append(h('div', { class: 'row' }, filter));
     for (const [key, title] of kinds) {
@@ -57,7 +63,9 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
       const q = filter.value.trim().toLowerCase();
       for (const s2 of sections) { let n = 0; for (const r of s2.rows) { const show = !q || r.text.includes(q); r.tr.hidden = !show; if (show) n++; } s2.count.textContent = ` (${n})`; if (q) s2.d.open = n > 0; }
     });
-  } catch (x) { detail.append(h('p', { class: 'status bad' }, err(x))); }
+    } catch (x) { detail.append(loadError(err(x), () => { void loadEntities(); })); }
+  }
+  await loadEntities();
 }
 
 // ------------------------------------------------------------------------------------------ Panel
@@ -77,6 +85,9 @@ export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> 
     h('option', { value: 'plan', selected: curHomeMode === 'plan' }, 'Floor plan'),
     h('option', { value: 'rooms', selected: curHomeMode === 'rooms' }, 'Rooms list'));
   const st = statusLine();
+  const values = () => [styleSel.value, themeSel.value, homeModeSel.value].join();
+  let base = values();
+  shell.trackDirty(() => values() !== base);
   const save = btn('Save defaults', async () => {
     try {
       const r = await api('PUT', 'config', { panel: { style: styleSel.value, theme: themeSel.value, homeMode: homeModeSel.value } });
@@ -85,17 +96,18 @@ export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> 
       if (r?.config?.panel?.style) styleSel.value = r.config.panel.style;
       if (r?.config?.panel?.theme) themeSel.value = r.config.panel.theme;
       if (r?.config?.panel?.homeMode) homeModeSel.value = r.config.panel.homeMode;
+      base = values();
       shell.setPanelTheme(nextStyle, nextTheme);
       if (r?.restartNeeded) shell.restartNeeded();
       st.set('Saved. Admin and open panels using the server default update now.', 'ok');
     } catch (e) { st.set(err(e), 'bad'); }
-  }, 'primary');
+  }, 'primary', { type: 'submit' });
   save.dataset.testid = 'admin-panel-save';
   root.append(
     card('Default theme & home screen',
       h('p', { class: 'hint small' }, 'Sets the default style, color mode, and home screen view for panels that have not chosen their own override. Individual tablets and phones can still override this locally.'),
-      h('div', { class: 'row wrap' }, field('Style', styleSel), field('Color mode', themeSel), field('Home screen default', homeModeSel)),
-      h('div', { class: 'row wrap savebar' }, save, st.el)),
+      form(h('div', { class: 'row wrap' }, field('Style', styleSel), field('Color mode', themeSel), field('Home screen default', homeModeSel)),
+        h('div', { class: 'row wrap savebar' }, save, st.el))),
   );
 }
 
@@ -114,7 +126,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   const crHost = h('input', { type: 'text', value: cfg.crestron.host, placeholder: 'controller address', autocomplete: 'off' });
   const crUser = h('input', { type: 'text', placeholder: secrets['crestron'].present ? 'Stored: enter to replace' : 'setup user', autocomplete: 'off' });
   const crPass = h('input', { type: 'password', placeholder: 'password', autocomplete: 'new-password' });
-  const crBox = h('div', { class: 'stack' },
+  const crBox = form(
     h('p', { class: 'hint small' }, 'Optional source. The credentials are write-only: they are stored on the host and never shown again.'),
     field('Controller address', crHost), field('Setup user', crUser), field('Password', crPass), h('span', { class: 'pill ' + (secrets['crestron'].present ? 'ok' : 'warn') }, secrets['crestron'].present ? 'Credentials stored' : 'No credentials stored'),
     btn('Save credentials', async () => {
@@ -123,14 +135,22 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       crPass.value = '';
       if (r?.reloaded && !r?.restartNeeded) crSt.set('Saved and applied live.', 'ok');
       else { crSt.set('Saved. Restart to use it.', 'ok'); shell.restartNeeded(); }
-    }));
+    }, '', { type: 'submit' }));
   const crSt = statusLine(); crBox.append(crSt.el);
   const syncSource = () => { crBox.hidden = source.value !== 'crestron'; };
   source.addEventListener('change', syncSource); syncSource();
 
-  const saveToken = btn('Save token', async () => {
-    if (!token.value.trim()) { connSt.set('Paste a token first.', 'bad'); return; }
+  const saveToken = btn('Save address and token', async () => {
+    const moved = url.value.trim() !== base.url;
+    if (!token.value.trim() && !moved) { connSt.set('Paste a token or change the address first.', 'bad'); return; }
     try {
+      if (moved) {
+        const bad = validateUrl(url.value); if (bad) { connSt.set('Address ' + bad, 'bad'); return; }
+        const c = await api('PUT', 'config', { ha: { url: url.value.trim() } });
+        url.value = base.url = c.config.ha.url;
+        if (!c?.reloaded || c?.restartNeeded) shell.restartNeeded();
+        if (!token.value.trim()) { connSt.set('Address saved.', 'ok'); return; }
+      }
       const r = await api('PUT', 'secret/ha-token', { value: token.value });
       token.value = '';
       tokenState.className = 'pill ok';
@@ -152,20 +172,23 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       testOut.append(h('div', { class: 'row wrap' }, h('span', { class: 'pill ok' }, 'Home Assistant ' + r.version), r.location ? h('span', { class: 'pill' }, r.location) : null),
         h('div', { class: 'stats' }, stat(r.areas, 'areas'), stat(r.lights, 'lights'), stat(r.mediaPlayers, 'media players'), stat(r.cameras, 'cameras'), stat(r.climate, 'thermostats'), stat(r.scenes, 'scenes'), stat(r.alarms, 'alarm panels')));
     } catch (x) { connSt.set(err(x), 'bad'); }
-  }, 'primary');
+  }, 'primary', { type: 'submit' });
 
   // ---- excludes
-  const rules = h('textarea', { rows: '6', spellcheck: 'false', class: 'mono', placeholder: 'light.*_test\nclimate.home_assistant_*' });
+  const rules = h('textarea', { rows: '6', spellcheck: 'false', class: 'mono', placeholder: 'light.*_test\nclimate.home_assistant_*', 'aria-label': 'Exclude entity patterns, one per line' });
   rules.value = (cfg.ha.exclude as string[]).join('\n');
-  const ruleErr = h('div', { class: 'status bad' });
-  const domainSel = h('select', {}); const q = h('input', { type: 'search', placeholder: 'Search entities' });
+  const ruleErr = errorBox(rules);
+  const domainSel = h('select', { 'aria-label': 'Entity type', disabled: true }, h('option', { value: '' }, 'Load entities first'));
+  const q = h('input', { type: 'search', placeholder: 'Search entities', 'aria-label': 'Search entities' });
+  let base = { source: source.value, url: url.value.trim(), rules: rules.value, host: crHost.value };
+  shell.trackDirty(() => source.value !== base.source || url.value.trim() !== base.url || rules.value !== base.rules || crHost.value !== base.host || !!(token.value || crUser.value || crPass.value));
   const countEl = h('span', { class: 'pill' }, 'Entities not loaded');
   const listEl = h('div', { class: 'ents' });
   let ents: (EntityRow & { excluded: boolean })[] = [];
   const mine = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: true }), ' Only types the panel shows');
   const mineBox = mine.querySelector('input') as HTMLInputElement;
 
-  function draft(): string[] { const p = parsePatterns(rules.value); ruleErr.textContent = p.errors.join(' '); return p.patterns; }
+  function draft(): string[] { const p = parsePatterns(rules.value); ruleErr.set(p.errors.join(' ')); return p.patterns; }
   function renderPreview() {
     const pats = draft(); clear(listEl);
     if (ents.length === 0) return;
@@ -187,9 +210,9 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
     exSt.set('Loading...');
     try {
       const r = await api('GET', 'ha/entities'); ents = r.entities;
-      clear(domainSel); domainSel.append(h('option', { value: '' }, 'All types'), ...(r.domains as string[]).filter(d => !mineBox.checked || MAPPED_DOMAINS.includes(d)).map(d => h('option', { value: d }, d)));
+      domainSel.disabled = false; clear(domainSel); domainSel.append(h('option', { value: '' }, 'All types'), ...(r.domains as string[]).filter(d => !mineBox.checked || MAPPED_DOMAINS.includes(d)).map(d => h('option', { value: d }, d)));
       exSt.set(`${ents.length} entities loaded.`, 'ok'); renderPreview();
-    } catch (e) { exSt.set(err(e), 'bad'); }
+    } catch (e) { exSt.set(''); clear(listEl); listEl.append(loadError('Could not load entities: ' + err(e), () => loadEnts.click())); }
   });
   rules.addEventListener('input', renderPreview); domainSel.addEventListener('change', renderPreview); q.addEventListener('input', renderPreview); mineBox.addEventListener('change', renderPreview);
 
@@ -200,6 +223,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
     try {
       const body: any = { source: source.value, ha: { url: url.value.trim(), exclude: p.patterns }, crestron: { host: crHost.value.trim() } };
       const r = await api('PUT', 'config', body); rules.value = (r.config.ha.exclude as string[]).join('\n'); url.value = r.config.ha.url;
+      base = { source: source.value, url: url.value.trim(), rules: rules.value, host: crHost.value };
       if (r?.reloaded && !r?.restartNeeded) saveSt.set('Saved and applied live.', 'ok');
       else { saveSt.set('Saved to config.json (the previous file is kept as config.json.bak). Restart to apply.', 'ok'); shell.restartNeeded(); }
       renderPreview();
@@ -208,14 +232,14 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
 
   root.append(
     card('Source', h('p', { class: 'hint small' }, 'Where the house comes from. Home Assistant is the normal choice.'), field('Source', source), crBox),
-    card('Home Assistant connection',
+    card('Home Assistant connection', form(
       field('Address', url, 'The address this host can reach, for example http://homeassistant.local:8123. In Docker use the LAN address, not localhost.'),
       h('div', { class: 'row wrap' }, tokenState),
       field('Long-lived access token', token, 'Write-only: it is stored on the host and never sent back to this page. Create one in Home Assistant under your profile, Security.'),
-      h('div', { class: 'row wrap' }, saveToken, test, connSt.el), testOut),
+      h('div', { class: 'row wrap' }, test, saveToken, connSt.el), testOut)),
     card('Exclude entities',
       h('p', { class: 'hint small' }, 'Entity id patterns to leave off the panel, one per line. * matches anything: light.*_test, climate.home_assistant_*. Edit the list and watch the preview.'),
-      rules, ruleErr,
+      rules, ruleErr.el,
       h('div', { class: 'row wrap' }, loadEnts, exSt.el),
       h('div', { class: 'row wrap' }, domainSel, mine, countEl), q, listEl),
     h('div', { class: 'row wrap savebar' }, save, saveSt.el),
@@ -229,12 +253,34 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
   let auto: any = pf.haAutoPlayers || null;
   const plex = (sec.secrets as any[]).find(s => s.name === 'plex-token');
 
-  const listEl = h('div', { class: 'stack' }); const saveSt = statusLine(); const problems = h('div', { class: 'status bad' });
+  const listEl = h('div', { class: 'stack' }); const saveSt = statusLine(); const problems = h('div', { class: 'status bad', role: 'alert' });
+  const undoEl = h('div', { class: 'undo row wrap', hidden: true, role: 'status' });
+  const draft = draftPill();
+  let base = '';
+  let snapshot = (): string => base;
+  const syncDraft = () => { draft.hidden = snapshot() === base; };
+  const nameOf = (p: Player) => p.name || p.id;
+  function move(i: number, dir: -1 | 1): void {
+    const id = players[i].id, way = dir < 0 ? 'up' : 'down';
+    players = movePlayer(players, i, dir); renderList();
+    if (!focusKey(listEl, `${way}-${id}`)) focusKey(listEl, `${dir < 0 ? 'down' : 'up'}-${id}`);
+  }
+  function remove(i: number): void {
+    const gone = players[i];
+    players = removePlayer(players, i); renderList(); renderDiscovered();
+    clear(undoEl); undoEl.hidden = false;
+    const undo = h('button', { class: 'btn', type: 'button', onclick: () => {
+      players = [...players.slice(0, i), gone, ...players.slice(i)]; undoEl.hidden = true; renderList(); renderDiscovered(); focusKey(listEl, `name-${gone.id}`);
+    } }, 'Undo');
+    undoEl.append(h('span', { class: 'grow' }, `Removed ${nameOf(gone)}. Save speakers to apply.`), undo);
+    undo.focus();
+  }
   function renderList() {
     clear(listEl);
+    syncDraft();
     if (players.length === 0) listEl.append(h('p', { class: 'hint' }, 'No speakers yet. Add one from Home Assistant below, or add Plexamp.'));
     players.forEach((p, i) => {
-      const name = h('input', { type: 'text', value: p.name || '', 'aria-label': 'Name', maxlength: '80' });
+      const name = h('input', { type: 'text', value: p.name || '', 'aria-label': 'Name of speaker ' + p.id, maxlength: '80', 'data-k': 'name-' + p.id });
       name.addEventListener('input', () => { players[i].name = name.value; });
       const detail = p.kind === 'ha' || isLineInSource(p) ? String(p.entityId || '') : String(p.url || '');
       let tvCfg: HTMLElement | null = null;
@@ -268,9 +314,9 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
       listEl.append(h('div', { class: 'player' },
         h('div', { class: 'grow' }, name, h('div', { class: 'mono small muted' }, `${isLineInSource(p) ? 'Line-in source' : p.kind === 'ha' ? 'Home Assistant' : 'Plexamp'}  -  ${detail}  -  id ${p.id}`), srcCfg),
         h('div', { class: 'row' },
-          h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move up', disabled: i === 0, onclick: () => { players = movePlayer(players, i, -1); renderList(); } }, '↑'),
-          h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move down', disabled: i === players.length - 1, onclick: () => { players = movePlayer(players, i, 1); renderList(); } }, '↓'),
-          h('button', { class: 'btn icon-only danger', type: 'button', 'aria-label': 'Remove', onclick: () => { players = removePlayer(players, i); renderList(); renderDiscovered(); } }, '×')),
+          h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move up ' + nameOf(p), 'data-k': 'up-' + p.id, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+          h('button', { class: 'btn icon-only', type: 'button', 'aria-label': 'Move down ' + nameOf(p), 'data-k': 'down-' + p.id, disabled: i === players.length - 1, onclick: () => move(i, 1) }, '↓'),
+          h('button', { class: 'btn icon-only danger', type: 'button', 'aria-label': 'Remove ' + nameOf(p), 'data-k': 'rm-' + p.id, onclick: () => remove(i) }, '×')),
         tvCfg));
     });
   }
@@ -282,12 +328,16 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
     for (const d of found) {
       const have = players.some(p => p.entityId === d.entityId);
       discEl.append(h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', {}, d.name || d.entityId), h('div', { class: 'mono small muted' }, `${d.entityId}  -  ${d.platform || 'unknown'}${d.area ? '  -  ' + d.area : ''}  -  ${d.state}`)),
-        h('button', { class: 'btn', type: 'button', disabled: have, onclick: () => { players = addHaPlayer(players, d); renderList(); renderDiscovered(); } }, have ? 'Added' : 'Add')));
+        h('button', { class: 'btn', type: 'button', disabled: have, 'aria-label': (have ? 'Added ' : 'Add ') + (d.name || d.entityId), 'data-k': 'add-' + d.entityId, onclick: () => {
+          players = addHaPlayer(players, d); renderList(); renderDiscovered();
+          focusKey(listEl, 'name-' + players[players.length - 1].id);
+        } }, have ? 'Added' : 'Add')));
     }
   }
   const discover = btn('Find media players in Home Assistant', async () => {
     discSt.set('Asking Home Assistant...');
-    try { found = (await api('GET', 'discover/media-players')).players; discSt.set(found.length + ' found.', 'ok'); renderDiscovered(); } catch (e) { discSt.set(err(e), 'bad'); }
+    try { found = (await api('GET', 'discover/media-players')).players; discSt.set(found.length + ' found.', 'ok'); renderDiscovered(); }
+    catch (e) { discSt.set(''); clear(discEl); discEl.append(loadError('Could not ask Home Assistant: ' + err(e), () => discover.click())); }
   });
 
   // ---- plexamp
@@ -296,8 +346,8 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
   const addPlex = btn('Add Plexamp', () => {
     const e = validateUrl(pUrl.value); if (e) { plexSt.set('Plexamp address ' + e, 'bad'); return; }
     if (pPlex.value.trim()) { const e2 = validateUrl(pPlex.value); if (e2) { plexSt.set('Plex address ' + e2, 'bad'); return; } }
-    players = addPlexamp(players, { name: pName.value, url: pUrl.value, plexUrl: pPlex.value, library: pLib.value }); plexSt.set('Added to the list above: save to keep it.', 'ok'); renderList();
-  });
+    players = addPlexamp(players, { name: pName.value, url: pUrl.value, plexUrl: pPlex.value, library: pLib.value }); plexSt.set('Added to the list above: save to keep it.', 'ok'); pUrl.value = pPlex.value = pLib.value = ''; renderList();
+  }, '', { type: 'submit' });
   const plexTok = h('input', { type: 'password', placeholder: plex.present ? 'Stored: paste a new token to replace it' : 'Plex token', autocomplete: 'off' }); const tokSt = statusLine();
   const saveTok = btn('Save Plex token', async () => {
     if (!plexTok.value.trim()) { tokSt.set('Paste a token first.', 'bad'); return; }
@@ -307,7 +357,7 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
       if (r?.reloaded && !r?.restartNeeded) tokSt.set('Saved and applied live.', 'ok');
       else { tokSt.set('Token saved. Restart to use it.', 'ok'); shell.restartNeeded(); }
     } catch (e) { tokSt.set(err(e), 'bad'); }
-  });
+  }, '', { type: 'submit' });
 
   // ---- auto players
   const autoOn = h('input', { type: 'checkbox', checked: !!auto }); const autoPlat = h('input', { type: 'text', value: auto ? (auto.platforms || []).join(', ') : 'sonos, linkplay', placeholder: 'sonos, linkplay' });
@@ -324,21 +374,28 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
     }
     try {
       const r = await api('PUT', 'players', body); players = r.players; auto = r.haAutoPlayers;
+      base = snapshot(); undoEl.hidden = true;
       if (r?.reloaded && !r?.restartNeeded) saveSt.set('Saved and applied live.', 'ok');
       else { saveSt.set('Saved to players.json. Restart to apply.', 'ok'); shell.restartNeeded(); }
       renderList(); renderDiscovered();
     }
     catch (x) { saveSt.set(err(x), 'bad'); }
-  }, 'primary');
+  }, 'primary', { type: 'submit' });
 
+  snapshot = () => JSON.stringify([players, autoOn.checked, autoPlat.value, autoEx.value]);
+  base = snapshot();
+  shell.trackDirty(() => snapshot() !== base || !!(plexTok.value || pUrl.value));
   renderList();
+  const speakersForm = form(undoEl, listEl, problems, h('div', { class: 'row wrap savebar' }, save, saveSt.el, draft));
+  root.addEventListener('input', syncDraft);
+  root.addEventListener('change', syncDraft);
   root.append(
-    card('Speakers on the panel', listEl, problems, h('div', { class: 'row wrap savebar' }, save, saveSt.el)),
+    card('Speakers on the panel', speakersForm),
     card('Add from Home Assistant', h('p', { class: 'hint small' }, 'Sonos, WiiM and other media_player entities. Click Add, then Save speakers.'), h('div', { class: 'row wrap' }, discover, discSt.el), discEl),
-    card('Plexamp', field('Name', pName), field('Plexamp address', pUrl, 'The player, usually port 32500.'), field('Plex server address (optional)', pPlex, 'Needed for library, browse and cover art.'), field('Music library (optional)', pLib),
-      h('div', { class: 'row wrap' }, addPlex, plexSt.el),
+    card('Plexamp', form(field('Name', pName), field('Plexamp address', pUrl, 'The player, usually port 32500.'), field('Plex server address (optional)', pPlex, 'Needed for library, browse and cover art.'), field('Music library (optional)', pLib),
+        h('div', { class: 'row wrap' }, addPlex, plexSt.el)),
       h('hr', {}), h('div', { class: 'row wrap' }, h('span', { class: 'pill ' + (plex.present ? 'ok' : 'warn') }, plex.present ? 'Plex token stored, written ' + when(plex.updated) : 'No Plex token stored')),
-      field('Plex token', plexTok, 'Write-only. Players refer to it by name (tokenRef), it is never put in players.json.'), h('div', { class: 'row wrap' }, saveTok, tokSt.el)),
+      form(field('Plex token', plexTok, 'Write-only. Players refer to it by name (tokenRef), it is never put in players.json.'), h('div', { class: 'row wrap' }, saveTok, tokSt.el))),
     card('Automatic players', h('label', { class: 'check' }, autoOn, ' Add every Home Assistant player of these platforms automatically'), autoBox),
   );
 }
@@ -346,20 +403,22 @@ export async function speakers(root: HTMLElement, shell: Shell): Promise<void> {
 // ------------------------------------------------------------------------------------------ Floor plan
 export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> {
   const filesEl = h('div', { class: 'stack' }); const info = h('p', { class: 'hint small' });
-  const ta = h('textarea', { rows: '22', class: 'mono code', spellcheck: 'false', wrap: 'off' });
-  const jsonSt = statusLine(); const errBox = h('div', { class: 'status bad pre' });
+  const ta = h('textarea', { rows: '22', class: 'mono code', spellcheck: 'false', wrap: 'off', 'aria-label': 'floorplan.json' });
+  const jsonSt = statusLine(); const errBox = errorBox(ta, 'pre');
   let rev = 0, loaded = '';
+  let floorFields: { input: HTMLInputElement; was: string }[] = [];
+  const planDirty = () => ta.value !== loaded || floorFields.some(f => f.input.value !== f.was);
   const download = (name: string, text: string, type: string) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); };
 
-  async function loadJson() { loaded = await getText('floorplans/floorplan.json'); try { loaded = JSON.stringify(JSON.parse(loaded), null, 2); } catch { /* show as is */ } ta.value = loaded; errBox.textContent = ''; }
+  async function loadJson() { loaded = await getText('floorplans/floorplan.json'); try { loaded = JSON.stringify(JSON.parse(loaded), null, 2); } catch { /* show as is */ } ta.value = loaded; errBox.set(''); }
   async function refresh() {
     const r = await api('GET', 'floorplans'); rev = r.rev; info.textContent = `Revision ${rev}. Panels reload on their own after a save. SVG limit ${r.maxSvgKb} KB, floorplan.json limit ${r.maxJsonKb} KB.`;
     clear(filesEl);
     for (const f of r.files as any[]) {
       filesEl.append(h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', { class: 'row wrap item-head' }, h('span', { class: 'mono' }, f.name), f.referenced ? h('span', { class: 'pill ok tight' }, 'in use') : null), h('div', { class: 'small muted' }, `${formatBytes(f.size)}  -  ${when(f.modified)}`)),
         h('div', { class: 'row wrap' },
-          btn('Download', async () => download(f.name, await getText('floorplans/' + f.name), f.kind === 'json' ? 'application/json' : 'image/svg+xml')),
-          f.kind === 'svg' ? btn('Delete', async () => { if (!confirm('Delete ' + f.name + '?')) return; try { await api('DELETE', 'floorplans/' + f.name); await refresh(); } catch (e) { upSt.set(err(e), 'bad'); } }, f.referenced ? 'danger' : '') : null)));
+          btn('Download', async () => { try { download(f.name, await getText('floorplans/' + f.name), f.kind === 'json' ? 'application/json' : 'image/svg+xml'); } catch (e) { upSt.set(err(e), 'bad'); } }, '', { 'aria-label': 'Download ' + f.name }),
+          f.kind === 'svg' ? btn('Delete', async () => { if (!confirm('Delete ' + f.name + '?')) return; try { await api('DELETE', 'floorplans/' + f.name); await refresh(); } catch (e) { upSt.set(err(e), 'bad'); } }, f.referenced ? 'danger' : '', { 'aria-label': 'Delete ' + f.name }) : null)));
     }
   }
 
@@ -370,48 +429,56 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
     const f = file.files && file.files[0]; if (!f) { upSt.set('Choose an SVG file first.', 'bad'); return; }
     if (f.size > 512 * 1024) { upSt.set('That file is larger than 512 KB.', 'bad'); return; }
     const name = nameIn.value.trim() || safeSvgName(f.name); if (!name) { upSt.set('Give the file a name.', 'bad'); return; }
-    try { const r = await api('POST', 'floorplans/svg', { name, svg: await f.text() }); upSt.set(`Stored as ${r.name}. Unsafe parts such as scripts are removed. Reference it in floorplan.json as floorplans/${r.name}.`, 'ok'); file.value = ''; await refresh(); }
+    try {
+      const existing = ((await api('GET', 'floorplans')).files as { name: string }[]).find(x => x.name.toLowerCase() === name.toLowerCase());
+      if (existing && !confirm(`Replace ${existing.name}?`)) return;
+      const r = await api('POST', 'floorplans/svg', { name, svg: await f.text() }); upSt.set(`Stored as ${r.name}. Unsafe parts such as scripts are removed. Reference it in floorplan.json as floorplans/${r.name}.`, 'ok'); file.value = ''; await refresh(); }
     catch (e) { upSt.set(err(e), 'bad'); }
-  });
+  }, '', { type: 'submit' });
 
   const check = async (): Promise<boolean> => {
-    errBox.textContent = ''; const p = jsonProblem(ta.value);
-    if (p) { errBox.textContent = `Not valid JSON near line ${p.line}, column ${p.col}: ${p.message}`; jsonSt.set('Not saved.', 'bad'); return false; }
+    errBox.set(''); const p = jsonProblem(ta.value);
+    if (p) { errBox.set(`Not valid JSON near line ${p.line}, column ${p.col}: ${p.message}`); jsonSt.set('Not saved.', 'bad'); return false; }
     const v = await api('POST', 'floorplans/validate', undefined, ta.value);
-    if (!v.ok) { errBox.textContent = v.error; jsonSt.set('Not saved.', 'bad'); return false; }
+    if (!v.ok) { errBox.set(v.error); jsonSt.set('Not saved.', 'bad'); return false; }
     return true;
   };
-  const validate = btn('Validate', async () => { jsonSt.set(''); if (await check()) jsonSt.set('Valid.', 'ok'); });
+  const validate = btn('Validate', async () => { jsonSt.set(''); try { if (await check()) jsonSt.set('Valid.', 'ok'); } catch (e) { jsonSt.set(err(e), 'bad'); } });
   async function saveCurrent(): Promise<boolean> {
     try {
       if (!(await check())) return false;
-      const r = await api('PUT', 'floorplans/floorplan.json', undefined, ta.value); loaded = ta.value; jsonSt.set(`Saved, revision ${r.rev}. Open panels reload it now.`, 'ok'); await refresh();
+      const r = await api('PUT', 'floorplans/floorplan.json', undefined, ta.value); loaded = ta.value; editor.syncDirty(); jsonSt.set(`Saved, revision ${r.rev}. Open panels reload it now.`, 'ok'); await refresh().catch(filesFailed);
       return true;
-    } catch (e) { errBox.textContent = err(e); jsonSt.set('Not saved.', 'bad'); return false; }
+    } catch (e) { errBox.set(err(e)); jsonSt.set('Not saved.', 'bad'); return false; }
   }
   const saveJson = btn('Save floorplan.json', async () => { if (await saveCurrent()) renderFloors(); }, 'primary');
-  const revert = btn('Revert to stored', async () => { await loadJson(); renderFloors(); jsonSt.set('Reloaded the stored file.'); });
+  const revert = btn('Revert to stored', async () => {
+    if (planDirty() && !confirm('Revert to the stored floorplan.json? Unsaved changes to the JSON, floors, doors and windows are lost.')) return;
+    try { await loadJson(); renderFloors(); jsonSt.set('Reloaded the stored file.'); } catch (e) { jsonSt.set(err(e), 'bad'); }
+  });
 
 
   // ---- floors: name, level, short label, add (SVG upload) and delete; saved through the same PUT as the JSON below ----
   const floorsEl = h('div', { class: 'stack' }); const floorSt = statusLine();
   const readDoc = (): PlanDoc | null => { try { const d = JSON.parse(ta.value) as PlanDoc; return d && Array.isArray(d.floors) ? d : null; } catch { return null; } };
-  const writeDoc = (d: PlanDoc) => { ta.value = JSON.stringify(d, null, 2); };
+  const writeDoc = (d: PlanDoc) => { ta.value = JSON.stringify(d, null, 2); editor.syncDirty(); };
   function renderFloors() {
     clear(floorsEl);
+    floorFields = [];
     const doc = readDoc();
-    if (!doc) { floorsEl.append(h('p', { class: 'hint small' }, 'floorplan.json below is not valid yet. Fix it there first.')); return; }
+    if (!doc) { void editor.refresh(); floorsEl.append(h('p', { class: 'hint small' }, 'floorplan.json below is not valid yet. Fix it there first.')); return; }
     const rows = (doc.floors ?? []).map((f) => {
       const name = h('input', { type: 'text', value: f.name ?? f.id, 'aria-label': 'Name of ' + f.id });
       const level = h('input', { type: 'text', value: f.level === undefined ? '' : String(f.level), inputmode: 'numeric', placeholder: 'none', 'aria-label': 'Level of ' + f.id });
       const short = h('input', { type: 'text', value: f.short ?? '', maxlength: '3', placeholder: 'auto', 'aria-label': 'Short label of ' + f.id });
+      for (const input of [name, level, short]) { floorFields.push({ input, was: input.value }); input.addEventListener('input', () => editor.syncDirty()); }
       const del = btn('Delete', async () => {
         const c = floorContents(doc, f.id);
         if (!confirm('Delete the floor ' + (f.name ?? f.id) + ' with its ' + c.rooms + ' room(s), ' + c.devices + ' placed device(s) and ' + c.openings + ' door(s) and window(s)? The SVG file stays in the file list.')) return;
         const cur = readDoc(); if (!cur) return;
         if ((cur.floors ?? []).length < 2) { floorSt.set('The last floor cannot be deleted.', 'bad'); return; }
         writeDoc(deleteFloor(cur, f.id)); floorSt.set(''); if (await saveCurrent()) { floorSt.set('Floor deleted and saved.', 'ok'); renderFloors(); }
-      }, 'danger');
+      }, 'danger', { 'aria-label': 'Delete floor ' + (f.name ?? f.id) });
       return { id: f.id, name, level, short, el: h('div', { class: 'player floor-row' },
         h('div', { class: 'floor-head' },
           h('span', { class: 'mono' }, f.id),
@@ -430,9 +497,20 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
         cur = updateFloor(cur, r.id, { name: r.name.value, level: lv, short: r.short.value });
       }
       writeDoc(cur); if (await saveCurrent()) { floorSt.set('Floors saved. Open panels reload them now.', 'ok'); renderFloors(); }
-    }, 'primary'), floorSt.el));
+    }, 'primary', { type: 'submit' }), floorSt.el));
+    editor.syncDirty();
   }
-  const editor = openingsEditor({ readDoc, writeDoc, save: saveCurrent, loadSvg: (file) => getText('floorplans/' + file) });
+  const editor = openingsEditor({ readDoc, writeDoc, save: saveCurrent, loadSvg: (file) => getText('floorplans/' + file), dirty: planDirty });
+  shell.onLeave(editor.destroy);
+  shell.trackDirty(planDirty);
+  // Typing in the JSON updates the floors and the editor after a pause, so they never write an older copy over hand edits.
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  ta.addEventListener('input', () => {
+    errBox.set(''); editor.syncDirty();
+    clearTimeout(typing);
+    typing = setTimeout(() => { if (floorFields.every(f => f.input.value === f.was)) renderFloors(); else void editor.refresh(); }, 400);
+  });
+  shell.onLeave(() => clearTimeout(typing));
   const nfFile = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); const nfName = h('input', { type: 'text', placeholder: 'Upstairs' });
   const nfLevel = h('input', { type: 'text', inputmode: 'numeric', placeholder: '1' }); const nfShort = h('input', { type: 'text', maxlength: '3', placeholder: 'auto' }); const nfSt = statusLine();
   const addBtn = btn('Add floor', async () => {
@@ -453,61 +531,90 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
       if (await saveCurrent()) { nfSt.set('Added ' + name + ' (viewBox ' + vb + '). Place its rooms and devices in the panel\'s edit mode.', 'ok'); nfFile.value = ''; nfName.value = ''; nfLevel.value = ''; nfShort.value = ''; renderFloors(); }
       else nfSt.set('The SVG was uploaded but floorplan.json was not saved: see the message under floorplan.json.', 'bad');
     } catch (e) { nfSt.set(err(e), 'bad'); }
-  }, 'primary');
+  }, 'primary', { type: 'submit' });
+
+  const editorSlot = h('div', {}, editor.el);
+  const filesFailed = (e: unknown) => { clear(filesEl); filesEl.append(loadError('Could not load the file list: ' + err(e), () => { void loadFiles(); })); };
+  const loadFiles = () => refresh().catch(filesFailed);
+  async function loadPlanFile(): Promise<void> {
+    try {
+      await loadJson();
+      clear(editorSlot); editorSlot.append(editor.el);
+      saveJson.disabled = validate.disabled = false;
+      renderFloors();
+    } catch (e) {
+      const failed = () => loadError('Could not load floorplan.json: ' + err(e), () => { void loadPlanFile(); });
+      clear(floorsEl); floorsEl.append(failed());
+      clear(editorSlot); editorSlot.append(failed());
+      saveJson.disabled = validate.disabled = true;
+    }
+  }
 
   root.append(
     card('Floors', h('p', { class: 'hint small' }, 'Floors are shown in level order (0 = ground, negative = basement); without levels the order of floors[] is used. The panel shows a level indicator when there is more than one floor, and a swipe up or down on the plan changes floor.'),
-      floorsEl),
+      form(floorsEl)),
     card('Doors and windows', h('p', { class: 'hint small' }, 'Place doors (exterior, interior, bifold, garage) and windows on a floor and link each to its security sensor. The Security tab of the panel then shows them with the live state of the sensor. Windows and doors can be resized.'),
-      editor.el),
+      editorSlot),
     card('Add a floor', h('p', { class: 'hint small' }, 'Upload the floor\'s SVG (sanitised, viewBox read from the file), give it a name and a level. Rooms and devices are placed afterwards in the panel\'s edit mode.'),
-      field('SVG file', nfFile), field('Name', nfName), field('Level', nfLevel, '0 = ground, -1 = basement, 1 = first floor up. Optional.'), field('Short label', nfShort, 'Shown in the level indicator. Optional: G, B or the level number by default.'),
-      h('div', { class: 'row wrap' }, addBtn, nfSt.el)),
+      form(field('SVG file', nfFile), field('Name', nfName), field('Level', nfLevel, '0 = ground, -1 = basement, 1 = first floor up. Optional.'), field('Short label', nfShort, 'Shown in the level indicator. Optional: G, B or the level number by default.'),
+        h('div', { class: 'row wrap' }, addBtn, nfSt.el))),
     card('Files', info, filesEl),
     card('Upload an SVG', h('p', { class: 'hint small' }, 'Scripts, event handlers and external links are removed on upload. A floor in floorplan.json points at it with "svg": "floorplans/<name>".'),
-      field('SVG file', file), field('Stored as', nameIn), h('div', { class: 'row wrap' }, upload, upSt.el)),
+      form(field('SVG file', file), field('Stored as', nameIn), h('div', { class: 'row wrap' }, upload, upSt.el))),
     card('floorplan.json', h('p', { class: 'hint small' }, 'Floors, rooms and device positions (docs/FLOORPLAN.md). The host validates it before it replaces the stored file and keeps floorplan.json.bak.'),
-      ta, errBox, h('div', { class: 'row wrap' }, validate, saveJson, revert, btn('Download', () => download('floorplan.json', ta.value, 'application/json')), jsonSt.el)),
+      ta, errBox.el, h('div', { class: 'row wrap' }, validate, saveJson, revert, btn('Download', () => download('floorplan.json', ta.value, 'application/json')), jsonSt.el)),
     card('Place devices on the plan', h('p', { class: 'hint small' }, 'Dragging devices and assigning rooms is done in the panel itself. Open the panel, go to Home and press the pencil button (or long-press the level indicator for about a second) to turn edit mode on, switch to the floor you want with the indicator or a swipe, then Save in the panel.'),
       h('div', { class: 'row' }, h('a', { class: 'btn', href: '/', target: '_blank', rel: 'noopener' }, "Open the panel's edit mode"))),
   );
-  await Promise.all([refresh(), loadJson()]);
-  renderFloors();
-  void shell;
+  await Promise.all([loadFiles(), loadPlanFile()]);
 }
 
 // ------------------------------------------------------------------------------------------ Security
 export async function security(root: HTMLElement, shell: Shell): Promise<void> {
   const cfg = (await api('GET', 'config')).config;
   let arm = !!cfg.security.allowArm, disarm = !!cfg.security.allowDisarm; const st = statusLine();
+  let base = `${arm}${disarm}`;
+  shell.trackDirty(() => `${arm}${disarm}` !== base);
   const row = (title: string, text: string, on: boolean, set: (v: boolean) => void) =>
     h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', {}, title), h('div', { class: 'small muted' }, text)), toggle(on, set, title));
   const save = btn('Save', async () => {
     try {
       const r = await api('PUT', 'config', { security: { allowArm: arm, allowDisarm: disarm } });
+      base = `${arm}${disarm}`;
       if (r?.reloaded && !r?.restartNeeded) st.set('Saved and applied live.', 'ok');
       else { st.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); }
     } catch (e) { st.set(err(e), 'bad'); }
-  }, 'primary');
-  root.append(card('Alarm control from the panel',
+  }, 'primary', { type: 'submit' });
+  root.append(card('Alarm control from the panel', form(
     h('p', { class: 'hint small' }, 'When a switch is off the host refuses that command, whatever the panel sends. Cameras and sensors are not affected.'),
     row('Allow arming', 'The panel may arm the alarm.', arm, v => { arm = v; }),
     row('Allow disarming', 'The panel may disarm the alarm. Turn off on a wall panel that anyone can reach.', disarm, v => { disarm = v; }),
-    h('div', { class: 'row wrap' }, save, st.el)));
+    h('div', { class: 'row wrap' }, save, st.el))));
 }
 
 // ------------------------------------------------------------------------------------------ Logs
-export async function logs(root: HTMLElement): Promise<void> {
-  const pre = h('pre', { class: 'log mono' }); const lines = h('select', {}, ...[100, 200, 500, 1000].map(n => h('option', { value: String(n), selected: n === 200 }, `${n} lines`)));
-  const follow = h('input', { type: 'checkbox', checked: true }); const st = statusLine();
+export async function logs(root: HTMLElement, shell: Shell): Promise<void> {
+  const pre = h('pre', { class: 'log mono', tabindex: '0', 'aria-label': 'Host log' }); const lines = h('select', { 'aria-label': 'Number of log lines' }, ...[100, 200, 500, 1000].map(n => h('option', { value: String(n), selected: n === 200 }, `${n} lines`)));
+  const follow = h('input', { type: 'checkbox', checked: true });
+  const stamp = h('span', { class: 'status' }); // not a live region: the 4 second refresh must not be read out
+  const failEl = h('div', {});
   async function load() {
-    try { const r = await api('GET', 'logs?lines=' + lines.value); const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30; pre.textContent = (r.lines as string[]).join('\n'); if (follow.checked || stick) pre.scrollTop = pre.scrollHeight; st.set('Updated ' + new Date().toLocaleTimeString()); }
-    catch (e) { st.set(err(e), 'bad'); }
+    try {
+      const r = await api('GET', 'logs?lines=' + lines.value); const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      const text = (r.lines as string[]).join('\n'); if (pre.textContent !== text) pre.textContent = text;
+      if (follow.checked || stick) pre.scrollTop = pre.scrollHeight;
+      stamp.textContent = 'Updated ' + new Date().toLocaleTimeString(); clear(failEl);
+    } catch (e) {
+      // Only a new failure is announced, not every retry of the same one.
+      const message = 'Could not load the log: ' + err(e);
+      if (failEl.querySelector('p')?.textContent !== message) { clear(failEl); failEl.append(loadError(message, () => { void load(); })); }
+    }
   }
-  await load();
-  const timer = window.setInterval(() => { if (!pre.isConnected) { clearInterval(timer); return; } if (follow.checked) void load(); }, 4000);
+  const timer = window.setInterval(() => { if (pre.isConnected && follow.checked) void load(); }, 4000);
+  shell.onLeave(() => clearInterval(timer));
   root.append(card('Host log', h('p', { class: 'hint small' }, 'The most recent lines since the host started. Secrets are never logged.'),
-    h('div', { class: 'row wrap' }, lines, btn('Refresh', load), h('label', { class: 'check' }, follow, ' Follow'), st.el), pre));
+    h('div', { class: 'row wrap' }, lines, btn('Refresh', load), h('label', { class: 'check' }, follow, ' Follow'), stamp), failEl, pre));
+  await load();
   lines.addEventListener('change', load);
 }
 
@@ -518,9 +625,9 @@ export async function adminPage(root: HTMLElement, shell: Shell): Promise<void> 
   const change = btn('Change password', async () => {
     const e = validatePassword(n1.value, n2.value); if (e) { st.set(e, 'bad'); return; }
     try { await api('POST', 'password', { current: cur.value, new: n1.value }); cur.value = n1.value = n2.value = ''; st.set('Password changed. Other sessions were signed out.', 'ok'); } catch (x) { st.set(err(x), 'bad'); }
-  }, 'primary');
+  }, 'primary', { type: 'submit' });
   root.append(
-    card('Change the admin password', field('Current password', cur), field('New password', n1, 'At least 8 characters.'), field('New password again', n2), h('div', { class: 'row wrap' }, change, st.el)),
+    card('Change the admin password', form(field('Current password', cur), field('New password', n1, 'At least 8 characters.'), field('New password again', n2), h('div', { class: 'row wrap' }, change, st.el))),
     card('Session', h('p', { class: 'hint small' }, 'You stay signed in until the page has been idle for 12 hours. Forgotten the password? Stop the host, delete secrets/admin.json in the data folder and start it again: the next visit to /admin asks for a new one.'),
       h('div', { class: 'row' }, btn('Sign out', () => shell.signOut()))),
   );

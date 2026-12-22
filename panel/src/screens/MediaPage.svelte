@@ -45,7 +45,7 @@
   // A fold (the app reports it): the cover on the first page, library and volume on the second. Vertical: left | right, horizontal: above | below.
   let tr = $state<FoldTracks | null>(null);
   const fv = $derived(native.axis === 'vertical' && tr !== null), fh = $derived(native.axis === 'horizontal' && tr !== null);
-  const narrow = $derived(libW < 470), stack = $derived(!fv && !fh && (mpW < 520 || (mpW < 760 && mpH > mpW * 1.15) || mpH < 400));
+  const narrow = $derived(libW < 470), stack = $derived(!fv && !fh && (mpW < 520 || (mpW < 760 && mpH > mpW * 1.15) || mpH < 600));   // under 600 px the two-column library would shrink to a sliver (200 % zoom)
   // upright tablets and foldables: art, library and volume fit the page without scrolling (the library keeps at least 200 px)
   let s2H = $state(110);
   const fitSide = $derived(mpH - 90 - 200 - 40 - s2H);
@@ -179,7 +179,7 @@
           <button class="rbtn" aria-label="Previous" disabled={!p.canPrev || !store.online} onclick={() => store.playerTransport(p.id, 'prev')}><Icon name="prev" /></button>
           <button class="rbtn main" aria-label={p.state === 'playing' ? 'Pause' : 'Play'} disabled={!store.online} onclick={() => store.playerTransport(p.id, 'playPause')}><Icon name={p.state === 'playing' ? 'pause' : 'play'} /></button>
           <button class="rbtn" aria-label="Next" disabled={!p.canNext || !store.online} onclick={() => store.playerTransport(p.id, 'next')}><Icon name="next" /></button>
-          <button class="rbtn" class:lit={p.repeat !== 'off'} aria-label="Repeat {p.repeat}" disabled={!store.online} onclick={() => store.playerMode(p.id, { repeat: nextRepeat(p.repeat) })}><Icon name="repeat" />{#if p.repeat === 'one'}<span class="one">1</span>{/if}</button>
+          <button class="rbtn" class:lit={p.repeat !== 'off'} aria-pressed={p.repeat !== 'off'} aria-label="Repeat {p.repeat}" disabled={!store.online} onclick={() => store.playerMode(p.id, { repeat: nextRepeat(p.repeat) })}><Icon name="repeat" />{#if p.repeat === 'one'}<span class="one">1</span>{/if}</button>
       </div>
     </section>
 
@@ -267,7 +267,7 @@
         </div>
       {/if}
       {#if players.length > 1}
-        <div class="seg" role="group" aria-label="Player">{#each players as x (x.id)}<button class="chip" class:active={x.id === p.id} onclick={() => (chosen = x.id)}>{x.name}</button>{/each}</div>
+        <div class="seg" role="group" aria-label="Player">{#each players as x (x.id)}<button class="chip" class:active={x.id === p.id} aria-pressed={x.id === p.id} onclick={() => (chosen = x.id)}>{x.name}</button>{/each}</div>
       {/if}
     </section>
 
@@ -311,7 +311,7 @@
   .recent { flex: 1; min-height: 0; border-radius: 26px; padding: 12px 12px 8px; display: flex; flex-direction: column; overflow: hidden; }
   .rh { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; flex: none; }
   .rt { font-size: 17px; font-weight: 500; }
-  .more-l { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 8px 0 12px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; border-radius: 20px; cursor: pointer; }
+  .more-l { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 12px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; border-radius: 20px; cursor: pointer; }
   .more-l:active { background: var(--btn-press); }
   .rg { flex: 1; min-height: 0; display: grid; gap: 10px; align-content: start; overflow: hidden; position: relative; }
   .rc { position: relative; min-width: 0; }
@@ -362,14 +362,14 @@
   .lh-top { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
   .bt { font-size: 18px; font-weight: 500; min-width: 0; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
   .rbtn.home { margin-left: auto; }
-  .lh-top .rbtn.dk { width: 40px; height: 40px; }
+  .lh-top .rbtn.dk { width: 44px; height: 44px; }
   .cnt { font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
   .lh-act { display: flex; gap: 8px; flex: none; }
   .narrow .lh { flex-direction: column; align-items: stretch; }
   .narrow .lh-act { flex-wrap: wrap; }
   .narrow .lh-act .btn { flex: 1 1 0; min-width: 0; }
   .blist { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; overscroll-behavior: contain; padding: 0 8px 10px; gap: 2px; }
-  .gh { padding: 12px 10px 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .gh { padding: 12px 10px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
   .brow { position: relative; display: flex; align-items: center; flex: none; border-radius: 16px; transition: background-color .2s; }
   .brow.cur { background: linear-gradient(90deg, rgba(3,169,244,.26), rgba(3,169,244,.10)); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(3,169,244,.35); }
   .brow.cur::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--accent); }
@@ -393,13 +393,13 @@
   .vol { display: flex; align-items: center; min-height: 56px; }
   .zones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 2px; }
   .zone { display: inline-flex; align-items: center; gap: 4px; }
-  .zpow { width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; cursor: pointer; background: var(--glass-2); color: var(--muted); }
+  .zpow { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; cursor: pointer; background: var(--glass-2); color: var(--muted); }
   .zpow.lit { background: var(--accent); color: var(--on-accent); }
   .zpow:active { transform: scale(.93); }
   .zpow:disabled { opacity: .4; }
   .zl { color: var(--muted); font-size: 14px; flex: 1; }
   .zh { width: 100%; display: flex; align-items: center; gap: 6px; }
-  .mini { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 0; background: var(--glass-2); color: var(--ink); font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .mini { min-height: 44px; padding: 0 12px; border-radius: 22px; border: 0; background: var(--glass-2); color: var(--ink); font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .mini:active { background: var(--glass-3); } .mini:disabled { opacity: .4; }
   .zchip { min-height: 48px; padding: 4px 16px; border-radius: 24px; border: 0; color: var(--ink); font: inherit; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; cursor: pointer; background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); transition: transform .2s var(--spring); }
   .zchip:active { transform: scale(.96); }
@@ -407,4 +407,10 @@
   .zchip.other { box-shadow: inset 0 0 0 1.5px var(--glass-edge), inset 0 0 0 3px transparent; }
   .zn { font-size: 15px; line-height: 1.15; } .zs { font-size: 11px; opacity: .75; line-height: 1.1; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gv { font-size: 12px; color: var(--muted); margin-left: 6px; }
+  .zchip.in .zs { opacity: 1; }
+  .rbtn.lit::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+  /* Glass Dark: a dark wash under the library and zones keeps their text readable over bright album art */
+  :global(html:not([data-theme="light"]):not([data-style="studio"]):not(.lowpower)) .lib,
+  :global(html:not([data-theme="light"]):not([data-style="studio"]):not(.lowpower)) .side2 { background: var(--glass-sheen), rgba(12,16,20,.55); }
+  @media (prefers-reduced-motion: reduce) { .sk .cv, .sk .l1, .sk .l2 { animation: none; } }
 </style>

@@ -32,4 +32,6 @@
   .t { line-height: 1; letter-spacing: -.02em; }
   .dot { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--lightglow); box-shadow: 0 0 6px var(--lightglow); }
   :global(html.lowpower) .lv { transition: none; }
+  :global(html[data-theme="light"]:not([data-style="studio"])) .ind { background: var(--glass-sheen), rgba(255,255,255,.9); }
+  :global(html[data-theme="light"]:not([data-style="studio"])) .lv.cur { background: #dde3e8; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); }
 </style>

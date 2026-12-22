@@ -17,7 +17,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = .accent
-        window.overrideUserInterfaceStyle = Settings.dark ? .dark : .light
+        // the system's appearance until the panel has sent a theme
+        window.overrideUserInterfaceStyle = Settings.theme
         window.rootViewController = root
         self.window = window
         window.makeKeyAndVisible()
@@ -39,7 +40,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 extension UIColor {
     /// The panel's accent and page colours (panel/src/app.css).
-    static let accent = UIColor(red: 0x03 / 255, green: 0xA9 / 255, blue: 0xF4 / 255, alpha: 1)
+    static let accent = UIColor { t in
+        t.userInterfaceStyle == .light ? UIColor(red: 0x02 / 255, green: 0x77 / 255, blue: 0xBD / 255, alpha: 1)
+            : UIColor(red: 0x03 / 255, green: 0xA9 / 255, blue: 0xF4 / 255, alpha: 1)
+    }
+    /// Text on a filled accent button (--on-accent).
+    static let onAccent = UIColor { t in
+        t.userInterfaceStyle == .light ? .white : UIColor(red: 0x03 / 255, green: 0x14 / 255, blue: 0x1D / 255, alpha: 1)
+    }
     static let page = UIColor { $0.userInterfaceStyle == .light ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.07, green: 0.09, blue: 0.1, alpha: 1) }
 }
 

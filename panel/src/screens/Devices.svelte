@@ -18,7 +18,7 @@
   const lightState = (l: { on: boolean; level: number; online: boolean }) => (!l.online ? 'Offline' : !l.on ? 'Off' : l.level >= 0.995 ? 'On' : Math.round(l.level * 100) + ' %');
 </script>
 
-<div class="page-head"><h1>House</h1></div>
+<div class="page-head"><h1>Devices</h1></div>
 {#if !d.loaded}
   <div class="card empty">Loading the house from the host...</div>
 {:else if sections.length === 0}
@@ -30,7 +30,7 @@
         <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.r.id })} aria-label="{s.r.name} room">{s.r.name}<Icon name="chevron" size="sm" /></button>
         <div class="grid" style="--n: {Math.min(s.n, 5)}">
           {#each s.lights as l (l.id)}
-            <Tile icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} fav={favourites.has({ k: 'light', id: l.id })} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
+            <Tile toggle icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} fav={favourites.has({ k: 'light', id: l.id })} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
           {/each}
           {#each s.thermos as t (t.id)}
             <Tile icon="thermo" name={t.name} state="{fmtTemp(t.currentTemp, t.units)}{t.mode ? ' · ' + modeLabel(t.mode) : ''}" on={t.online && t.mode !== '' && t.mode !== 'off'} dim={!t.online} onclick={() => ui.open({ t: 'thermostat', id: t.id })} />

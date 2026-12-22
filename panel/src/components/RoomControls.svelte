@@ -46,7 +46,7 @@
 {#snippet climate()}
   <div class="climate">
     {#if thermos.length > 1}
-      <div class="seg tsel" role="tablist" aria-label="Thermostat">{#each thermos as t, i (t.id)}<button class="chip" role="tab" aria-selected={thermo?.id === t.id} class:active={thermo?.id === t.id} onclick={() => (tsel = i)}>{t.name}</button>{/each}</div>
+      <div class="seg tsel" role="group" aria-label="Thermostat">{#each thermos as t, i (t.id)}<button class="chip" aria-pressed={thermo?.id === t.id} class:active={thermo?.id === t.id} onclick={() => (tsel = i)}>{t.name}</button>{/each}</div>
     {/if}
     {#if thermo}{#key thermo.id}<Dial t={thermo} compact />{/key}{/if}
   </div>
@@ -61,9 +61,9 @@
         </div>
       {:else if selectedMedia}{#key selectedMedia.id}<MediaRoomCard m={selectedMedia} />{/key}{/if}
       {#if media.length > 1}
-        <div class="seg msel" role="tablist" aria-label="Media device">
+        <div class="seg msel" role="group" aria-label="Media device">
           {#if av && !chooser && !roomInUse(d, roomId)}<button class="chip" data-testid="av-back" aria-label="Back to Watch or Listen" onclick={() => (picked = null)}><Icon name="back" size="sm" />Watch / Listen</button>{/if}
-          {#each media as m (m.id)}<button class="chip" role="tab" aria-selected={!chooser && selectedMedia.id === m.id} class:active={!chooser && selectedMedia.id === m.id} onclick={() => pick(m.id)}><Icon name={m.deviceClass === 'tv' ? 'tv' : 'speaker'} size="sm" />{m.name}</button>{/each}</div>
+          {#each media as m (m.id)}<button class="chip" aria-pressed={!chooser && selectedMedia.id === m.id} class:active={!chooser && selectedMedia.id === m.id} onclick={() => pick(m.id)}><Icon name={m.deviceClass === 'tv' ? 'tv' : 'speaker'} size="sm" />{m.name}</button>{/each}</div>
       {/if}
       {#if part === 'left' && thermos.length > 0}{@render climate()}{/if}
     </div>
@@ -84,7 +84,7 @@
   .left { flex: 1 1 0; min-width: min(300px, 100%); max-width: 100%; display: flex; flex-direction: column; gap: var(--s3); align-items: center; }
   .left :global(.mcard) { align-self: stretch; }
   .choose { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
-  .big { min-height: 132px; min-width: 0; border: 0; border-radius: var(--r-card); background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px var(--glass-edge); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s4); transition: transform .2s var(--spring), background-color .15s; }
+  .big { min-height: 132px; min-width: 0; border: 0; border-radius: var(--r-card); background: var(--info-soft); box-shadow: inset 0 0 0 1px var(--glass-edge); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s4); transition: transform .2s var(--spring), background-color .15s; }
   .big:active { background: var(--btn-press); transform: scale(.97); }
   .big:disabled { color: var(--disabled-fg); cursor: default; }
   .big :global(.icon) { width: 34px; height: 34px; }

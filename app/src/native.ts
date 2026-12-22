@@ -29,11 +29,27 @@ export async function setKeepAwake(on: boolean): Promise<void> {
   try { if (on) await KeepAwake.keepAwake(); else await KeepAwake.allowSleep(); } catch { /* unsupported: ignore */ }
 }
 
-interface LocalNetworkPlugin { getInterfaces(): Promise<{ interfaces: Iface[] }> }
+export interface LocalNetworkAccess { granted: boolean; permanentlyDenied?: boolean }
+interface LocalNetworkPlugin {
+  getInterfaces(): Promise<{ interfaces: Iface[] }>;
+  checkLocalNetworkPermission(): Promise<LocalNetworkAccess>;
+  requestLocalNetworkPermission(): Promise<LocalNetworkAccess>;
+  openAppSettings(): Promise<void>;
+}
 const LocalNetwork = registerPlugin<LocalNetworkPlugin>('LocalNetwork');
 
 /** The device's IPv4 interfaces (Wi-Fi/Ethernet). Empty when unknown, so only manual entry works. */
 export async function localInterfaces(): Promise<Iface[]> {
   if (!isNative()) return [];
   try { return (await LocalNetwork.getInterfaces()).interfaces ?? []; } catch { return []; }
+}
+
+/** Android 17's local network permission; with `request` the system asks if it may. Always granted on older Android and in a browser. */
+export async function localNetworkAccess(request: boolean): Promise<LocalNetworkAccess> {
+  if (!isNative()) return { granted: true };
+  try { return await (request ? LocalNetwork.requestLocalNetworkPermission() : LocalNetwork.checkLocalNetworkPermission()); } catch { return { granted: true }; }
+}
+
+export async function openAppSettings(): Promise<void> {
+  try { await LocalNetwork.openAppSettings(); } catch { /* not available */ }
 }

@@ -10,4 +10,5 @@
   .playing i:nth-child(2) { animation-delay: -.3s; animation-duration: .7s; }
   .playing i:nth-child(3) { animation-delay: -.6s; animation-duration: 1.1s; }
   @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .playing i { animation: none; } }
 </style>

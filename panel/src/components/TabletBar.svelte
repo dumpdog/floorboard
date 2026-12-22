@@ -5,6 +5,7 @@
   import FavouritesRow from './FavouritesRow.svelte';
   import { store } from '../lib/store.svelte';
   import { securityLevel } from '../lib/security';
+  import { alarmNavLabel } from '../lib/model';
   import { navItems } from '../lib/nav';
   let { pos }: { pos: 'top' | 'bottom' } = $props();
   const d = $derived(store.data);
@@ -12,14 +13,15 @@
   const active = $derived(route.page === 'room' || route.page === 'floorplan' ? 'home' : route.page);
   const items = $derived(navItems(d));
   const secLevel = $derived(securityLevel(d.alarms));
+  const secName = $derived(alarmNavLabel(d.alarms));
   const time = $derived(new Date(store.tick).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
 </script>
 <header class="tbar glass" class:bottom={pos === 'bottom'} data-testid="tablet-bar" data-pos={pos}>
   {#if pos === 'top'}<div class="tclock" aria-label="Time">{time}</div>{/if}
   <nav class="tnav" aria-label="Pages">
     {#each items as it (it.page)}
-      <button class="ti" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} aria-label={it.label} onclick={() => store.go({ page: it.page })}>
-        <span class="ic"><Icon name={it.icon} />{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}</span>
+      <button class="ti" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} aria-label={it.page === 'security' ? secName : it.label} onclick={() => store.go({ page: it.page })}>
+        <span class="ic"><Icon name={it.icon} />{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-hidden="true"></i>{/if}</span>
         <span class="tl">{it.label}</span>
       </button>
     {/each}

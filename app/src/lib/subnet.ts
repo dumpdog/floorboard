@@ -69,3 +69,10 @@ export function parseSubnet(input: string): Iface | null {
   if (prefix < 8 || prefix > 30) return null;
   return { ip: o.join('.'), prefix };
 }
+
+/** What to say after a sweep. The time budget can end it early, and then "no host" would claim more than was checked. */
+export function sweepNote(found: number, checked: number, total: number): string {
+  const partial = checked < total, of = `Checked ${checked} of ${total} addresses`;
+  if (found) return `Found ${found}. ${partial ? `${of}. ` : ''}Tap one to connect.`;
+  return partial ? `${of} — no host found. Enter its address below.` : 'No host found. Enter its address below.';
+}

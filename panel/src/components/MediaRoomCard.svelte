@@ -102,14 +102,14 @@
   {/if}
   {#if m.sources.length > 0 || !lp}
     <div class="seg" class:alt={m.deviceClass !== 'tv' && m.sources.length > 1} role="group" aria-label="Source">
-      {#each m.sources as s (s.id)}<button class="chip" class:active={m.sourceId === s.id} disabled={!store.online} onclick={() => store.mediaSource(m.id, s.id)}>{s.name}</button>{/each}
+      {#each m.sources as s (s.id)}<button class="chip" class:active={m.sourceId === s.id} aria-pressed={m.sourceId === s.id} disabled={!store.online} onclick={() => store.mediaSource(m.id, s.id)}>{s.name}</button>{/each}
       {#if m.sources.length === 0}<span class="hint">No sources.</span>{/if}
     </div>
   {/if}
 </section>
 
 <style>
-  .mcard { min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: var(--s3); background: rgba(255,255,255,.05); border-radius: var(--r-card); padding: var(--s3) var(--s4); }
+  .mcard { min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: var(--s3); background: var(--info-soft); border-radius: var(--r-card); padding: var(--s3) var(--s4); }
   .head { display: flex; align-items: center; gap: var(--s3); }
   .nm { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .grp { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: 14px; }

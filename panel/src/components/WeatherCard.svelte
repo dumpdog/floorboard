@@ -40,10 +40,10 @@
       <div class="opts" role="group" aria-label="Weather options" data-testid="weather-options">
         {#if list.length > 1}
           <div class="oh">Weather source</div>
-          <div class="seg">{#each list as x (x.id)}<button class="chip" class:active={x.id === w.id} onclick={() => weatherOptions.setEntity(x.name)}>{x.name}</button>{/each}</div>
+          <div class="seg">{#each list as x (x.id)}<button class="chip" class:active={x.id === w.id} aria-pressed={x.id === w.id} onclick={() => weatherOptions.setEntity(x.name)}>{x.name}</button>{/each}</div>
         {/if}
         <div class="oh">Show</div>
-        <div class="seg">{#each SHOW as [v, label] (v)}<button class="chip" class:active={prefs.show === v} onclick={() => weatherOptions.setShow(v)}>{label}</button>{/each}</div>
+        <div class="seg">{#each SHOW as [v, label] (v)}<button class="chip" class:active={prefs.show === v} aria-pressed={prefs.show === v} onclick={() => weatherOptions.setShow(v)}>{label}</button>{/each}</div>
       </div>
     {/if}
 
@@ -104,7 +104,7 @@
   .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .place { color: var(--ink); }
   .opts { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: 18px; background: var(--sunken); }
-  .oh { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .oh { font-size: 13px; font-weight: 600; color: var(--muted); }
   .hourly, .dstrip { display: flex; gap: 2px; overflow-x: auto; margin: 0 calc(var(--s4) * -1); padding: 4px var(--s4) 6px; scrollbar-width: none; overscroll-behavior-x: contain; }
   .hourly::-webkit-scrollbar, .dstrip::-webkit-scrollbar { display: none; }
   .popup .hourly { margin: 0; padding: 4px 0 6px; }

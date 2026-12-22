@@ -68,3 +68,15 @@ describe('parseSubnet', () => {
     for (const s of ['', 'abc', '300.1.1.1', '10.0.0.0/31', '10.0.0.0/4', '10.0']) expect(parseSubnet(s), s).toBeNull();
   });
 });
+
+import { sweepNote } from './subnet';
+describe('sweepNote', () => {
+  it('says "no host found" only after a full sweep', () => {
+    expect(sweepNote(0, 253, 253)).toBe('No host found. Enter its address below.');
+    expect(sweepNote(0, 240, 253)).toBe('Checked 240 of 253 addresses — no host found. Enter its address below.');
+  });
+  it('reports hosts, and a partial sweep alongside them', () => {
+    expect(sweepNote(2, 253, 253)).toBe('Found 2. Tap one to connect.');
+    expect(sweepNote(1, 100, 506)).toBe('Found 1. Checked 100 of 506 addresses. Tap one to connect.');
+  });
+});

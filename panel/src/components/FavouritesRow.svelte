@@ -10,7 +10,7 @@
 {#if items.length > 0}
   <div class="fav" class:wrap role="group" aria-label="Favourites" data-testid="favourites">
     {#each items as f (f.fav.k + ':' + f.fav.id)}
-      <button class="fchip" class:on={f.active} disabled={!store.online || !f.online} aria-pressed={f.fav.k === 'roomoff' ? undefined : f.active} onclick={() => favourites.run(f.fav)}>
+      <button class="fchip" class:on={f.active} title={f.label} disabled={!store.online || !f.online} aria-pressed={f.fav.k === 'roomoff' ? undefined : f.active} onclick={() => favourites.run(f.fav)}>
         <Icon name={f.icon} size="sm" /><span class="fl">{f.label}</span>
       </button>
     {/each}

@@ -29,8 +29,8 @@
     </button>
     <div class="meta">
       <div class="mt">
-        <div class="ttl">{idle ? 'Nothing playing' : p.title || p.name}</div>
-        <div class="sub">{idle ? p.name : (compact ? [p.artist, where] : [p.artist, p.album]).filter(Boolean).join(' · ') || p.name}</div>
+        <div class="ttl" title={idle ? undefined : p.title || p.name}>{idle ? 'Nothing playing' : p.title || p.name}</div>
+        <div class="sub" title={where}>{idle ? p.name : (compact ? [p.artist, where] : [p.artist, p.album]).filter(Boolean).join(' · ') || p.name}</div>
       </div>
       {#if canOff}
         <button class="rb pw" data-testid="npc-power-off" aria-label="Turn off {where || p.name}" title="Turn off" disabled={!store.online} onclick={powerOff}><Icon name="power" size="sm" /></button>

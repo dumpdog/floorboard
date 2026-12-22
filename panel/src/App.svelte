@@ -31,6 +31,8 @@
   const route = $derived(store.route);
   let dismissedSamplePreview = $state(false);
   const showWelcome = $derived(store.online && store.hostState !== null && !store.hostState.configured && !dismissedSamplePreview);
+  const unconfigured = $derived(store.online && store.hostState !== null && !store.hostState.configured);
+  let hideSampleBar = $state(false);
   const np = $derived(store.data.players.find((x) => x.online && x.state !== 'stopped' && x.artUrl) ?? store.data.players.find((x) => x.online && x.artUrl));
   const home = $derived(route.page === 'home' || route.page === 'room' || route.page === 'floorplan');
   const nav = $derived(native.nav);
@@ -69,6 +71,23 @@
   });
   // leaving a page with a popup open closes it
   $effect(() => { void route.page; if (route.page !== 'room') untrack(() => ui.close()); });
+
+  // An open popup gets its own history entry (same URL), so Back closes it instead of leaving the page. A #/room/<id> link already has its hash.
+  let pushed = false;
+  const popupOpen = $derived(ui.popup !== null);
+  $effect(() => {
+    if (popupOpen) {
+      if (!location.hash.startsWith('#/room/')) { if (!history.state?.fbPopup) history.pushState({ fbPopup: true }, ''); pushed = true; }
+    } else if (pushed) { pushed = false; if (history.state?.fbPopup) history.back(); }
+  });
+  function onpopstate(e: PopStateEvent) {
+    if (e.state?.fbPopup) { if (ui.popup === null) history.back(); }   // a left-over entry of a popup that is already closed
+    else if (pushed) { pushed = false; ui.close(); }
+  }
+
+  // Glass pages without a visible title still get one heading for screen readers (the Studio header and the phone bar have their own).
+  const PAGE_NAMES: Record<string, string> = { home: 'Home', room: 'Home', floorplan: 'Home', devices: 'Devices', media: 'Media', climate: 'Climate', security: 'Security', status: 'Status' };
+  const needsH1 = $derived(home || (route.page === 'media' && !(bn && !nav)) || (bn && !!nav));
 </script>
 
 {#snippet pages()}
@@ -81,6 +100,19 @@
       {:else}<StatusPage />{/if}
 {/snippet}
 
+{#snippet sampleBar()}
+  {#if unconfigured && dismissedSamplePreview && !hideSampleBar}
+    <div class="banner sample" data-testid="sample-bar">
+      <span class="grow">Sample preview.</span>
+      {#if store.hostState?.adminEnabled}<a class="btn" href="/admin/#/setup">Finish setup</a>
+      {:else}<button class="btn" onclick={() => (dismissedSamplePreview = false)}>Finish setup</button>{/if}
+      <button class="xbtn" aria-label="Dismiss the sample preview notice" onclick={() => (hideSampleBar = true)}><Icon name="close" size="sm" /></button>
+    </div>
+  {/if}
+{/snippet}
+
+<svelte:window {onpopstate} />
+
 {#if showWelcome}
   <WelcomeSetup
     adminEnabled={store.hostState?.adminEnabled ?? false}
@@ -90,8 +122,9 @@
   <div class="app studio-shell" class:native={nav}>
     <StudioHeader isPlan={plan} />
     {#if !store.online}
-      <div class="banner">Waiting for the host. Controls are paused until it is back.</div>
+      <div class="banner" role="status">Waiting for the host. Controls are paused until it is back.</div>
     {/if}
+    {@render sampleBar()}
     <div class="st-body">
       <StudioRail />
       <div class="st-stage" class:folded={plan && foldAxis !== null} use:foldBox={{ fold: plan && foldAxis !== null ? fold : null }}>
@@ -113,12 +146,14 @@
       {#if nav}{#if formBn && home}<PhoneBar switchOnly />{/if}
       {:else if bn}<PhoneBar />{:else if bars}{#if ui.layout === 'top'}<TabletBar pos="top" />{/if}{:else}<EdgeButtons />{/if}
       {#if !store.online}
-        <div class="banner">Waiting for the host. Controls are paused until it is back.</div>
+        <div class="banner" role="status">Waiting for the host. Controls are paused until it is back.</div>
       {/if}
+      {@render sampleBar()}
       <!-- one structure for every layout, so rotating or folding never remounts the page -->
       <div class="stage-row" class:folded data-testid="stage" bind:clientWidth={rowW} use:foldBox={{ fold: folded ? fold : null }}>
         {#if panelAvailable && !folded}<SidePanel slot={panels.left} {roomId} {idle} />{/if}
         <main class="content" class:bleed={plan} class:fit={route.page === 'media'} class:hasfav={favRow} class:pull={nav && !plan && foldAxis !== 'horizontal'} class:pullt={!(formBn && home) && store.online}>
+          {#if needsH1}<h1 class="sr-only">{PAGE_NAMES[route.page] ?? 'Home'}</h1>{/if}
           {#if favRow}<div class="favrow"><FavouritesRow /></div>{/if}
           {@render pages()}
         </main>

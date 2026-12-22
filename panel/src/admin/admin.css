@@ -1,5 +1,8 @@
 /* Floorboard admin page: shares the tokens and glass look of app.css; the panel's kiosk rules (no scroll, no selection) are switched off here. */
-html, body { height: auto; min-height: 100%; overflow: auto; }
+/* The document scrolls (not body), so the sticky header and banner really stick. */
+html, body { height: auto; min-height: 100%; }
+html { overflow: auto; scroll-padding-top: 140px; }
+body { overflow: visible; }
 body.admin { background: var(--ambient) fixed; user-select: text; -webkit-user-select: text; font-size: 16px; touch-action: auto; }
 #admin { min-height: 100vh; height: auto; }
 a { color: var(--accent); }
@@ -9,10 +12,13 @@ a { color: var(--accent); }
 h1.brand, .brand { font-size: 20px; font-weight: 500; letter-spacing: .2px; }
 h1.page-title { font-size: 28px; margin: 4px 0 16px; }
 
-.top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px 0; background: var(--glass-sheen), var(--glass-2); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: inset 0 -1px 0 var(--glass-edge); }
+.chrome { position: sticky; top: 0; z-index: 5; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px 0; background: var(--glass-sheen), var(--glass-2); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: inset 0 -1px 0 var(--glass-edge); }
 .top .brand { margin-right: auto; }
+.top-link { display: inline-flex; align-items: center; min-height: 44px; }
 .tabs { flex-basis: 100%; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.tab { border: 0; background: none; color: var(--muted); font: inherit; padding: 12px 16px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; min-height: 48px; }
+.tab { display: inline-flex; align-items: center; flex: none; text-decoration: none; color: var(--muted); padding: 12px 16px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; min-height: 48px; }
+.tab:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .tab:hover { color: var(--ink); }
 .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
 
@@ -23,20 +29,31 @@ h1.page-title { font-size: 28px; margin: 4px 0 16px; }
 .grow { flex: 1; min-width: 0; }
 .card.narrow { max-width: 440px; width: 100%; }
 .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-.banner { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--warn-soft); color: var(--ink); box-shadow: inset 0 -1px 0 var(--warn); }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 20px; background: var(--warn-soft); color: var(--ink); box-shadow: inset 0 -1px 0 var(--warn); }
 .banner .btn { min-height: 40px; }
+.banner > .grow { flex: 1 1 220px; }
+/* Very short screens (320x256, high zoom): a pinned header would hide the page. */
+@media (max-height: 480px) { .chrome { position: static; } html { scroll-padding-top: 8px; } }
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field .lbl { font-size: 14px; color: var(--muted); }
 input[type=text], input[type=url], input[type=password], input[type=search], select, textarea {
   font: inherit; color: var(--ink); background: var(--input); border: 0; border-radius: 12px; padding: 0 14px; min-height: 46px; width: 100%;
-  box-shadow: inset 0 0 0 1px var(--glass-edge); outline: none; user-select: text; -webkit-user-select: text;
+  box-shadow: inset 0 0 0 1px var(--glass-edge); user-select: text; -webkit-user-select: text;
 }
 select { width: auto; min-width: 160px; }
 select option, select optgroup { background: var(--surface); color: var(--ink); }
 textarea { padding: 12px 14px; resize: vertical; line-height: 1.45; font-size: 14px; }
 textarea.code { min-height: 320px; white-space: pre; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+[aria-invalid="true"] { border-bottom: 2px solid var(--danger) !important; }
+.status:empty { margin: 0; }
+.load-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--danger-soft); }
+.load-error .status.bad { margin: 0; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.undo { padding: 8px 12px; border-radius: 12px; background: var(--sunken); }
+/* app.css's list-row divider and height do not belong inside these boxes. */
+.undo.row, .wiz-tip .row { border-top: 0; min-height: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid transparent; box-shadow: inset 0 0 0 2px var(--accent); }
 input[type=file] { color: var(--muted); }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
@@ -113,10 +130,14 @@ td { padding: 6px 10px 6px 0; border-top: 1px solid var(--hairline); vertical-al
 .opn-stage .ovl { touch-action: none; }
 .opn-stage .opn .hit { pointer-events: all; cursor: move; }
 .opn-stage .hnd { fill: var(--accent); stroke: #fff; cursor: pointer; pointer-events: all; }
+.opn-stage .hnd-hit { fill: transparent; pointer-events: all; cursor: pointer; }
+.opn-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .opn-stage .hnd.rot { fill: var(--ok); cursor: grab; }
 .opn-stage .stem { stroke: var(--ok); }
 .opn-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-.opn-row { cursor: pointer; }
+.opn-row { cursor: pointer; width: 100%; border: 0; font: inherit; color: var(--ink); text-align: left; }
+.opn-row .opn-sub { display: block; }
+.opn-row .item-head { display: flex; }
 .opn-row.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .card-title.small { font-size: 16px; margin: 0; }
 @media (max-width: 760px) { .opn-cols { grid-template-columns: minmax(0, 1fr); } }
@@ -523,8 +544,14 @@ a.btn.primary { color: var(--on-accent); }
 .wiz-ent-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: 0 0 auto; }
 
 .wiz-speaker-card { align-items: flex-start; }
+.wiz-speaker-card > .check { min-width: 0; }
+.wiz-stage { overflow-wrap: anywhere; min-width: 0; }
+.wiz-stage .pill { white-space: normal; }
+.wiz-stage h2:focus { outline: 2px solid transparent; }
 .wiz-tv-link {
-  flex: 1 0 100%;
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin-top: 4px;
   padding: 8px 12px;
   border-radius: 12px;
@@ -639,8 +666,12 @@ a.btn.primary { color: var(--on-accent); }
 
 @media (max-width: 640px) {
   .wiz-look-grid { grid-template-columns: minmax(0, 1fr); }
-  .wiz-step-label { display: none; }
-  .wiz-step-pill.active .wiz-step-label { display: inline; }
+  /* Hidden to the eye only: the buttons keep their names. */
+  .wiz-step-pill:not(.active) .wiz-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .wiz-step-pill { position: relative; min-height: 40px; }
+}
+@media (max-width: 860px) {
+  .tabs { padding-right: 40px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
 }
 
 /* Wizard theme overrides */
@@ -714,3 +745,11 @@ html[data-style="studio"][data-theme="light"] .wiz-tv-link {
   background: var(--surface);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
 }
+
+/* Admin-only contrast fixes (text of at least 4.5:1) */
+.wiz-step-num { color: var(--ink); }
+.wiz-look-card.selected .muted { color: var(--ink); }
+html[data-style="studio"]:not([data-theme="light"]) .btn.danger,
+html[data-style="studio"]:not([data-theme="light"]) .ent.ex .tag { color: #FF9D93; }
+html[data-style="studio"]:not([data-theme="light"]) :is(.ent .tag, .pill.ok) { color: #5FDB99; }
+html[data-style="studio"]:not([data-theme="light"]) .ent.ex .tag { color: #FF9D93; }

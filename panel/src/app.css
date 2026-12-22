@@ -51,8 +51,9 @@
   --ink: #1b2024; --muted: #59646c;
   --border: rgba(0,0,0,.2); --hairline: rgba(0,0,0,.09); --header-bg: rgba(0,0,0,.03);
   --accent: #0277bd; --accent-hover: #01579b; --accent-press: #014a82; --accent-soft: rgba(2,119,189,.16); --on-accent: #ffffff;
-  --glow: #0aa7e0; --warm: #e0a030; --lightglow: #d9a93a;
+  --glow: #0aa7e0; --warm: #e0a030; --lightglow: #8a5a00;
   --ok: #17784a; --warn: #8a5300; --danger: #b3261e;
+  --info-soft: rgba(0,0,0,.05);
   --btn-hover: rgba(0,0,0,.1); --btn-press: rgba(0,0,0,.18); --disabled-bg: rgba(0,0,0,.05); --disabled-fg: #7b858c;
   --tile-off: rgba(0,0,0,.08); --tile-off-ink: rgba(0,0,0,.4); --tile-on: #1b2024; --tile-ink: #ffffff; --tile-sub: #b9c3ca; --tile-icon: #4fc3f7;
   --nav-active: rgba(0,0,0,.08);
@@ -88,6 +89,7 @@ h1 { font-size: 30px; }
 h2 { font-size: var(--fs-head); }
 :where(button, [tabindex]):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hint { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .small { font-size: var(--fs-small); }
 .mono { font-family: var(--mono); }
 .grow { flex: 1; }
@@ -102,6 +104,8 @@ h2 { font-size: var(--fs-head); }
 .side { margin: 12px 0 12px 12px; border-radius: 32px; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; padding: 22px 14px 0 14px; z-index: 2; }
 .amb { position: absolute; inset: -90px; background-size: cover; background-position: center; filter: blur(70px) saturate(170%); opacity: .5; pointer-events: none; animation: fade .8s ease-out; }
 html.lowpower .amb { display: none; }
+/* Glass Dark over album art: the sidebar's small muted text needs a wash */
+html:not([data-theme="light"]):not(.lowpower) .amb ~ .side { background: var(--glass-sheen), rgba(12,16,20,.45); }
 .main { z-index: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .content { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; --ct: 24px; --cr: var(--edge-w); --cb: 24px; --cl: 28px; --bt: 0px; --bb: 0px; padding: calc(var(--ct) + var(--bt)) var(--cr) calc(var(--cb) + var(--bb)) var(--cl); animation: page-in .28s var(--spring); display: flex; flex-direction: column; gap: var(--s4); overscroll-behavior: contain; }
 .content.bleed { padding: 0; overflow: hidden; }
@@ -121,7 +125,9 @@ html.lowpower .amb { display: none; }
 .nav-item .icon { opacity: .85; }
 .secdot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
 .secdot.triggered { background: var(--danger); }
-.secdot.busy { background: var(--warn); }
+/* shape as well as colour: armed is a disc, arming / entry delay a ring, triggered a triangle */
+.secdot.busy { background: transparent; border: 3px solid var(--warn); }
+.secdot.triggered { width: 13px; height: 12px; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .nav-item { transition: transform .22s var(--spring), background-color .2s; }
 .nav-item:active { background: var(--glass-2); transform: scale(.97); }
 .nav-item.active { background: var(--glass-sheen), var(--glass-3); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 6px 16px rgba(0,0,0,.18); font-weight: 600; }
@@ -163,6 +169,7 @@ html.lowpower[data-theme="light"] .popup { background: #f6f8fa; }
 .popup-body { overflow-x: hidden; overflow-y: auto; touch-action: pan-y; padding: var(--s4) var(--s6) var(--s6); min-height: 0; overscroll-behavior: contain; }
 .xbtn { width: 48px; height: 48px; border-radius: 50%; border: 0; background: none; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 .xbtn:active { background: var(--btn-press); }
+.popup:focus { outline: none; }
 
 /* A fold (the app reports it): a popup sits entirely on the second page, the right one of a vertical fold, the lower one of a horizontal fold. The scrim still covers everything. */
 html[data-fold="vertical"] .scrim { padding-left: max(calc(var(--sa-l) + 16px), calc(var(--fold-x) + var(--fold-w) + 16px)); }
@@ -216,14 +223,20 @@ html[data-fold="horizontal"] .scrim { padding-top: max(calc(var(--sa-t) + 16px),
 .vslider.disabled { opacity: .45; pointer-events: none; }
 .vlabel { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-size: 13px; color: #1b2024; font-weight: 500; pointer-events: none; mix-blend-mode: normal; }
 
+/* light theme: tracks that are white on dark need a dark tint (:where keeps the checked and Studio rules stronger) */
+:where(html[data-theme="light"]) .switch .track, :where(html[data-theme="light"]) .slider .rail-bar { background: rgba(0,0,0,.18); }
+:where(html[data-theme="light"]) .vslider { background: var(--glass-sheen), rgba(0,0,0,.1); }
+:where(html[data-theme="light"]) .slider .thumb, :where(html[data-theme="light"]) .switch .knob { box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+
 /* ---------- tiles (reference 11) ---------- */
 /* A tile never grows past its grid cell: min-width 0 on the tile and on the text wrapper (which clips), long words break. */
-.tile { transition: transform .22s var(--spring); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); width: 104px; height: 104px; border-radius: var(--r-tile); border: 0; padding: 9px 8px 8px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; background: var(--tile-off); color: var(--tile-off-ink); min-width: 0; max-width: 100%; position: relative; touch-action: manipulation; }
-.tile .t-icon { color: var(--tile-off-ink); display: block; }
+.tile { transition: transform .22s var(--spring); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); width: 104px; height: 104px; border-radius: var(--r-tile); border: 0; padding: 9px 8px 8px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; background: var(--tile-off); color: rgba(255,255,255,.72); min-width: 0; max-width: 100%; position: relative; touch-action: manipulation; }
+:where(:root[data-theme="light"]) .tile { color: #49525a; }
+.tile .t-icon { display: block; }
 .tile .t-fav { position: absolute; top: 8px; right: 8px; color: var(--tile-icon); line-height: 0; }
 .tile .t-text { display: block; min-width: 0; max-width: 100%; overflow: hidden; }
 .tile .t-name { font-size: 12px; font-weight: 500; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
-.tile .t-state { font-size: 12px; opacity: .8; display: block; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .t-state { font-size: 12px; display: block; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile.on { background: var(--tile-on); color: var(--tile-ink); }
 .tile.on .t-icon { color: var(--tile-icon); }
 .tile.on .t-state { color: var(--tile-sub); opacity: 1; }
@@ -249,6 +262,9 @@ html[data-fold="horizontal"] .scrim { padding-top: max(calc(var(--sa-t) + 16px),
 .log { font-family: var(--mono); font-size: 13px; background: var(--sunken); border-radius: 8px; padding: var(--s3); min-height: 64px; white-space: pre-wrap; }
 
 .banner { margin: 12px var(--edge-w) 0 32px; padding: var(--s3) var(--s4); border-radius: var(--r-item); background: var(--warn-soft); color: var(--warn); display: flex; align-items: center; gap: var(--s3); }
+.banner.sample { background: var(--info-soft); color: var(--ink); padding-top: var(--s1); padding-bottom: var(--s1); }
+.banner.sample .btn { text-decoration: none; }
+.app.studio-shell > .banner.sample { margin: 0; }
 html.lowpower *, html.lowpower *::before, html.lowpower *::after { transition: none !important; animation: none !important; }
 html.lowpower .wave { display: none; }
 @media (prefers-reduced-motion: reduce) { .wave svg, .scrim { animation: none; } .switch .track, .switch .knob { transition: none; } }

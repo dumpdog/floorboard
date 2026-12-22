@@ -1,5 +1,5 @@
 import { api, ApiError } from './api';
-import { clear, field, h, statusLine } from './dom';
+import { busyButton, clear, errorBox, field, form, h, loadError, scrollBehavior, statusLine } from './dom';
 import {
   addPlexamp,
   arePatternListsEqual,
@@ -8,7 +8,8 @@ import {
   groupAreasByFloor,
   initialSpeakerSelections,
   isLocalhostUrl,
-  matchesAny,
+  compileMatcher,
+  healthLevel,
   parseLevel,
   parsePatterns,
   safeSvgName,
@@ -28,14 +29,14 @@ const errMsg = (e: unknown): string =>
     ? (e.errors.length ? e.message + ': ' + e.errors.join('; ') : e.message)
     : String((e as Error).message || e);
 
-function actionBtn(label: string, onclick: () => void | Promise<void>, cls = '', attrs: Record<string, unknown> = {}): HTMLButtonElement {
-  const b = h('button', { class: ('btn ' + cls).trim(), type: 'button', ...attrs }, label);
-  b.addEventListener('click', async () => {
-    b.disabled = true;
-    try { await onclick(); } finally { b.disabled = false; }
-  });
-  return b;
-}
+const actionBtn = (label: string, onclick: () => void | Promise<void>, cls = '', attrs: Record<string, unknown> = {}): HTMLButtonElement =>
+  busyButton(label, onclick, { class: ('btn ' + cls).trim(), ...attrs });
+
+const button = (label: string, onclick: () => void, cls = '', attrs: Record<string, unknown> = {}): HTMLButtonElement =>
+  h('button', { class: ('btn ' + cls).trim(), type: 'button', onclick, ...attrs }, label);
+
+const stepHead = (title: string, hint: string, hintCls = 'hint small') =>
+  h('div', {}, h('h2', { class: 'card-title', tabindex: '-1' }, title), h('p', { class: hintCls }, hint));
 
 interface ConnectSummary {
   version: string;
@@ -72,8 +73,11 @@ interface UploadedFloorSummary {
   unmatchedAreas: string[];
 }
 
-export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void> {
+export interface Wizard { goTo(step: number): Promise<void> }
+
+export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: string) => void): Wizard {
   let step = 0; // 0..5 corresponding to Steps 1..6
+  let renderSeq = 0;
   let config: any = null;
   let secretsMap: Record<string, { present: boolean; updated: string | null }> = {};
   let connectInfo: ConnectSummary | null = null;
@@ -91,6 +95,24 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   let allowArm = false;
   let allowDisarm = false;
   let securityLoaded = false;
+  let savedSecurity = 'false,false';
+
+  // Edits not saved yet. They live here so Back, Skip and browser history do not drop them.
+  let urlDraft: string | null = null;
+  let tokenDraft = '';
+  let excludeDraft: string[] | null = null;
+  let speakerDraft: { players: Player[]; selections: WizardSpeakerSelection[]; autoAdd: boolean; saved: string; discovered: boolean } | null = null;
+  const speakerSig = (d: NonNullable<typeof speakerDraft>) => JSON.stringify([d.players, d.selections, d.autoAdd]);
+  const skipped = { ha: false, speakers: false };
+  const savedUrl = () => (config?.ha?.url || '').trim() || 'http://homeassistant.local:8123';
+  const haConfigured = () => !!connectInfo || !!secretsMap['ha-token']?.present || config?.source === 'crestron';
+  shell.trackDirty(() => !!config && (
+    !!tokenDraft
+    || (urlDraft !== null && urlDraft.trim() !== savedUrl())
+    || (excludeDraft !== null && !arePatternListsEqual(excludeDraft, config.ha?.exclude || []))
+    || (speakerDraft !== null && speakerSig(speakerDraft) !== speakerDraft.saved)
+    || `${allowArm},${allowDisarm}` !== savedSecurity
+  ));
 
   const stepperEl = h('nav', { class: 'wiz-stepper', 'aria-label': 'Setup steps' });
   const stageEl = h('div', { class: 'wiz-stage' });
@@ -111,6 +133,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         allowArm = !!config?.security?.allowArm;
         allowDisarm = !!config?.security?.allowDisarm;
         securityLoaded = true;
+        savedSecurity = `${allowArm},${allowDisarm}`;
       }
     }
   }
@@ -135,9 +158,8 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
           class: `wiz-step-pill ${active ? 'active' : ''} ${done ? 'done' : ''}`.trim(),
           'aria-current': active ? 'step' : undefined,
           disabled: idx > step && step < 5,
-          onclick: () => {
-            if (idx < step) { step = idx; void renderStep(); }
-          },
+          'aria-label': `Step ${idx + 1}: ${label}${done ? ' (done)' : ''}`,
+          onclick: () => { if (idx < step) go(idx); },
         },
         h('span', { class: 'wiz-step-num' }, done ? '✓' : String(idx + 1)),
         h('span', { class: 'wiz-step-label' }, label),
@@ -146,17 +168,33 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     });
   }
 
-  async function renderStep(): Promise<void> {
+  /** Move to another step through the URL (#/setup/N), so Back and reload land on it. */
+  function go(n: number): void {
+    const hash = `#/setup/${n + 1}`;
+    if (location.hash === hash || n === step) void renderStep(true);
+    else location.hash = hash;
+  }
+
+  async function renderStep(moved: boolean): Promise<void> {
+    const mine = ++renderSeq;
+    const at = step;
+    setTitle(`Step ${at + 1}: ${WIZARD_STEPS[at]}`);
     renderStepper();
     clear(stageEl);
-    await ensureBaseData();
-    if (step === 0) renderStep1(stageEl);
-    else if (step === 1) await renderStep2(stageEl);
-    else if (step === 2) await renderStep3(stageEl);
-    else if (step === 3) await renderStep4(stageEl);
-    else if (step === 4) await renderStep5(stageEl);
-    else await renderStep6(stageEl);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // A slow step that was left behind keeps writing into its own detached element.
+    const view = h('div', {});
+    stageEl.append(view);
+    try {
+      await ensureBaseData();
+      if (mine !== renderSeq) return;
+      await [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5, renderStep6][at](view);
+    } catch (e) {
+      clear(view);
+      view.append(h('section', { class: 'card stack' }, loadError(errMsg(e), () => { void renderStep(true); })));
+    }
+    if (mine !== renderSeq || !moved) return;
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
+    if (!document.activeElement || document.activeElement === document.body) view.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   }
 
   // =========================================================================
@@ -164,11 +202,11 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   // =========================================================================
   function renderStep1(container: HTMLElement): void {
     const tokenPresent = !!secretsMap['ha-token']?.present;
-    const savedUrl = (config?.ha?.url || '').trim() || 'http://homeassistant.local:8123';
+    const startUrl = urlDraft ?? savedUrl();
 
     const urlInput = h('input', {
       type: 'url',
-      value: savedUrl,
+      value: startUrl,
       placeholder: 'http://homeassistant.local:8123',
       autocomplete: 'off',
       spellcheck: 'false',
@@ -177,22 +215,25 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
 
     const localhostWarn = h(
       'div',
-      { class: 'wiz-tip warn', hidden: !isLocalhostUrl(savedUrl), 'data-testid': 'wiz-localhost-warn' },
-      'Heads up: inside Docker, localhost points to the Floorboard container itself, not Home Assistant. Use your Home Assistant LAN address (for example http://192.168.x.x:8123 or http://homeassistant.local:8123).',
+      { class: 'wiz-tip warn', hidden: !isLocalhostUrl(startUrl), 'data-testid': 'wiz-localhost-warn' },
+      'Inside Docker, localhost points to the Floorboard container itself, not Home Assistant. Use your Home Assistant LAN address (for example http://192.168.x.x:8123 or http://homeassistant.local:8123).',
     );
     urlInput.addEventListener('input', () => {
+      urlDraft = urlInput.value;
       localhostWarn.hidden = !isLocalhostUrl(urlInput.value);
     });
 
     const tokenInput = h('input', {
       type: 'password',
       placeholder: tokenPresent
-        ? 'Token already stored — leave blank to reuse, or paste a new one'
+        ? 'Token already stored: leave blank to reuse, or paste a new one'
         : 'Paste your Long-Lived Access Token',
       autocomplete: 'off',
       spellcheck: 'false',
       'data-testid': 'wiz-ha-token',
     });
+    tokenInput.value = tokenDraft;
+    tokenInput.addEventListener('input', () => { tokenDraft = tokenInput.value; });
 
     const tokenHelp = h(
       'details',
@@ -218,9 +259,9 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         type: 'button',
         disabled: !connected && !tokenPresent,
         'data-testid': 'wiz-ha-next',
-        onclick: () => { step = 1; void renderStep(); },
+        onclick: () => { skipped.ha = false; go(1); },
       },
-      'Continue →',
+      'Continue',
     );
 
     function renderConnectSummary(info: ConnectSummary): void {
@@ -273,7 +314,9 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
             connStatus.set(r.error || 'Could not connect to Home Assistant.', 'bad');
             return;
           }
-          tokenInput.value = '';
+          tokenInput.value = tokenDraft = '';
+          urlDraft = null;
+          skipped.ha = false;
           secretsMap['ha-token'] = { present: true, updated: new Date().toISOString() };
           config.source = 'ha';
           config.ha = { ...(config.ha || {}), url: urlInput.value.trim().replace(/\/+$/, '') };
@@ -300,39 +343,34 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         }
       },
       'primary',
-      { 'data-testid': 'wiz-ha-connect' },
+      { type: 'submit', 'data-testid': 'wiz-ha-connect' },
     );
 
-    const skipBtn = h(
-      'button',
-      { class: 'btn', type: 'button', onclick: () => { step = 1; void renderStep(); } },
-      'Skip',
-    );
+    const skipBtn = button('Skip', () => { skipped.ha = true; go(1); });
 
     container.append(
       h(
         'section',
         { class: 'card stack', 'data-testid': 'wiz-step-ha' },
-        h('div', {},
-          h('h2', { class: 'card-title' }, 'Step 1 · Connect Home Assistant'),
-          h('p', { class: 'hint small' }, 'Enter your Home Assistant address and access token. Floorboard tests the connection, saves it, and loads your home live without a restart.'),
-        ),
-        field('Home Assistant address', urlInput),
-        localhostWarn,
-        tokenHelp,
-        field(
-          'Long-Lived Access Token',
-          tokenInput,
-          tokenPresent
-            ? 'A token is already stored on the host. Leave blank to keep it, or paste a new one to replace it.'
-            : 'Stored securely on the host and never sent back to the browser.',
-        ),
-        h('div', { class: 'row wrap' }, connectBtn, connStatus.el),
-        summaryWrap,
-        h('div', { class: 'wiz-footer' },
-          h('span', { class: 'grow' }),
-          skipBtn,
-          continueBtn,
+        stepHead('Connect Home Assistant', 'Enter your Home Assistant address and access token. Floorboard tests the connection, saves it, and loads your home live without a restart.'),
+        form(
+          field('Home Assistant address', urlInput),
+          localhostWarn,
+          tokenHelp,
+          field(
+            'Long-Lived Access Token',
+            tokenInput,
+            tokenPresent
+              ? 'A token is already stored on the host. Leave blank to keep it, or paste a new one to replace it.'
+              : 'Stored securely on the host and never sent back to the browser.',
+          ),
+          h('div', { class: 'row wrap' }, connectBtn, connStatus.el),
+          summaryWrap,
+          h('div', { class: 'wiz-footer' },
+            h('span', { class: 'grow' }),
+            skipBtn,
+            continueBtn,
+          ),
         ),
       ),
     );
@@ -343,10 +381,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   // =========================================================================
   async function renderStep2(container: HTMLElement): Promise<void> {
     const section = h('section', { class: 'card stack', 'data-testid': 'wiz-step-rooms' },
-      h('div', {},
-        h('h2', { class: 'card-title' }, 'Step 2 · Rooms & Filter Devices'),
-        h('p', { class: 'hint small' }, 'Review the floors and rooms found in Home Assistant, and hide any test or helper entities you do not want on the panel.'),
-      ),
+      stepHead('Rooms & Filter Devices', 'Review the floors and rooms found in Home Assistant, and hide any test or helper entities you do not want on the panel.'),
     );
     container.append(section);
 
@@ -360,12 +395,11 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     } catch (e) {
       loadingEl.remove();
       section.append(
-        h('p', { class: 'status bad' }, 'Could not load Home Assistant entities: ' + errMsg(e)),
+        loadError('Could not load Home Assistant entities: ' + errMsg(e), () => { void renderStep(true); }),
         h('div', { class: 'wiz-footer' },
-          h('button', { class: 'btn', type: 'button', onclick: () => { step = 0; void renderStep(); } }, '← Back'),
+          button('Back', () => go(0)),
           h('span', { class: 'grow' }),
-          h('button', { class: 'btn', type: 'button', onclick: () => { void renderStep(); } }, 'Retry'),
-          h('button', { class: 'btn primary', type: 'button', 'data-testid': 'wiz-rooms-next', onclick: () => { step = 2; void renderStep(); } }, 'Skip & Continue →'),
+          button('Skip & Continue', () => go(2), 'primary', { 'data-testid': 'wiz-rooms-next' }),
         ),
       );
       return;
@@ -422,12 +456,12 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
 
     // ---- Click-to-exclude entity filter
     const savedExclude: string[] = Array.isArray(config?.ha?.exclude) ? [...config.ha.exclude] : [];
-    let draftExclude: string[] = [...savedExclude];
+    let draftExclude: string[] = [...(excludeDraft ?? savedExclude)];
     const wildcardNote = statusLine();
 
-    const searchIn = h('input', { type: 'search', placeholder: 'Search entities by name, room, or ID', class: 'grow' });
+    const searchIn = h('input', { type: 'search', placeholder: 'Search entities by name, room, or ID', class: 'grow', 'aria-label': 'Search entities by name, room, or ID' });
     const domains = Array.from(new Set((data!.entities || []).map(e => e.domain))).sort();
-    const domSel = h('select', {}, h('option', { value: '' }, 'All types'), ...domains.map(d => h('option', { value: d }, d)));
+    const domSel = h('select', { 'aria-label': 'Entity type' }, h('option', { value: '' }, 'All types'), ...domains.map(d => h('option', { value: d }, d)));
     const exCountPill = h('span', { class: 'pill' }, '');
     const listEl = h('div', { class: 'ents' });
 
@@ -436,52 +470,59 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
       class: 'mono',
       spellcheck: 'false',
       placeholder: 'light.*_test\nclimate.home_assistant_*',
+      'aria-label': 'Exclude patterns, one per line',
     });
     advTa.value = draftExclude.join('\n');
-    const advErr = h('div', { class: 'status bad' });
+    const advErr = errorBox(advTa);
+
+    function updateCount(isExcluded: (id: string) => boolean): void {
+      const total = (data!.entities || []).filter(e => isExcluded(e.entityId)).length;
+      exCountPill.textContent = `${total} excluded`;
+      exCountPill.className = 'pill ' + (total > 0 ? 'warn' : '');
+    }
 
     function renderEntityList(): void {
       clear(listEl);
       const q = searchIn.value.trim().toLowerCase();
       const dom = domSel.value;
-      const all = data!.entities || [];
-      let totalExcluded = 0;
-      const rows = all.filter(e => {
-        const isEx = matchesAny(draftExclude, e.entityId);
-        if (isEx) totalExcluded++;
+      const isExcluded = compileMatcher(draftExclude);
+      const rows = (data!.entities || []).filter(e => {
         if (dom && e.domain !== dom) return false;
         if (q && !`${e.name} ${e.entityId} ${e.area} ${e.domain}`.toLowerCase().includes(q)) return false;
         return true;
       });
-      exCountPill.textContent = `${totalExcluded} excluded`;
-      exCountPill.className = 'pill ' + (totalExcluded > 0 ? 'warn' : '');
+      updateCount(isExcluded);
 
       for (const e of rows.slice(0, 300)) {
-        const isEx = matchesAny(draftExclude, e.entityId);
-        const cb = h('input', { type: 'checkbox', checked: isEx, 'aria-label': `Exclude ${e.name || e.entityId}` });
-        const toggleRow = (nextEx: boolean) => {
-          const res = toggleEntityExclude(draftExclude, e.entityId, nextEx);
-          draftExclude = res.patterns;
-          advTa.value = draftExclude.join('\n');
-          advErr.textContent = '';
-          if (res.coveredByWildcard) {
-            wildcardNote.set(`${e.entityId} is still matched by a wildcard pattern in Advanced exclude patterns below.`, 'warn');
-          } else {
-            wildcardNote.set('');
-          }
-          renderEntityList();
-        };
-        cb.addEventListener('change', () => toggleRow(cb.checked));
+        const cb = h('input', { type: 'checkbox', 'aria-label': `Exclude ${e.name || e.entityId}` });
+        const tag = h('span', { class: 'tag' });
         const rowEl = h(
           'label',
-          { class: `ent wiz-ent-row ${isEx ? 'ex' : ''}`.trim() },
+          { class: 'ent wiz-ent-row' },
           cb,
-          h('span', { class: 'tag' }, isEx ? 'excluded' : 'shown'),
+          tag,
           h('span', { class: 'grow' },
             h('div', {}, e.name || e.entityId),
             h('div', { class: 'mono small muted' }, e.entityId + (e.area ? '  ·  ' + e.area : '')),
           ),
         );
+        const show = (isEx: boolean) => {
+          cb.checked = isEx;
+          rowEl.classList.toggle('ex', isEx);
+          tag.textContent = isEx ? 'excluded' : 'shown';
+        };
+        show(isExcluded(e.entityId));
+        // Only this row is updated, so keyboard focus and the list's scroll position stay put.
+        cb.addEventListener('change', () => {
+          const res = toggleEntityExclude(draftExclude, e.entityId, cb.checked);
+          draftExclude = excludeDraft = res.patterns;
+          advTa.value = draftExclude.join('\n');
+          advErr.set('');
+          wildcardNote.set(res.coveredByWildcard ? `${e.entityId} is still matched by a wildcard pattern in Advanced exclude patterns below.` : '', res.coveredByWildcard ? 'warn' : '');
+          const now = compileMatcher(draftExclude);
+          show(now(e.entityId));
+          updateCount(now);
+        });
         listEl.append(rowEl);
       }
       if (rows.length > 300) {
@@ -496,8 +537,8 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     domSel.addEventListener('change', renderEntityList);
     advTa.addEventListener('input', () => {
       const parsed = parsePatterns(advTa.value);
-      advErr.textContent = parsed.errors.join(' ');
-      draftExclude = parsed.patterns;
+      advErr.set(parsed.errors.join(' '));
+      draftExclude = excludeDraft = parsed.patterns;
       wildcardNote.set('');
       renderEntityList();
     });
@@ -506,7 +547,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
 
     const saveSt = statusLine();
     const nextBtn = actionBtn(
-      'Save & Continue →',
+      'Save & Continue',
       async () => {
         const parsed = parsePatterns(advTa.value);
         if (parsed.errors.length > 0) {
@@ -520,14 +561,15 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
             const r = await api('PUT', 'config', { ha: { exclude: draftExclude } });
             config = r.config;
             discover = null; // counts updated with new excludes
+            excludeDraft = null;
             saveSt.set(r.reloaded ? 'Saved and applied live.' : 'Saved.', 'ok');
           } catch (e) {
             saveSt.set(errMsg(e), 'bad');
             return;
           }
         }
-        step = 2;
-        await renderStep();
+        excludeDraft = null;
+        go(2);
       },
       'primary',
       { 'data-testid': 'wiz-rooms-next' },
@@ -549,14 +591,14 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
           h('div', { class: 'stack', style: 'padding: 6px 0 12px' },
             h('p', { class: 'hint small' }, 'One entity ID or * wildcard glob per line (e.g. light.*_test). Toggling checkboxes above updates this list too.'),
             advTa,
-            advErr,
+            advErr.el,
           ),
         ),
       ),
       h('div', { class: 'wiz-footer' },
-        h('button', { class: 'btn', type: 'button', onclick: () => { step = 0; void renderStep(); } }, '← Back'),
+        button('Back', () => go(0)),
         h('span', { class: 'grow' }, saveSt.el),
-        h('button', { class: 'btn', type: 'button', onclick: () => { step = 2; void renderStep(); } }, 'Skip'),
+        button('Skip', () => go(2)),
         nextBtn,
       ),
     );
@@ -567,10 +609,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   // =========================================================================
   async function renderStep3(container: HTMLElement): Promise<void> {
     const section = h('section', { class: 'card stack', 'data-testid': 'wiz-step-speakers' },
-      h('div', {},
-        h('h2', { class: 'card-title' }, 'Step 3 · Speakers & TV Now Playing'),
-        h('p', { class: 'hint small' }, 'Choose which speakers appear in the Media tab. When a TV, Shield, or Plex player shares a room with a speaker, Floorboard can link it automatically for Now Playing posters.'),
-      ),
+      stepHead('Speakers & TV Now Playing', 'Choose which speakers appear in the Media tab. When a TV, Shield, or Plex player shares a room with a speaker, Floorboard can link it automatically for Now Playing posters.'),
     );
     container.append(section);
 
@@ -578,9 +617,10 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     section.append(loadingEl);
 
     let disc: DiscoverSetupResponse | null = null;
+    let discError = '';
     try {
       const [d, p] = await Promise.all([
-        ensureDiscover().catch(() => null),
+        ensureDiscover().catch(e => { discError = errMsg(e); return null; }),
         api('GET', 'players'),
       ]);
       disc = d;
@@ -589,23 +629,30 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     } catch (e) {
       loadingEl.remove();
       section.append(
-        h('p', { class: 'status bad' }, 'Could not load speakers: ' + errMsg(e)),
+        loadError('Could not load speakers: ' + errMsg(e), () => { void renderStep(true); }),
         h('div', { class: 'wiz-footer' },
-          h('button', { class: 'btn', type: 'button', onclick: () => { step = 1; void renderStep(); } }, '← Back'),
+          button('Back', () => go(1)),
           h('span', { class: 'grow' }),
-          h('button', { class: 'btn primary', type: 'button', 'data-testid': 'wiz-speakers-next', onclick: () => { step = 3; void renderStep(); } }, 'Continue →'),
+          button('Skip & Continue', () => { skipped.speakers = true; go(3); }, 'primary', { 'data-testid': 'wiz-speakers-next' }),
         ),
       );
       return;
     }
 
-    let existingPlayers: Player[] = [...(playersData!.players || [])];
-    const selections: WizardSpeakerSelection[] = initialSpeakerSelections(disc?.speakers || [], existingPlayers);
-    let autoAdd = !!playersData!.haAutoPlayers;
+    if (!speakerDraft || (!speakerDraft.discovered && disc)) {
+      const players: Player[] = speakerDraft?.players ?? [...(playersData!.players || [])];
+      const autoAdd = speakerDraft?.autoAdd ?? !!playersData!.haAutoPlayers;
+      speakerDraft = { players, selections: initialSpeakerSelections(disc?.speakers || [], players), autoAdd, saved: '', discovered: !!disc };
+      speakerDraft.saved = speakerSig({ ...speakerDraft, players: playersData!.players, autoAdd: !!playersData!.haAutoPlayers });
+    }
+    const draft = speakerDraft;
+    const selections = draft.selections;
+
+    if (discError) section.append(loadError('Could not detect speakers in Home Assistant: ' + discError, () => { void renderStep(true); }));
 
     const listEl = h('div', { class: 'stack' });
     if (selections.length === 0) {
-      listEl.append(h('p', { class: 'hint small' }, 'No dedicated speaker media players were detected in Home Assistant. You can enable automatic Sonos / LinkPlay discovery below or add speakers later in Admin → Speakers.'));
+      if (disc) listEl.append(h('p', { class: 'hint small' }, 'No dedicated speaker media players were detected in Home Assistant. You can enable automatic Sonos / LinkPlay discovery below or add speakers later in Admin → Speakers.'));
     } else {
       for (const sel of selections) {
         const incCb = h('input', { type: 'checkbox', checked: sel.included });
@@ -647,8 +694,8 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
       }
     }
 
-    const autoCb = h('input', { type: 'checkbox', checked: autoAdd });
-    autoCb.addEventListener('change', () => { autoAdd = autoCb.checked; });
+    const autoCb = h('input', { type: 'checkbox', checked: draft.autoAdd });
+    autoCb.addEventListener('change', () => { draft.autoAdd = autoCb.checked; });
 
     // Optional Plexamp / Plex token section
     const plexPresent = !!secretsMap['plex-token']?.present;
@@ -664,11 +711,11 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         const e2 = validateUrl(plexServer.value);
         if (e2) { plexSt.set('Plex server address ' + e2, 'bad'); return; }
       }
-      existingPlayers = addPlexamp(existingPlayers, { name: plexName.value, url: plexUrl.value, plexUrl: plexServer.value });
+      draft.players = addPlexamp(draft.players, { name: plexName.value, url: plexUrl.value, plexUrl: plexServer.value });
       plexUrl.value = '';
       plexServer.value = '';
-      plexSt.set('Plexamp queued — it will be saved when you continue.', 'ok');
-    });
+      plexSt.set('Plexamp queued. It will be saved when you continue.', 'ok');
+    }, '', { type: 'submit' });
     const savePlexTokBtn = actionBtn('Save Plex token', async () => {
       if (!plexTok.value.trim()) { plexSt.set('Paste a Plex token first.', 'bad'); return; }
       try {
@@ -679,21 +726,22 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
       } catch (e) {
         plexSt.set(errMsg(e), 'bad');
       }
-    });
+    }, '', { type: 'submit' });
 
     const saveSt = statusLine();
     const nextBtn = actionBtn(
-      'Save & Continue →',
+      'Save & Continue',
       async () => {
         saveSt.set('Saving speakers...');
         try {
-          const payload = buildWizardPlayersPayload(existingPlayers, selections, autoAdd, playersData!.haAutoPlayers || null);
+          const payload = buildWizardPlayersPayload(draft.players, selections, draft.autoAdd, playersData!.haAutoPlayers || null);
           const r = await api('PUT', 'players', payload);
           playersData = { players: r.players || [], haAutoPlayers: r.haAutoPlayers || null };
           speakersConfiguredCount = playersData.players.length;
           saveSt.set(r.reloaded ? 'Saved and applied live.' : 'Saved.', 'ok');
-          step = 3;
-          await renderStep();
+          speakerDraft = null;
+          skipped.speakers = false;
+          go(3);
         } catch (e) {
           saveSt.set(errMsg(e), 'bad');
         }
@@ -709,19 +757,23 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         h('summary', {}, 'Optional: Plexamp / Plex library token'),
         h('div', { class: 'stack', style: 'padding: 8px 0 12px' },
           h('p', { class: 'hint small' }, 'Only needed if you use Headless Plexamp for music library browsing.'),
-          field('Plexamp name', plexName),
-          field('Plexamp address', plexUrl),
-          field('Plex server address (optional)', plexServer),
-          h('div', { class: 'row wrap' }, addPlexBtn),
+          form(
+            field('Plexamp name', plexName),
+            field('Plexamp address', plexUrl),
+            field('Plex server address (optional)', plexServer),
+            h('div', { class: 'row wrap' }, addPlexBtn),
+          ),
           h('hr', {}),
-          field('Plex token', plexTok),
-          h('div', { class: 'row wrap' }, savePlexTokBtn, plexSt.el),
+          form(
+            field('Plex token', plexTok),
+            h('div', { class: 'row wrap' }, savePlexTokBtn, plexSt.el),
+          ),
         ),
       ),
       h('div', { class: 'wiz-footer' },
-        h('button', { class: 'btn', type: 'button', onclick: () => { step = 1; void renderStep(); } }, '← Back'),
+        button('Back', () => go(1)),
         h('span', { class: 'grow' }, saveSt.el),
-        h('button', { class: 'btn', type: 'button', onclick: () => { step = 3; void renderStep(); } }, 'Skip'),
+        button('Skip', () => { skipped.speakers = true; go(3); }),
         nextBtn,
       ),
     );
@@ -731,35 +783,41 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   // Step 4 — Floor Plan (Single or Multi-Floor)
   // =========================================================================
   async function renderStep4(container: HTMLElement): Promise<void> {
-    const disc = await ensureDiscover().catch(() => null);
+    let discError = '';
+    const disc = await ensureDiscover().catch(e => { discError = errMsg(e); return null; });
 
     const floorNames = (disc?.floors || []).map(f => f.name).filter(Boolean);
-    const floorsDetectedText = floorNames.length > 0
-      ? `${floorNames.length} floor${floorNames.length === 1 ? '' : 's'} detected in Home Assistant: ${floorNames.join(', ')}`
-      : disc && disc.areas.length > 0
-        ? `${disc.areas.length} room${disc.areas.length === 1 ? '' : 's'} detected in Home Assistant`
-        : 'Connect Home Assistant in Step 1 to auto-detect floors and rooms.';
+    const floorsDetectedText = !disc ? ''
+      : floorNames.length > 0
+        ? `${floorNames.length} floor${floorNames.length === 1 ? '' : 's'} detected in Home Assistant: ${floorNames.join(', ')}`
+        : `${disc.areas.length} room${disc.areas.length === 1 ? '' : 's'} detected in Home Assistant`;
+    const roomsMode = floorplanMode === 'rooms' || currentHomeMode === 'rooms';
 
     const planStatusText = floorplanMode === 'starter' && starterResult
       ? `Starter floor plan active (${starterResult.floors} floor${starterResult.floors === 1 ? '' : 's'}, ${starterResult.rooms} rooms)`
       : floorplanMode === 'upload' && uploadedFloors.length > 0
         ? `Custom SVG floor plan active (${uploadedFloors.length} floor${uploadedFloors.length === 1 ? '' : 's'} uploaded)`
-        : floorplanMode === 'rooms' || currentHomeMode === 'rooms'
+        : roomsMode
           ? 'Rooms view selected as default home screen'
-          : disc?.isSamplePlan === false
-            ? 'Custom floor plan already configured'
-            : 'Currently using the sample floor plan';
+          : !disc
+            ? 'Current floor plan: not checked'
+            : disc.isSamplePlan === false
+              ? 'Custom floor plan already configured'
+              : 'Currently using the sample floor plan';
 
-    let selectedOption: 'starter' | 'upload' | 'rooms' =
-      floorplanMode === 'rooms' || currentHomeMode === 'rooms' ? 'rooms'
+    // Anything but a known sample plan has work that a starter plan would replace, so nothing is preselected for it.
+    const hasOwnPlan = () => discover?.isSamplePlan !== true;
+    let selectedOption: 'starter' | 'upload' | 'rooms' | null =
+      roomsMode ? 'rooms'
         : floorplanMode === 'upload' ? 'upload'
-          : 'starter';
+          : floorplanMode === 'starter' || !hasOwnPlan() ? 'starter'
+            : null;
 
     const starterSt = statusLine();
     const uploadSt = statusLine();
     const roomsSt = statusLine();
     const uploadedListEl = h('div', { class: 'stack' });
-    const statusPill = h('span', { class: 'pill ' + (floorplanMode === 'sample' && disc?.isSamplePlan !== false ? 'warn' : 'ok') }, planStatusText);
+    const statusPill = h('span', { class: 'pill ' + (!disc || (floorplanMode === 'sample' && disc.isSamplePlan !== false) ? 'warn' : 'ok') }, planStatusText);
 
     if (starterResult) {
       starterSt.set(`Created ${starterResult.floors} floor(s), ${starterResult.rooms} rooms, ${starterResult.devices} devices`, 'ok');
@@ -773,7 +831,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
       for (const u of uploadedFloors) {
         const matched = u.matchedRooms.length > 0
           ? `Matched ${u.matchedRooms.length} room${u.matchedRooms.length === 1 ? '' : 's'}: ${u.matchedRooms.join(', ')}`
-          : 'Uploaded (no SVG room IDs auto-matched — assign rooms in panel Edit mode)';
+          : 'Uploaded (no SVG room IDs matched; assign rooms in panel Edit mode)';
         uploadedListEl.append(
           h('div', { class: 'player' },
             h('div', { class: 'grow' },
@@ -787,34 +845,45 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     }
     renderUploadedList();
 
-    // Option 1: Starter floor plan (1-click)
-    const starterCard = h('div', { class: 'wiz-opt-card' });
+    // Option 1: Starter floor plan
+    const starterCard = h('div', { class: 'wiz-opt-card', role: 'group', 'aria-label': 'Starter floor plan' });
+    const generate = async () => {
+      confirmBox.hidden = true;
+      selectedOption = 'starter';
+      syncSelected();
+      starterSt.set('Generating starter floor plan...');
+      try {
+        const r = await api('POST', 'floorplans/starter', { replaceSample: true });
+        const floorCount = Array.isArray(r.floors) ? r.floors.length : 1;
+        starterResult = { floors: floorCount, rooms: r.rooms ?? 0, devices: r.devices ?? 0 };
+        floorplanMode = 'starter';
+        if (currentHomeMode === 'rooms') {
+          await api('PUT', 'config', { panel: { homeMode: 'plan' } });
+          currentHomeMode = 'plan';
+          roomsSt.set('');
+        }
+        if (discover) discover.isSamplePlan = false;
+        starterSt.set(`Created ${starterResult.floors} floor(s), ${starterResult.rooms} rooms, ${starterResult.devices} devices`, 'ok');
+        statusPill.className = 'pill ok';
+        statusPill.textContent = `Starter floor plan active (${starterResult.floors} floor${starterResult.floors === 1 ? '' : 's'}, ${starterResult.rooms} rooms)`;
+      } catch (e) {
+        starterSt.set(errMsg(e), 'bad');
+      }
+    };
     const starterBtn = actionBtn(
       'Generate starter floor plan from Home Assistant',
       async () => {
-        selectedOption = 'starter';
-        syncSelected();
-        starterSt.set('Generating starter floor plan...');
-        try {
-          const r = await api('POST', 'floorplans/starter', { replaceSample: true });
-          const floorCount = Array.isArray(r.floors) ? r.floors.length : 1;
-          starterResult = { floors: floorCount, rooms: r.rooms ?? 0, devices: r.devices ?? 0 };
-          floorplanMode = 'starter';
-          if (currentHomeMode === 'rooms') {
-            await api('PUT', 'config', { panel: { homeMode: 'plan' } });
-            currentHomeMode = 'plan';
-            roomsSt.set('');
-          }
-          if (discover) discover.isSamplePlan = false;
-          starterSt.set(`Created ${starterResult.floors} floor(s), ${starterResult.rooms} rooms, ${starterResult.devices} devices`, 'ok');
-          statusPill.className = 'pill ok';
-          statusPill.textContent = `Starter floor plan active (${starterResult.floors} floor${starterResult.floors === 1 ? '' : 's'}, ${starterResult.rooms} rooms)`;
-        } catch (e) {
-          starterSt.set(errMsg(e), 'bad');
-        }
+        if (!hasOwnPlan()) { await generate(); return; }
+        confirmBox.hidden = false;
+        cancelBtn.focus();
       },
       'primary',
       { 'data-testid': 'wiz-fp-starter' },
+    );
+    const cancelBtn = button('Cancel', () => { confirmBox.hidden = true; starterBtn.focus(); });
+    const confirmBox = h('div', { class: 'wiz-tip warn stack', role: 'group', 'aria-label': 'Confirm replacing the floor plan', hidden: true },
+      h('p', {}, (disc ? 'This replaces your current floor plan' : 'The current floor plan could not be checked. If you have your own, this replaces it') + ': placed device positions, doors and windows, and any floor SVG with the same file name. The host keeps .bak copies, but this page cannot restore them.'),
+      h('div', { class: 'row wrap' }, actionBtn('Replace floor plan', generate, 'danger', { 'data-testid': 'wiz-fp-starter-confirm' }), cancelBtn),
     );
     starterCard.append(
       h('div', { class: 'wiz-opt-head' },
@@ -822,10 +891,11 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         h('p', { class: 'hint small' }, 'Builds a clean architectural floor plan for every detected floor with your rooms and initial devices placed automatically.'),
       ),
       h('div', { class: 'row wrap' }, starterBtn, starterSt.el),
+      confirmBox,
     );
 
     // Option 2: Upload custom SVG(s)
-    const uploadCard = h('div', { class: 'wiz-opt-card' });
+    const uploadCard = h('div', { class: 'wiz-opt-card', role: 'group', 'aria-label': 'Upload your own SVG floor plans' });
     const upForm = h('div', { class: 'stack wiz-upload-form', hidden: selectedOption !== 'upload' });
     const upName = h('input', { type: 'text', placeholder: 'Ground Floor', 'data-testid': 'wiz-fp-upload-name' });
     const upLevel = h('input', { type: 'text', inputmode: 'numeric', value: '0', placeholder: '0', 'data-testid': 'wiz-fp-upload-level' });
@@ -852,6 +922,9 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         const fileName = safeSvgName(f.name) || safeSvgName(floorName + '.svg') || 'floor.svg';
         uploadSt.set('Uploading and matching rooms...');
         try {
+          const stored: { name: string }[] = await api('GET', 'floorplans').then(x => x?.files || [], () => []);
+          const clash = stored.find(x => x.name.toLowerCase() === fileName.toLowerCase());
+          if (clash && !confirm(`Replace ${clash.name}?`)) { uploadSt.set('Upload cancelled.'); return; }
           const svgText = await f.text();
           const body: Record<string, unknown> = {
             name: fileName,
@@ -938,7 +1011,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     );
 
     // Option 3: Rooms view for now
-    const roomsCard = h('div', { class: 'wiz-opt-card' });
+    const roomsCard = h('div', { class: 'wiz-opt-card', role: 'group', 'aria-label': 'Rooms view without a floor plan' });
     const roomsBtn = actionBtn(
       'Use Rooms view for now (no floor plan)',
       async () => {
@@ -963,34 +1036,35 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     roomsCard.append(
       h('div', { class: 'wiz-opt-head' },
         h('strong', {}, '3. Use Rooms view for now (no floor plan)'),
-        h('p', { class: 'hint small' }, 'Tablets and phones open straight to your real room cards with lights, thermostats, and media — no floor plan required.'),
+        h('p', { class: 'hint small' }, 'Tablets and phones open straight to your real room cards with lights, thermostats, and media. No floor plan required.'),
       ),
       h('div', { class: 'row wrap' }, roomsBtn, roomsSt.el),
     );
 
     function syncSelected(): void {
-      starterCard.classList.toggle('selected', selectedOption === 'starter');
-      uploadCard.classList.toggle('selected', selectedOption === 'upload');
-      roomsCard.classList.toggle('selected', selectedOption === 'rooms');
+      for (const [card, key] of [[starterCard, 'starter'], [uploadCard, 'upload'], [roomsCard, 'rooms']] as const) {
+        card.classList.toggle('selected', selectedOption === key);
+        if (selectedOption === key) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current');
+      }
     }
     syncSelected();
 
     container.append(
       h('section', { class: 'card stack', 'data-testid': 'wiz-step-floorplan' },
-        h('div', {},
-          h('h2', { class: 'card-title' }, 'Step 4 · Floor Plan'),
-          h('p', { class: 'hint small' }, 'Choose how you want to view your home. You can switch or add floors anytime.'),
-        ),
-        h('div', { class: 'row wrap' }, statusPill, h('span', { class: 'pill' }, floorsDetectedText)),
+        stepHead('Floor Plan', 'Choose how you want to view your home. You can switch or add floors anytime.'),
+        discError
+          ? loadError((haConfigured() ? 'Could not load floors and rooms from Home Assistant: ' : 'Home Assistant is not connected (Step 1), so floors and rooms cannot be detected: ') + discError, () => { void renderStep(true); })
+          : null,
+        h('div', { class: 'row wrap' }, statusPill, floorsDetectedText ? h('span', { class: 'pill' }, floorsDetectedText) : null),
         starterCard,
         uploadCard,
         roomsCard,
-        h('p', { class: 'hint small' }, 'You can refine device positions in the panel\'s Edit mode, and place doors & windows later in Admin → Floor plan.'),
+        h('p', { class: 'hint small' }, 'You can refine device positions in the panel\'s Edit mode, and place doors & windows later in Admin, under Floor plan.'),
         h('div', { class: 'wiz-footer' },
-          h('button', { class: 'btn', type: 'button', onclick: () => { step = 2; void renderStep(); } }, '← Back'),
+          button('Back', () => go(2)),
           h('span', { class: 'grow' }),
-          h('button', { class: 'btn', type: 'button', onclick: () => { step = 4; void renderStep(); } }, 'Skip'),
-          h('button', { class: 'btn primary', type: 'button', 'data-testid': 'wiz-fp-next', onclick: () => { step = 4; void renderStep(); } }, 'Continue →'),
+          button('Skip', () => go(4)),
+          button('Continue', () => go(4), 'primary', { 'data-testid': 'wiz-fp-next' }),
         ),
       ),
     );
@@ -1000,7 +1074,8 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   // Step 5 — Look & Security
   // =========================================================================
   async function renderStep5(container: HTMLElement): Promise<void> {
-    const disc = await ensureDiscover().catch(() => null);
+    let discError = '';
+    const disc = await ensureDiscover().catch(e => { discError = errMsg(e); return null; });
     const hasAlarm = !!disc?.hasAlarm || (connectInfo?.alarms ?? 0) > 0;
     const themeSt = statusLine();
 
@@ -1008,6 +1083,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
     const modeCards: Record<'dark' | 'light', HTMLButtonElement> = {} as any;
 
     async function applyLook(nextStyle: 'glass' | 'studio', nextTheme: 'dark' | 'light'): Promise<void> {
+      const before = { style: currentStyle, theme: currentTheme };
       currentStyle = nextStyle;
       currentTheme = nextTheme;
       syncLookCards();
@@ -1020,7 +1096,11 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         config = r.config;
         themeSt.set('Applied live to this wizard and open panels.', 'ok');
       } catch (e) {
-        themeSt.set(errMsg(e), 'bad');
+        currentStyle = before.style;
+        currentTheme = before.theme;
+        syncLookCards();
+        shell.setPanelTheme(currentStyle, currentTheme);
+        themeSt.set('Theme not saved: ' + errMsg(e), 'bad');
       }
     }
 
@@ -1078,17 +1158,18 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
 
     const finishSt = statusLine();
     const finishBtn = actionBtn(
-      'Finish Setup →',
+      'Finish Setup',
       async () => {
         finishSt.set('Finishing setup...');
         try {
           if (hasAlarm) {
             const r = await api('PUT', 'config', { security: { allowArm, allowDisarm } });
             config = r.config;
+            savedSecurity = `${allowArm},${allowDisarm}`;
           }
-          await api('POST', 'setup/complete');
-          step = 5;
-          await renderStep();
+          // With nothing connected, setup stays open; Step 6 offers to finish it anyway.
+          if (haConfigured()) await api('POST', 'setup/complete');
+          go(5);
         } catch (e) {
           finishSt.set(errMsg(e), 'bad');
         }
@@ -1099,10 +1180,7 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
 
     container.append(
       h('section', { class: 'card stack', 'data-testid': 'wiz-step-look' },
-        h('div', {},
-          h('h2', { class: 'card-title' }, 'Step 5 · Look & Security'),
-          h('p', { class: 'hint small' }, 'Pick the default style and color mode for your panels. Clicking any card previews and saves it live.'),
-        ),
+        stepHead('Look & Security', 'Pick the default style and color mode for your panels. Clicking any card previews and saves it live.'),
         h('div', { class: 'stack' },
           h('div', { class: 'lbl small muted' }, 'Style'),
           h('div', { class: 'wiz-look-grid' }, styleCards.studio, styleCards.glass),
@@ -1113,8 +1191,9 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
         ),
         themeSt.el,
         secCard,
+        !hasAlarm && discError ? loadError('Could not check for an alarm panel, so alarm permissions are not shown: ' + discError, () => { void renderStep(true); }) : null,
         h('div', { class: 'wiz-footer' },
-          h('button', { class: 'btn', type: 'button', onclick: () => { step = 3; void renderStep(); } }, '← Back'),
+          button('Back', () => go(3)),
           h('span', { class: 'grow' }, finishSt.el),
           finishBtn,
         ),
@@ -1123,60 +1202,107 @@ export async function setupWizard(root: HTMLElement, shell: Shell): Promise<void
   }
 
   // =========================================================================
-  // Step 6 — All Set!
+  // Step 6 — summary of what is really set up
   // =========================================================================
   async function renderStep6(container: HTMLElement): Promise<void> {
-    let statusSummary: any = null;
-    try { statusSummary = await api('GET', 'status'); } catch { /* fallback to local state */ }
+    let statusError = '';
+    let discError = '';
+    const [status, disc, session] = await Promise.all([
+      api('GET', 'status').catch(e => { statusError = errMsg(e); return null; }),
+      ensureDiscover().catch(e => { discError = errMsg(e); return null; }),
+      api('GET', 'session').catch(() => null),
+    ]);
 
-    const haVer = connectInfo?.version || discover?.version || '';
-    const haLoc = connectInfo?.location || discover?.location || '';
-    const haText = haVer || haLoc
-      ? [haVer ? `Home Assistant ${haVer}` : 'Home Assistant', haLoc].filter(Boolean).join(' · ')
-      : (config?.ha?.url || 'Configured');
+    const tokenPresent = !!secretsMap['ha-token']?.present;
+    const crestron = config?.source === 'crestron';
+    const healthy = !!status && healthLevel(status.sourceHealth) === 'ok';
+    const connected = crestron ? healthy : !!connectInfo || (tokenPresent && healthy);
+    const unknown = !connected && !status && haConfigured();
 
-    const floorCount = starterResult?.floors ?? (uploadedFloors.length || discover?.floors?.length || 0);
-    const roomCount = statusSummary?.counts?.rooms ?? starterResult?.rooms ?? discover?.areas?.length ?? 0;
-    const speakerCount = speakersConfiguredCount ?? statusSummary?.players ?? playersData?.players?.length ?? 0;
+    const haVer = connectInfo?.version || disc?.version || '';
+    const haLoc = connectInfo?.location || disc?.location || '';
+    const haText = connected
+      ? crestron ? 'Connected (source is Crestron Home)' : ['Connected', haVer ? `Home Assistant ${haVer}` : '', haLoc].filter(Boolean).join(' · ')
+      : unknown ? 'Could not check'
+        : skipped.ha && !tokenPresent ? 'Skipped'
+          : status && tokenPresent ? `Not connected (${status.sourceHealth})` : 'Not connected';
 
+    const floorCount = starterResult?.floors ?? (uploadedFloors.length || disc?.floors?.length || 0);
+    const roomCount: number | undefined = status?.counts?.rooms ?? starterResult?.rooms ?? disc?.areas?.length;
+    const roomText = !connected ? 'Not loaded from Home Assistant'
+      : roomCount === undefined ? 'Could not check'
+        : [floorCount > 0 ? `${floorCount} floor${floorCount === 1 ? '' : 's'}` : '', `${roomCount} room${roomCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+
+    const speakerCount: number | undefined = status?.players ?? speakersConfiguredCount ?? undefined;
+    const speakerText = speakerCount === undefined ? 'Could not check'
+      : speakerCount === 0 && skipped.speakers ? 'Skipped'
+        : `${speakerCount} speaker${speakerCount === 1 ? '' : 's'} configured`;
+
+    const ownPlan = floorplanMode === 'starter' || floorplanMode === 'upload' || disc?.isSamplePlan === false;
     const fpLabel = currentHomeMode === 'rooms'
       ? 'Rooms view (no floor plan)'
       : floorplanMode === 'starter'
         ? 'Generated starter floor plan'
         : floorplanMode === 'upload'
           ? `Uploaded SVG floor plan (${uploadedFloors.length} floor${uploadedFloors.length === 1 ? '' : 's'})`
-          : 'Floor plan view';
+          : disc ? (disc.isSamplePlan ? 'Sample plan' : 'Custom floor plan') : 'Could not check';
 
     const themeLabel = `${currentStyle === 'studio' ? 'Studio' : 'Glass'} · ${currentTheme === 'light' ? 'Light' : 'Dark'}`;
 
-    const checkRow = (label: string, value: string) =>
+    const checkRow = (label: string, value: string, ok: boolean) =>
       h('div', { class: 'wiz-done-row' },
-        h('span', { class: 'pill ok tight' }, '✓'),
+        h('span', { class: 'pill tight ' + (ok ? 'ok' : 'warn'), 'aria-hidden': 'true' }, ok ? '✓' : '!'),
         h('strong', {}, label),
         h('span', { class: 'muted grow' }, value),
       );
 
+    const finishSt = statusLine();
+    const finishAnyway = actionBtn('Mark setup finished anyway', async () => {
+      try {
+        await api('POST', 'setup/complete');
+        finishAnyway.hidden = true;
+        finishSt.set('Setup marked finished. It no longer opens by itself.', 'ok');
+      } catch (e) {
+        finishSt.set(errMsg(e), 'bad');
+      }
+    });
+    finishAnyway.hidden = session?.setupNeeded !== true;
+
+    const failure = statusError || (haConfigured() ? discError : '');
     container.append(
       h('section', { class: 'card stack', 'data-testid': 'wiz-step-done' },
-        h('div', {},
-          h('h2', { class: 'card-title' }, 'All Set!'),
-          h('p', { class: 'hint' }, 'Floorboard is configured and running live. Open the panel on any tablet, phone, or browser.'),
+        stepHead(
+          connected ? 'Ready to use' : unknown ? 'Could not check setup' : 'Setup incomplete',
+          connected
+            ? 'Open the panel on any tablet, phone, or browser.'
+            : 'Home Assistant is not connected, so the panel cannot show your home yet.',
+          'hint',
         ),
+        failure ? loadError('Could not check everything: ' + failure, () => { void renderStep(true); }) : null,
         h('div', { class: 'stack' },
-          checkRow('Home Assistant', haText),
-          checkRow('Floors & rooms', floorCount > 0 ? `${floorCount} floor${floorCount === 1 ? '' : 's'} · ${roomCount} room${roomCount === 1 ? '' : 's'}` : `${roomCount} room${roomCount === 1 ? '' : 's'}`),
-          checkRow('Speakers', `${speakerCount} speaker${speakerCount === 1 ? '' : 's'} configured`),
-          checkRow('Home screen', fpLabel),
-          checkRow('Theme', themeLabel),
+          checkRow('Home Assistant', haText, connected),
+          checkRow('Floors & rooms', roomText, connected && roomCount !== undefined),
+          checkRow('Speakers', speakerText, !!speakerCount),
+          checkRow('Home screen', fpLabel, currentHomeMode === 'rooms' || ownPlan),
+          checkRow('Theme', themeLabel, true),
         ),
         h('div', { class: 'row wrap wiz-done-actions' },
-          h('a', { class: 'btn primary', href: '/', 'data-testid': 'wiz-open-panel' }, 'Open Floorboard Panel'),
+          connected ? null : button('Connect Home Assistant', () => go(0), 'primary'),
+          h('a', { class: 'btn' + (connected ? ' primary' : ''), href: '/', 'data-testid': 'wiz-open-panel' }, 'Open Floorboard Panel'),
           h('a', { class: 'btn', href: '#/floorplan' }, 'Place Doors & Windows'),
           h('a', { class: 'btn', href: '#/overview' }, 'Go to Admin Dashboard'),
+          finishAnyway,
+          finishSt.el,
         ),
       ),
     );
   }
 
-  await renderStep();
+  return {
+    goTo(n: number): Promise<void> {
+      const first = renderSeq === 0;
+      step = n;
+      return renderStep(!first);
+    },
+  };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom, avChoices, isAvRoom, mediaInUse, roomInUse, showAvChooser, tvRemoteAuto, playerPowerOff } from './model';
+import { applyDelta, applySnapshot, emptyModel, fmtTemp, formatTime, interpolatePosition, lightsOn, lightsOnIds, mediaStatus, modeLabel, roomNowPlaying, preferredMedia, roomThermostats, setpointText, stepSetpoint, activePlayers, focusRoom, avChoices, isAvRoom, mediaInUse, roomInUse, showAvChooser, tvRemoteAuto, playerPowerOff, alarmNavLabel } from './model';
+import { planDeviceLabel, planRoomLabel } from './floorplan/a11y';
 import type { Player, Snapshot, Thermostat } from './protocol';
 
 const snap = (): Snapshot => ({
@@ -300,5 +301,26 @@ describe('playerPowerOff', () => {
     expect(playerPowerOff(house([speaker], [off]), off)).toEqual({ rooms: [], stopPlayer: false });
     const idle = player('spk', 'stopped');
     expect(playerPowerOff(house([speaker, tv], [idle]), idle)).toEqual({ rooms: [], stopPlayer: false });
+  });
+});
+
+describe('accessible names', () => {
+  it('puts the alarm state into the Security name', () => {
+    expect(alarmNavLabel([{ state: 'disarmed', online: true }])).toBe('Security');
+    expect(alarmNavLabel([{ state: 'armed_away', online: true }])).toBe('Security, armed away');
+    expect(alarmNavLabel([{ state: 'arming', online: true }])).toBe('Security, arming');
+    expect(alarmNavLabel([{ state: 'pending', online: true }])).toBe('Security, entry delay');
+    expect(alarmNavLabel([{ state: 'armed_home', online: true }, { state: 'triggered', online: true }])).toBe('Security, triggered');
+    expect(alarmNavLabel([{ state: 'triggered', online: false }])).toBe('Security');
+  });
+  it('names plan rooms and devices with their live state', () => {
+    const m = emptyModel();
+    applySnapshot(m, snap());
+    const dev = (kind: 'light' | 'media', name: string, id: number | null) => ({ index: 0, id, map: { kind, name, x: 0, y: 0, floorId: 'f' } });
+    expect(planDeviceLabel(dev('light', 'Under', 6), m)).toBe('Under, on 20%');
+    expect(planDeviceLabel(dev('light', 'Ceiling', 5), m)).toBe('Ceiling, off');
+    expect(planDeviceLabel(dev('media', 'Speaker', 9), m)).toBe('Speaker, on');
+    expect(planDeviceLabel(dev('light', 'Gone', null), m)).toBe('Gone, not found');
+    expect(planRoomLabel('Kitchen', 1, m)).toBe('Kitchen, 1 of 2 lights on');
   });
 });

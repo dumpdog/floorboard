@@ -9,6 +9,7 @@
   import { motionOk } from '../motion';
   import type { Floor, MatchedDevice, MatchedRoom, Opening } from './types';
   import OpeningsLayer from './OpeningsLayer.svelte';
+  import { planDeviceLabel, planRoomLabel } from './a11y';
   import { openingBounds, unitOf, type OpeningMode } from './openings';
 
   interface Props {
@@ -63,6 +64,8 @@
   const floorRooms = $derived(rooms.filter((r) => (r.map.floorId ?? floor.id) === floor.id));
   const floorDevices = $derived(devices.filter((d) => d.map.floorId === floor.id));
   const floorOpenings = $derived(openings.map((o, index) => ({ index, o })).filter((x) => x.o.floorId === floor.id));
+  /** Radius (in a marker's own units) of its invisible hit area: at least 44 px on screen, however small the plan is drawn. */
+  const hitR = $derived(Math.max(22, 22.5 / (Math.min(vw / vb.w, vh / vb.h) * view.s * counter || 1)));
   const unit = $derived(unitOf(parseViewBox(floor.viewBox).w));
 
   export function reset(): void { view = { ...HOME }; }
@@ -129,6 +132,40 @@
     for (const el of planEl?.querySelectorAll('.sel') ?? []) el.classList.remove('sel');
     if (editing && selectedShape) planEl?.querySelector('#' + CSS.escape(selectedShape))?.classList.add('sel');
   });
+
+  // ---- keyboard and screen readers: the room shapes of the drawing become buttons (polygons, devices and openings get theirs in the markup) ----
+  const roomText = (r: MatchedRoom) => planRoomLabel(r.map.roomName ?? 'Room', r.roomId, data);
+  $effect(() => {
+    void svgText;
+    if (!planEl) return;
+    const want = new Map<Element, string>();
+    if (interactive) {
+      for (const r of floorRooms) { const el = shapeOf(r); if (el) want.set(el, roomText(r)); }
+      if (editing) for (const el of planEl.querySelectorAll('.room[id]')) if (!want.has(el)) want.set(el, 'Shape ' + el.id + ', not assigned to a room');
+    }
+    // attributes are only removed from shapes that stopped being buttons, so live updates never drop the focus
+    for (const el of planEl.querySelectorAll('[data-kb]')) if (!want.has(el)) for (const a of ['data-kb', 'tabindex', 'role', 'aria-label']) el.removeAttribute(a);
+    for (const [el, name] of want) { el.setAttribute('data-kb', ''); el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.setAttribute('aria-label', name); }
+  });
+  function key(e: KeyboardEvent) {
+    const hold = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey);
+    if (!interactive || e.repeat || (!hold && e.key !== 'Enter' && e.key !== ' ')) return;
+    const t = e.target as Element;
+    const dev = devOf(t);
+    if (dev !== null) { e.preventDefault(); if (hold || (e.shiftKey && !editing)) onlong?.(dev); else ondevice?.(dev); return; }
+    if (hold) return;
+    const oi = openOf(t);
+    if (oi !== null) {
+      if (!onopening) return;
+      e.preventDefault();
+      const b = t.getBoundingClientRect();
+      onopening(oi, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+      return;
+    }
+    const poly = t.getAttribute('data-poly');
+    if (poly !== null) { e.preventDefault(); onroom?.('poly:' + poly, floorRooms.find((r) => r.index === Number(poly))); return; }
+    if (t.hasAttribute('data-kb')) { e.preventDefault(); onroom?.(t.id, floorRooms.find((r) => r.map.svgId === t.id)); }
+  }
 
   // ---- gestures ----
   const pts = new Map<number, Pt>();
@@ -261,7 +298,8 @@
   const polyBox = (pts: string) => pts.trim().split(/\s+/).map((p) => p.split(',').map(Number));
 </script>
 
-<div class="viewport" role="application" aria-label="Floor plan" class:inert={!interactive} bind:this={vp} bind:clientWidth={vw} bind:clientHeight={vh}
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (pointer gestures pan and zoom; keys act on the focused buttons inside) -->
+<div class="viewport" role="group" aria-label="Floor plan" onkeydown={key} class:inert={!interactive} bind:this={vp} bind:clientWidth={vw} bind:clientHeight={vh}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
   <div class="drift" class:settle={!swiping} style="transform: translateY({swipeDy}px); opacity: {1 - Math.min(Math.abs(swipeDy), 90) / 260}">
   <div class="wrap" class:hasbg={!!floor.image} style="transform: translate({view.x}px, {view.y}px) scale({view.s})">
@@ -274,7 +312,8 @@
       {#each floorRooms as r (r.index)}
         {#if r.map.polygon}
           {@const lv = r.roomId === null ? -1 : roomLevel(roomLights(data, r.roomId))}
-          <polygon class="poly" class:lit={lv >= 0} data-poly={r.index} points={r.map.polygon} style="--lv: {Math.max(0, lv)}"
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (role="button" whenever it has a tabindex) -->
+          <polygon class="poly" class:lit={lv >= 0} data-poly={r.index} tabindex={interactive ? 0 : undefined} role={interactive ? 'button' : undefined} aria-label={interactive ? roomText(r) : undefined} points={r.map.polygon} style="--lv: {Math.max(0, lv)}"
             class:sel={editing && selectedShape === 'poly:' + r.index} />
         {/if}
       {/each}
@@ -305,8 +344,11 @@
         {@const mi = mediaIndicator(med, data.players)}
         {@const th = k === 'thermostat' && d.id !== null ? data.thermostats.find((t) => t.id === d.id) : undefined}
         {@const scene = k === 'scene' && d.id !== null ? data.scenes.find((s) => s.id === d.id) : undefined}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (role="button" whenever it has a tabindex) -->
         <g class="dev" class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
+          tabindex={interactive ? 0 : undefined} role={interactive ? 'button' : undefined} aria-label={interactive ? planDeviceLabel(d, data) : undefined}
           transform="translate({pos.x} {pos.y}) scale({counter})">
+          {#if interactive}<circle class="hit" r={hitR} />{/if}
           {#if k === 'scene'}
             {@const w = chipWidth(d.map.name)}
             <rect class="chip" class:active={scene?.active} x={-w / 2} y="-18" width={w} height="36" rx="18" />
@@ -340,7 +382,16 @@
 </div>
 
 <style>
-  .viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  .viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none;
+    --fp-wall: #dcd9d0; --fp-room: rgba(255,255,255,.035); --fp-line: rgba(255,255,255,.12); --fp-yard: rgba(0,0,0,.16); --fp-foot: rgba(8,10,12,.42);
+    --fp-fixture: rgba(255,255,255,.05); --fp-fixture-line: rgba(255,255,255,.14); --fp-swing: rgba(255,255,255,.22); --fp-door: #20262a; --fp-label: rgba(255,255,255,.45);
+    --fp-poly: rgba(255,255,255,.055); --fp-poly-line: rgba(255,255,255,.16); --fp-mark: rgba(14,17,19,.9); --fp-mark-line: rgba(255,255,255,.14); --fp-chip-line: rgba(255,255,255,.16);
+    --fp-ic: rgba(255,255,255,.6); --fp-mark-ink: #fff; --fp-halo: #0e1113; --fp-off-line: rgba(255,255,255,.2); --fp-glow: var(--lightglow); }
+  :global(html[data-theme="light"]) .viewport {
+    --fp-wall: #3a4046; --fp-room: rgba(255,255,255,.6); --fp-line: rgba(0,0,0,.18); --fp-yard: rgba(0,0,0,.05); --fp-foot: rgba(255,255,255,.4);
+    --fp-fixture: rgba(0,0,0,.05); --fp-fixture-line: rgba(0,0,0,.18); --fp-swing: rgba(0,0,0,.24); --fp-door: #e6eaee; --fp-label: #49525a;
+    --fp-poly: rgba(255,255,255,.5); --fp-poly-line: rgba(0,0,0,.2); --fp-mark: #fff; --fp-mark-line: rgba(0,0,0,.24); --fp-chip-line: rgba(0,0,0,.24);
+    --fp-ic: #49525a; --fp-mark-ink: #1b2024; --fp-halo: #fff; --fp-off-line: rgba(0,0,0,.2); --fp-glow: #b97d0a; }
   .viewport.inert { pointer-events: none; }
   .drift { position: absolute; inset: 0; will-change: transform; }
   .drift.settle { transition: transform .18s ease-out, opacity .18s ease-out; }
@@ -351,50 +402,55 @@
   .plan :global(svg) { display: block; width: 100%; height: 100%; }
   .plan :global(.room), .plan :global(rect), .plan :global(polygon), .plan :global(path) { pointer-events: all; }
   /* the shipped line plan, restyled: dim floors, light walls (reference 01) */
-  .plan :global(.room) { fill: rgba(255,255,255,.035); stroke: rgba(255,255,255,.12); stroke-width: 3; }
+  .plan :global(.room) { fill: var(--fp-room); stroke: var(--fp-line); stroke-width: 3; }
   .plan :global(:where(svg:has(#walls)) .room) { stroke: none; }
-  .plan :global(.room.yard) { fill: rgba(0,0,0,.16); stroke: rgba(255,255,255,.12); }
-  .plan :global(.foot) { fill: rgba(8,10,12,.42); }
-  .plan :global(#walls) { stroke: #dcd9d0; stroke-width: 10; }
+  .plan :global(.room.yard) { fill: var(--fp-yard); stroke: var(--fp-line); }
+  .plan :global(.foot) { fill: var(--fp-foot); }
+  .plan :global(#walls) { stroke: var(--fp-wall); stroke-width: 10; }
   .plan :global(.doors), .plan :global(.labels), .plan :global(text), .plan :global(line) { pointer-events: none; }
   /* drawn layers (fixtures, door swings, icons, light markers) never take taps; the rooms under them do */
   .plan :global(#fixtures *), .plan :global(#doors *), .plan :global(#icons *), .plan :global(#light-spots *), .plan :global(#walls *) { pointer-events: none; }
-  .plan :global(.fixture) { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.14); }
-  .plan :global(.swings) { stroke: rgba(255,255,255,.22); }
-  .plan :global(.doors) { stroke: #20262a; stroke-width: 14; }
-  .plan :global(.labels) { fill: rgba(255,255,255,.45); font-family: var(--font); font-size: 22px; }
+  .plan :global(.fixture) { fill: var(--fp-fixture); stroke: var(--fp-fixture-line); }
+  .plan :global(.swings) { stroke: var(--fp-swing); }
+  .plan :global(.doors) { stroke: var(--fp-door); stroke-width: 14; }
+  .plan :global(.labels) { fill: var(--fp-label); font-family: var(--font); font-size: 22px; }
   .plan :global(.sel) { stroke: var(--accent); stroke-width: 8; }
   /* with a background picture the drawing only carries the hit areas */
   .hasbg .plan :global(.room), .hasbg .plan :global(.foot) { fill: transparent; stroke: transparent; }
   .hasbg .plan :global(#walls), .hasbg .plan :global(#doors), .hasbg .plan :global(.labels), .hasbg .plan :global(#outside) { display: none; }
-  .poly { pointer-events: all; fill: rgba(255,255,255,.055); stroke: rgba(255,255,255,.16); stroke-width: 3; }
+  .poly { pointer-events: all; fill: var(--fp-poly); stroke: var(--fp-poly-line); stroke-width: 3; }
   .hasbg .poly { fill: transparent; stroke: transparent; }
-  .poly.lit { fill: rgba(255,231,163,.10); stroke: var(--lightglow); stroke-opacity: .55; stroke-width: 3; }
+  .poly.lit { fill: rgba(255,231,163,.10); stroke: var(--fp-glow); stroke-opacity: .55; stroke-width: 3; }
   .poly.sel { stroke: var(--accent); }
   /* room glow: filled outline + a wide soft stroke + a crisp edge; no filters */
   .glow-soft, .glow-edge { pointer-events: none; stroke-linejoin: round; }
-  .glow-soft { fill: var(--lightglow); fill-opacity: calc(.06 + .08 * var(--lv)); stroke: var(--lightglow); stroke-width: 22; stroke-opacity: calc(.04 + .06 * var(--lv)); }
+  .glow-soft { fill: var(--fp-glow); fill-opacity: calc(.06 + .08 * var(--lv)); stroke: var(--fp-glow); stroke-width: 22; stroke-opacity: calc(.04 + .06 * var(--lv)); }
   .room-sel { pointer-events: none; fill: var(--accent-soft); stroke: var(--accent); stroke-width: 6; stroke-linejoin: round; }
   .glow-motion { pointer-events: none; fill: var(--glow); fill-opacity: .14; stroke: var(--glow); stroke-width: 3; stroke-opacity: .6; stroke-linejoin: round; }
-  .glow-edge { fill: none; stroke: var(--lightglow); stroke-width: 3; stroke-opacity: .55; }
+  .glow-edge { fill: none; stroke: var(--fp-glow); stroke-width: 3; stroke-opacity: .55; }
   .dev { pointer-events: all; cursor: pointer; }
   .dev.missing { opacity: .4; }
+  .dev .hit { fill: transparent; }
   .glow { fill: url(#hpglow); }
-  .bg { fill: rgba(14,17,19,.9); stroke: rgba(255,255,255,.14); stroke-width: 2; }
-  .bg.lit { stroke: var(--lightglow); stroke-opacity: .7; stroke-width: 2.5; }
+  .bg { fill: var(--fp-mark); stroke: var(--fp-mark-line); stroke-width: 2; }
+  .bg.lit { stroke: var(--fp-glow); stroke-opacity: .7; stroke-width: 2.5; }
   .bg.on { stroke: var(--accent); }
   .picked .bg, .picked .chip { stroke: var(--accent); stroke-width: 4; }
-  .ic { fill: none; stroke: rgba(255,255,255,.6); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  .ic.lit { stroke: var(--lightglow); }
+  .ic { fill: none; stroke: var(--fp-ic); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .ic.lit { stroke: var(--fp-glow); }
   .ic.on { stroke: var(--glow); }
-  .playing { fill: var(--ok); stroke: #0e1113; stroke-width: 2; }
-  .chip { fill: rgba(14,17,19,.9); stroke: rgba(255,255,255,.16); stroke-width: 2; }
+  .playing { fill: var(--ok); stroke: var(--fp-halo); stroke-width: 2; }
+  .chip { fill: var(--fp-mark); stroke: var(--fp-chip-line); stroke-width: 2; }
   .chip.active { stroke: var(--glow); }
-  .chip-t { fill: #fff; font-size: 16px; font-family: var(--font); pointer-events: none; }
-  .tbadge { fill: rgba(14,17,19,.9); stroke: var(--glow); stroke-width: 1.5; pointer-events: none; }
-  .tbadge.offline { stroke: rgba(255,255,255,.2); opacity: .6; }
-  .tbadge-t { fill: #fff; font-size: 14px; font-family: var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
+  .chip-t { fill: var(--fp-mark-ink); font-size: 16px; font-family: var(--font); pointer-events: none; }
+  .tbadge { fill: var(--fp-mark); stroke: var(--glow); stroke-width: 1.5; pointer-events: none; }
+  .tbadge.offline { stroke: var(--fp-off-line); opacity: .6; }
+  .tbadge-t { fill: var(--fp-mark-ink); font-size: 14px; font-family: var(--font); font-variant-numeric: tabular-nums; pointer-events: none; }
   .badge { pointer-events: none; }
-  .badge-bg { fill: rgba(14,17,19,.9); stroke: var(--glow); stroke-width: 1.5; }
+  .badge-bg { fill: var(--fp-mark); stroke: var(--glow); stroke-width: 1.5; }
   .badge .ic { stroke: var(--glow); }
+  /* keyboard focus on the plan: a thick accent ring on the shape itself */
+  .plan :global([data-kb]:focus-visible), .poly:focus-visible { outline: none; stroke: var(--accent) !important; stroke-width: 9 !important; }
+  .dev:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .dev:focus-visible .bg, .dev:focus-visible .chip { stroke: var(--accent); stroke-width: 5; stroke-opacity: 1; }
 </style>

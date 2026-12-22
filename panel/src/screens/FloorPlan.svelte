@@ -58,8 +58,9 @@
   }
   // Page Up / Down and the arrow keys change floor (not while typing, with a popup open or with a modifier held)
   function onkey(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || ui.popup || !multi) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || ui.popup || !multi) return;
     const el = e.target as HTMLElement | null;
+    if (el?.closest('[role="slider"]')) return;
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
     const dir: Dir | null = e.key === 'PageUp' || e.key === 'ArrowUp' ? 'up' : e.key === 'PageDown' || e.key === 'ArrowDown' ? 'down' : null;
     if (!dir) return;
@@ -115,6 +116,15 @@
     } catch { /* ignore */ }
     note = 'Exported floorplan.json (downloaded' + (copied ? ' and copied' : '') + ').';
   }
+  // Discarding a draft cannot be undone, so it takes a second tap.
+  let confirming = $state(false);
+  $effect(() => { void floorplan.editing; void floorplan.edited; confirming = false; });
+  function discard() {
+    if (floorplan.edited && !confirming) { confirming = true; return; }
+    confirming = false; void resetDefault();
+  }
+  const focusNow = (node: HTMLElement) => { node.focus({ preventScroll: true }); };
+  function retry() { floorplan.error = ''; if (doc && floor) void floorplan.ensureSvg(floor.svg); else void floorplan.load(); }
   async function resetDefault() { await floorplan.resetToDefault(); selDev = null; selShape = null; note = floorplan.source === 'host' ? 'Back to the plan saved on the host.' : 'Back to the shipped floorplan.json.'; }
   async function saveToHost() {
     note = 'Saving to the host...';
@@ -127,7 +137,7 @@
 
 <div class="fp">
   {#if floorplan.error && !doc}
-    <div class="card empty">Floor plan could not be loaded: {floorplan.error}</div>
+    <div class="card empty">Floor plan could not be loaded: {floorplan.error}<button class="btn retry" onclick={retry}>Retry</button></div>
   {:else if !doc || !floor}
     <div class="card empty">Loading the floor plan...</div>
   {:else}
@@ -151,7 +161,7 @@
             <div class="slide" in:fly={{ y: floorplan.slide * 140, duration: floorSlideMs() }} out:fly={{ y: -floorplan.slide * 140, duration: floorSlideMs() }}
               onoutrostart={(e) => { (e.currentTarget as HTMLElement).style.pointerEvents = 'none'; }}>
               {#if floorplan.svgs[floor.svg] === undefined}
-                <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}</div>
+                <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}{#if floorplan.error}<button class="btn retry" onclick={retry}>Retry</button>{/if}</div>
               {:else}
                 <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []} openings={doc.openings ?? []} openingMode="home"
                   {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
@@ -171,7 +181,17 @@
           <div class="sect actions">
             <button class="btn primary" disabled={!store.online || floorplan.saving} onclick={saveToHost}><Icon name="download" />{floorplan.saving ? 'Saving...' : 'Save to host'}</button>
             <button class="btn" onclick={exportJson}><Icon name="download" />Export floorplan.json</button>
-            <button class="btn" onclick={resetDefault}>{floorplan.stale ? 'Discard edits and load the newer plan' : 'Discard edits'}</button>
+            {#if confirming}
+              <div class="confirm" role="group" aria-label="Confirm discard">
+                <span class="small">Discard your unsaved changes to the plan? This cannot be undone.</span>
+                <div class="chips">
+                  <button class="btn" onclick={discard}>{floorplan.stale ? 'Discard and load the newer plan' : 'Discard changes'}</button>
+                  <button class="btn primary" use:focusNow onclick={() => (confirming = false)}>Keep editing</button>
+                </div>
+              </div>
+            {:else}
+              <button class="btn" onclick={discard}>{floorplan.stale ? 'Discard edits and load the newer plan' : 'Discard edits'}</button>
+            {/if}
             {#if note}<span class="hint small">{note}</span>{/if}
           </div>
 
@@ -200,9 +220,9 @@
             <b>Add to plan</b>
             {#if free}
               {#if free.lights.length + free.media.length + free.scenes.length + free.thermostats.length === 0}<span class="hint small">Everything is placed.</span>{/if}
-              <div class="kinds" role="tablist" aria-label="Kind">
+              <div class="kinds" role="group" aria-label="Kind">
                 {#each [['light', 'Lights', 'bulb'], ['media', 'Media', 'speaker'], ['thermostat', 'Climate', 'thermo'], ['scene', 'Scenes', 'scene']] as [k, label, icon] (k)}
-                  <button class="kind" role="tab" aria-selected={addKind === k} class:on={addKind === k} onclick={() => (addKind = k as AddKind)}><Icon name={icon} size="sm" />{label}<span class="n">{addCounts[k as AddKind]}</span></button>
+                  <button class="kind" aria-pressed={addKind === k} class:on={addKind === k} onclick={() => (addKind = k as AddKind)}><Icon name={icon} size="sm" />{label}<span class="n">{addCounts[k as AddKind]}</span></button>
                 {/each}
               </div>
               <input class="filter" type="search" placeholder="Filter by name or room" aria-label="Filter by name or room" bind:value={addQuery} />
@@ -244,16 +264,19 @@
   :global(html.lowpower) .flabel { animation: none; }
   .vwrap.reserve .slides { margin-right: 64px; }
   .vwrap { position: relative; flex: 1; min-width: 0; display: flex; padding: 8px 8px 8px 0; }
-  .edit { width: 340px; flex: none; overflow-y: auto; margin: 8px 64px 8px 0; background: rgba(30,35,38,.94); }
+  .edit { width: 340px; flex: none; overflow-y: auto; margin: 8px 64px 8px 0; color: var(--ink); background: linear-gradient(var(--popup), var(--popup)), var(--canvas); box-shadow: inset 0 0 0 1px var(--glass-edge); }
   .sect { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--hairline); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .chips .btn { min-height: 44px; }
   .warns { margin: 0; padding-left: 18px; color: var(--warn); font-size: var(--fs-small); }
   /* Save stays in view above the long Add to plan list */
-  .edit .actions { position: sticky; top: -16px; z-index: 2; padding: 10px 0; margin-top: -4px; background: rgb(30,35,38); box-shadow: 0 8px 12px -6px rgba(0,0,0,.5); }
-  .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 14px; background: rgba(255,255,255,.06); }
+  .edit .actions { position: sticky; top: -16px; z-index: 2; padding: 10px 0; margin-top: -4px; background: linear-gradient(var(--popup), var(--popup)), var(--canvas); box-shadow: 0 8px 12px -8px rgba(0,0,0,.4); }
+  .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 14px; background: var(--input); }
   .kind { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 12px; }
-  .kind.on { background: rgba(255,255,255,.16); font-weight: 600; }
-  .kind .n { font-size: 11px; opacity: .6; }
-  .filter { width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: rgba(255,255,255,.08); color: inherit; font: inherit; }
+  .kind.on { background: var(--btn-hover); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 600; }
+  .kind .n { font-size: 11px; opacity: .8; }
+  .filter { width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--input); color: inherit; font: inherit; }
+  .confirm { display: flex; flex-direction: column; gap: var(--s2); }
+  .retry { margin-left: var(--s3); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .flabel { animation: none; } }
 </style>

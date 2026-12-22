@@ -8,13 +8,13 @@
   let { switchOnly = false }: { switchOnly?: boolean } = $props();
   const page = $derived(store.route.page);
   const home = $derived(page === 'home' || page === 'room' || page === 'floorplan');
-  const TITLES: Record<string, string> = { devices: 'House', media: 'Media', climate: 'Climate', security: 'Security', status: 'Status' };
+  const TITLES: Record<string, string> = { devices: 'Devices', media: 'Media', climate: 'Climate', security: 'Security', status: 'Status' };
 </script>
 <header class="pbar" class:so={switchOnly}>
   {#if home}
-    <div class="vs" role="tablist" aria-label="Home view">
-      <button class="vsb" role="tab" aria-selected={ui.homeView === 'rooms'} class:active={ui.homeView === 'rooms'} onclick={() => ui.setHomeView('rooms')}>Rooms</button>
-      <button class="vsb" role="tab" aria-selected={ui.homeView === 'plan'} class:active={ui.homeView === 'plan'} onclick={() => ui.setHomeView('plan')}>Plan</button>
+    <div class="vs" role="group" aria-label="Home view">
+      <button class="vsb" aria-pressed={ui.homeView === 'rooms'} class:active={ui.homeView === 'rooms'} onclick={() => ui.setHomeView('rooms')}>Rooms</button>
+      <button class="vsb" aria-pressed={ui.homeView === 'plan'} class:active={ui.homeView === 'plan'} onclick={() => ui.setHomeView('plan')}>Plan</button>
     </div>
   {:else}
     <h1>{TITLES[page] ?? ''}</h1>

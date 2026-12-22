@@ -1,5 +1,6 @@
 import { groupMembers, zonesFor } from './zones';
 import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, Thermostat, Weather } from './protocol';
+import { alarmLook, securityLevel } from './security';
 
 export interface ModelData {
   loaded: boolean;
@@ -243,4 +244,14 @@ export function focusRoom(m: ModelData, last: number | null): number | null {
   let best: number | null = null, on = -1;
   for (const r of m.rooms) { const l = lightsOn(m, r.id); if (r.name !== 'Unassigned' && l.total > 0 && l.on > on) { best = r.id; on = l.on; } }
   return best;
+}
+
+/** Accessible name of the Security navigation button: the alarm state is never shown by the dot alone. */
+export function alarmNavLabel(alarms: Pick<Alarm, 'state' | 'online'>[]): string {
+  const level = securityLevel(alarms);
+  if (level === 'none') return 'Security';
+  if (level === 'triggered') return 'Security, triggered';
+  const looks = alarms.filter((a) => a.online).map((a) => alarmLook(a.state));
+  const look = looks.find((l) => (level === 'armed' ? l.armed : l.busy));
+  return 'Security, ' + (look?.label.toLowerCase() ?? level);
 }

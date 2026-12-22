@@ -76,4 +76,5 @@
   .menu button[aria-checked="true"] { color: var(--accent); }
   .menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   @keyframes menu-in { from { opacity: 0; transform: scale(.94); } }
+  @media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
 </style>

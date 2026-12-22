@@ -1,5 +1,5 @@
-import Foundation
 import FloorboardCore
+import UIKit
 
 /// What the app remembers on the phone. Nothing here is secret.
 @MainActor enum Settings {
@@ -14,9 +14,11 @@ import FloorboardCore
         get { store.bool(forKey: "keepAwake") }
         set { store.set(newValue, forKey: "keepAwake") }
     }
-    /// The panel's last theme, so the app starts in the right colours.
-    static var dark: Bool {
-        get { store.object(forKey: "dark") as? Bool ?? true }
+    /// The panel's last theme, so the app starts in the right colours. Nil until the panel has sent one.
+    static var dark: Bool? {
+        get { store.object(forKey: "dark") as? Bool }
         set { store.set(newValue, forKey: "dark") }
     }
+    /// `.unspecified` follows the system.
+    static var theme: UIUserInterfaceStyle { dark.map { $0 ? .dark : .light } ?? .unspecified }
 }

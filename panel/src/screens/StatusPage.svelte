@@ -37,8 +37,8 @@
   <div class="card-title">Connection</div>
   <div class="kv">
     <span>Host</span><span><span class="pill {store.online ? 'ok' : 'bad'}"><span class="dot"></span>{store.online ? 'Online' : 'Offline'}</span></span>
-    <span>Transport</span><span>{store.transportLabel}</span>
-    <span>Sequence</span><span class="mono">{d.seq}</span>
+    <span>Connection</span><span>{store.transportLabel}</span>
+    <span>Sync seq</span><span class="mono">{d.seq}</span>
     <span>Last message</span><span>{ago} ({store.messages} received)</span>
     <span>Model</span><span>{d.rooms.length} rooms, {d.lights.length} lights, {d.scenes.length} scenes, {d.media.length} media rooms, {d.thermostats.length} thermostats, {d.players.length} players</span>
   </div>
@@ -78,7 +78,7 @@
   <div class="hint small">Plain dim instead of blur behind popups, no animation. Automatic when the browser prefers reduced motion ({ui.lowPower ? 'on now' : 'off now'}).</div>
   <div class="seg" role="group" aria-label="Low-power mode">
     {#each [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Always off']] as const as [v, label] (v)}
-      <button class="chip" class:active={ui.lowPowerSetting === v} onclick={() => ui.setLowPower(v)}>{label}</button>
+      <button class="chip" class:active={ui.lowPowerSetting === v} aria-pressed={ui.lowPowerSetting === v} onclick={() => ui.setLowPower(v)}>{label}</button>
     {/each}
   </div>
 </section>

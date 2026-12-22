@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark app theme; the panel draws everything, so the bars are transparent (edge to edge) and their icons are light. -->
-    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+    <!-- DayNight, so the WebView's prefers-color-scheme follows the system. The bars are transparent (edge to edge); MainActivity sets their icons. -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/fb_canvas</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

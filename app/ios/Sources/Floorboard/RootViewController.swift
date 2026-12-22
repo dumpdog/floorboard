@@ -35,7 +35,9 @@ final class RootViewController: UIViewController {
 
     private func connect(_ host: String) {
         connecting?.cancel()
-        show(UIHostingController(rootView: ConnectingView(host: HostAddress.display(host))), .connecting)
+        show(UIHostingController(rootView: ConnectingView(
+            host: HostAddress.display(host),
+            change: { [weak self] in self?.openSetup() })), .connecting)
         connecting = Task { [weak self] in
             // the first attempt can fail just because Wi-Fi is still coming up
             var problem = await Network.problem(host)

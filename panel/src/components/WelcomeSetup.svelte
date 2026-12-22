@@ -20,9 +20,8 @@
       Your Floorboard host is running, and ready to connect to Home Assistant.
     </p>
 
-    <div class="welcome-steps" aria-label="Setup overview (~2 minutes)">
-      <div class="welcome-meta">Guided setup takes about 2 minutes</div>
-      <ol class="step-list">
+    <div class="welcome-steps">
+      <ol class="step-list" aria-label="Setup wizard steps">
         <li>
           <span class="step-num" aria-hidden="true">1</span>
           <div>
@@ -33,15 +32,36 @@
         <li>
           <span class="step-num" aria-hidden="true">2</span>
           <div>
-            <strong>Pick speakers &amp; floor plan</strong>
-            <span class="step-desc">Choose speakers, generate a single or multi-floor plan, upload SVGs, or start in Rooms view.</span>
+            <strong>Check rooms</strong>
+            <span class="step-desc">Review the floors and rooms found, and hide entities you do not want.</span>
           </div>
         </li>
         <li>
           <span class="step-num" aria-hidden="true">3</span>
           <div>
-            <strong>Choose your theme</strong>
-            <span class="step-desc">Pick Studio or Glass in Dark or Light mode, and configure alarm permissions.</span>
+            <strong>Choose speakers</strong>
+            <span class="step-desc">Pick the speakers and link TV Now Playing.</span>
+          </div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">4</span>
+          <div>
+            <strong>Set up a floor plan</strong>
+            <span class="step-desc">Generate a starter plan, upload SVGs, or use Rooms view.</span>
+          </div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">5</span>
+          <div>
+            <strong>Pick the look</strong>
+            <span class="step-desc">Studio or Glass, Dark or Light, and alarm permissions if you have an alarm.</span>
+          </div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">6</span>
+          <div>
+            <strong>Review</strong>
+            <span class="step-desc">See what is connected and open the panel.</span>
           </div>
         </li>
       </ol>
@@ -94,7 +114,7 @@
     width: 100%;
     overflow-y: auto;
     display: grid;
-    place-items: center;
+    place-items: safe center;
     padding:
       calc(24px + env(safe-area-inset-top, 0px))
       calc(20px + env(safe-area-inset-right, 0px))
@@ -166,13 +186,6 @@
     background: #FFFFFF;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
   }
-  .welcome-meta {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
   .step-list {
     margin: 0;
     padding: 0;
@@ -196,7 +209,7 @@
     font-size: 13px;
     font-weight: 600;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--ink);
     margin-top: 1px;
   }
   .step-list strong {
@@ -244,11 +257,8 @@
   .welcome-secondary {
     width: 100%;
     background: transparent;
-    color: var(--muted);
-    box-shadow: inset 0 0 0 1px var(--glass-edge);
-  }
-  .welcome-secondary:hover {
     color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--glass-edge);
   }
   @media (max-width: 520px) {
     .welcome-card {

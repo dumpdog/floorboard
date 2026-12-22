@@ -34,7 +34,10 @@
   function back(): void { if (!busy) code = keypadBackspace(code); }
   function onText(e: Event): void { code = (e.currentTarget as HTMLInputElement).value; error = ''; }
   function onKey(e: KeyboardEvent): void {
-    if (e.key === 'Enter') { e.preventDefault(); void submit(); }
+    if (e.key === 'Enter') {
+      if ((e.target as HTMLElement | null)?.closest('button')) return;   // Enter on a focused key presses that key
+      e.preventDefault(); void submit();
+    }
     else if (numeric && /^[0-9]$/.test(e.key)) digit(e.key);
     else if (numeric && e.key === 'Backspace') back();
   }
@@ -77,4 +80,5 @@
   .wide { width: 100%; }
   .shake { animation: shake .4s; }
   @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+  @media (prefers-reduced-motion: reduce) { .shake { animation: none; } .key { transition: none; } }
 </style>

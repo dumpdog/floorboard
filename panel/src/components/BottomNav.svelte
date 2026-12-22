@@ -6,6 +6,7 @@
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { securityLevel } from '../lib/security';
+  import { alarmNavLabel } from '../lib/model';
   import { navItems, rowOverflows, scrollEdges, scrollTargetFor } from '../lib/nav';
 
   const d = $derived(store.data);
@@ -13,6 +14,7 @@
   const active = $derived(route.page === 'room' || route.page === 'floorplan' ? 'home' : route.page);
   const items = $derived(navItems(d));
   const secLevel = $derived(securityLevel(d.alarms));
+  const secName = $derived(alarmNavLabel(d.alarms));
   let row: HTMLDivElement | undefined = $state();
   let edges = $state({ start: false, end: false });
   let scrolls = $state(false);   // true only when the items do not fit and the row has to scroll
@@ -34,8 +36,8 @@
 <nav class="bnav glass" aria-label="Pages">
   <div class="row" bind:this={row} class:fs={edges.start} class:fe={edges.end} onscroll={update}>
     {#each items as it (it.page)}
-      <button class="bi" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => store.go({ page: it.page })}>
-        <span class="ic"><Icon name={it.icon} />{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}</span>
+      <button class="bi" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} aria-label={it.page === 'security' ? secName : undefined} onclick={() => store.go({ page: it.page })}>
+        <span class="ic"><Icon name={it.icon} />{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-hidden="true"></i>{/if}</span>
         <span class="bl">{it.label}</span>
       </button>
     {/each}

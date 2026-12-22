@@ -55,6 +55,13 @@
     nowMs = Date.now();
     pop = { index, x: Math.min(Math.max(at.x - r.left, 130), Math.max(130, r.width - 130)), y: at.y - r.top };
   }
+  // the popover takes the focus, Escape closes it, and focus goes back to the opening it came from
+  function popFocus(node: HTMLElement) {
+    const back = document.activeElement as HTMLElement | null;
+    node.focus({ preventScroll: true });
+    return { destroy() { if (node.contains(document.activeElement) || document.activeElement === document.body) back?.focus?.({ preventScroll: true }); } };
+  }
+  function onkey(e: KeyboardEvent) { if (e.key === 'Escape' && pop && !ui.popup) pop = null; }
   function goFloor(id: string) { if (floorplan.setFloor(id)) pop = null; }
   function step(dir: Dir) { const n = floorplan.neighbour(dir); if (n) goFloor(n.id); }
   const canGo = $derived({ up: !!floorplan.neighbour('up'), down: !!floorplan.neighbour('down') });
@@ -95,6 +102,8 @@
     try { await store.alarmDisarm(id); } catch (e) { alarmErr[id] = e instanceof Error ? e.message : String(e); } finally { busyAlarm = null; }
   }
 </script>
+
+<svelte:window onkeydown={onkey} />
 
 <div class="page-head"><h1>Security</h1></div>
 
@@ -176,8 +185,8 @@
         {/if}
         {#if multi}<div class="indwrap"><FloorIndicator {items} onpick={goFloor} /></div>{/if}
         {#if pop && popOpening}
-          <div class="pop glass-flat" role="dialog" aria-label="Opening" data-testid="opening-popover" style="left: {pop.x}px; top: {pop.y}px">
-            <button class="x" aria-label="Close" onclick={() => { pop = null; }}>x</button>
+          <div class="pop glass-flat" role="dialog" aria-label="Opening" data-testid="opening-popover" tabindex="-1" use:popFocus style="left: {pop.x}px; top: {pop.y}px">
+            <button class="x" aria-label="Close" onclick={() => { pop = null; }}><Icon name="close" size="sm" /></button>
             <b>{popOpening.label || popSensor?.name || popOpening.sensor || TYPE_LABEL[popOpening.type]}</b>
             <span class="pst st-{popState}">{popStateText}</span>
             <span class="hint small">{TYPE_LABEL[popOpening.type]}{popRoom ? ' · ' + popRoom : ''}</span>
@@ -196,7 +205,7 @@
         {#each sensors as s (s.id)}
           <div class="sen glass-flat" class:active={s.online && s.on} class:loud={s.online && s.on && sensorLoud(s)} class:off={!s.online} data-testid="sensor-row">
             <Icon name={sensorIcon(s.class)} />
-            <span class="sname"><b>{s.name}</b><span class="hint small">{roomOf(s)}</span></span>
+            <span class="sname"><b title={s.name}>{s.name}</b><span class="hint small">{roomOf(s)}</span></span>
             <span class="sword">{sensorState(s)}</span>
           </div>
         {/each}
@@ -233,9 +242,9 @@
   .cap { display: flex; flex-direction: column; padding: 8px 14px 10px; min-height: 56px; }
   .cap b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--s2); }
-  .sen { min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: 0 var(--s4); border-radius: 18px; }
+  .sen { min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: 6px var(--s4); border-radius: 18px; }
   .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .sname b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sname b { font-weight: 400; line-height: 1.25; overflow-wrap: anywhere; }
   .sword { font-weight: 500; color: var(--muted); flex: none; white-space: nowrap; }
   .sen.active .sword, .sen.active :global(.icon) { color: var(--warn); }
   .sen.loud { background: var(--danger-soft); }
@@ -249,8 +258,8 @@
   .ph2 { margin: auto; }
   .indwrap { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 2; }
   .pop { position: absolute; z-index: 3; width: 240px; transform: translate(-50%, 12px); display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--popup, #2f3438); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 10px 30px rgba(0,0,0,.4); }
-  .pop b { font-weight: 500; padding-right: 22px; }
-  .pop .x { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 15px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+  .pop b { font-weight: 500; padding-right: 36px; min-height: 24px; }
+  .pop .x { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; border: 0; border-radius: 22px; display: grid; place-items: center; padding: 0; background: none; color: var(--muted); cursor: pointer; }
   .pst { font-weight: 500; color: var(--ok); }
   .pst.st-open { color: var(--warn); } .pst.st-armed-open { color: var(--danger); } .pst.st-offline, .pst.st-unlinked { color: var(--muted); }
   @media (max-width: 640px) { .fpbox { height: 45vh; min-height: 280px; } }
@@ -258,4 +267,6 @@
   .help p, .help ul { margin: 0; color: var(--muted); }
   .help ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
   .help b { color: var(--ink); font-weight: 500; }
+  :global(html[data-theme="light"]) .lg:not(.closed):not(.open):not(.armed) { background: rgba(21,22,24,.45); }
+  @media (prefers-reduced-motion: reduce) { .pulse .adot { animation: none; } }
 </style>

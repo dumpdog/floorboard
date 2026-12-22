@@ -44,14 +44,15 @@
     <div class="rooms" data-testid="rooms">
       {#each g.items as x (x.r.id)}
         <div class="rc" class:lit={x.on > 0} data-testid="room-card">
-          <button class="open" aria-label="{x.r.name}, {x.total === 0 ? 'no lights' : x.on + ' of ' + x.total + ' lights on'}. Open room" onclick={() => ui.open({ t: 'room', roomId: x.r.id })}>
-            <span class="nm">{x.r.name}</span>
+          <button class="open" onclick={() => ui.open({ t: 'room', roomId: x.r.id })}>
+            <span class="nm" title={x.r.name}>{x.r.name}</span>
             <span class="meta">
               {#if x.total > 0}<span class="m" class:on={x.on > 0}><Icon name="bulb" size="sm" />{x.on > 0 ? x.on + ' of ' + x.total + ' on' : 'Lights off'}</span>{/if}
               {#if x.media > 0 && !x.np}<span class="m"><Icon name="speaker" size="sm" />Media off</span>{/if}
               {#if x.thermo}<span class="m"><Icon name="thermo" size="sm" />{fmtTemp(x.thermo.currentTemp, x.thermo.units)}</span>{/if}
             </span>
             {#if x.np}<span class="np"><Icon name="media" size="sm" /><span class="npt">{x.np.title}{#if x.np.subtitle && x.np.subtitle !== x.np.title}<i> · {x.np.subtitle}</i>{/if}</span></span>{/if}
+            <span class="sr-only">Open room</span>
           </button>
           {#if x.on > 0}
             <button class="off" aria-label="Turn off all lights in {x.r.name}" disabled={!store.online} onclick={() => store.roomLightsOff(x.r.id)}><Icon name="power" size="sm" /></button>
@@ -62,8 +63,8 @@
     {/each}
   {/if}
   {#if w}
-    <button class="wl" data-testid="weather-line" aria-label="Weather" onclick={() => ui.open({ t: 'weather' })}>
-      <WeatherIcon name={iconAt(w.condition, null, new Date(store.tick).getHours())} size="sm" /><b>{fmtWeatherTemp(w.temperature, w.unit, 0)}</b><span>{conditionLabel(w.condition)}</span>
+    <button class="wl" data-testid="weather-line" onclick={() => ui.open({ t: 'weather' })}>
+      <span class="sr-only">Weather</span><WeatherIcon name={iconAt(w.condition, null, new Date(store.tick).getHours())} size="sm" /><b>{fmtWeatherTemp(w.temperature, w.unit, 0)}</b><span>{conditionLabel(w.condition)}</span>
       {#if w.daily[0]}<span class="hl">{fmtDeg(w.daily[0].high)} / {fmtDeg(w.daily[0].low)}</span>{/if}
     </button>
   {/if}

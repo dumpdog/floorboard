@@ -20,10 +20,12 @@ export function isValidPattern(p: string): boolean { const t = p.trim(); return 
 export function globToRegExp(p: string): RegExp {
   return new RegExp('^' + p.trim().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
 }
-export function matchesAny(patterns: string[], id: string): boolean {
-  for (const p of patterns) if (p.trim() && globToRegExp(p).test(id)) return true;
-  return false;
+/** Compile an exclude list once; the returned test is then run per entity. */
+export function compileMatcher(patterns: string[]): (id: string) => boolean {
+  const rx = patterns.filter(p => p.trim()).map(globToRegExp);
+  return id => rx.some(r => r.test(id));
 }
+export function matchesAny(patterns: string[], id: string): boolean { return compileMatcher(patterns)(id); }
 
 /** The textarea of exclude rules: one per line (commas also split), blanks and duplicates dropped, bad ones reported. */
 export function parsePatterns(text: string): { patterns: string[]; errors: string[] } {
@@ -43,12 +45,12 @@ export const MAPPED_DOMAINS = ['light', 'switch', 'scene', 'script', 'media_play
 
 /** Live preview of an exclude list: what the draft patterns would hide. */
 export function previewExcludes<T extends EntityRow>(entities: T[], patterns: string[], domain = ''): { excluded: T[]; kept: T[] } {
-  const rx = patterns.filter(p => p.trim()).map(globToRegExp);
+  const isExcluded = compileMatcher(patterns);
   const excluded: T[] = [], kept: T[] = [];
   for (const e of entities) {
     if (domain && e.domain !== domain) continue;
     if (e.disabled) continue;
-    (rx.some(r => r.test(e.entityId)) ? excluded : kept).push(e);
+    (isExcluded(e.entityId) ? excluded : kept).push(e);
   }
   return { excluded, kept };
 }
@@ -409,6 +411,13 @@ export interface WizardSpeakerSelection {
   included: boolean;
   linkTv: boolean;
   suggestedTv?: { appEntities: string[]; mediaEntities: string[] };
+}
+
+/** Step index (0-based) of a `#/setup/N` hash; anything else is the first step. */
+export function wizardStepFromHash(hash: string): number {
+  const m = /^#?\/?setup\/(\d+)$/.exec((hash || '').trim());
+  const n = m ? Number(m[1]) : 1;
+  return Math.min(WIZARD_STEPS.length, Math.max(1, n)) - 1;
 }
 
 /** True when an authenticated session with setupNeeded should auto-enter `#/setup`. */

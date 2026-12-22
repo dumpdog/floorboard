@@ -7,7 +7,7 @@ import {
   shouldAutoEnterSetup, svgViewBox, toggleEntityExclude, updateFloor, type DiscoveredSpeaker, type PlanDoc, formatBytes, formatUptime, globToRegExp,
   healthLevel, isValidPattern, jsonProblem, matchesAny, movePlayer, parsePatterns, playerProblems, previewExcludes, removePlayer, safeSvgName, slugId,
   validatePassword, validateUrl, addOpening, deleteOpening, linkSensor, openingRows, parseAngle, parseLength, sensorChoices, sensorWord,
-  unplacedDoorSensors, updateOpening, wallSegments,
+  unplacedDoorSensors, updateOpening, wallSegments, compileMatcher, wizardStepFromHash,
 } from './logic';
 
 describe('exclude patterns', () => {
@@ -23,6 +23,13 @@ describe('exclude patterns', () => {
     expect(globToRegExp('light.a+b').test('light.a+b')).toBe(true);
     expect(globToRegExp('light.a+b').test('light.aab')).toBe(false);
     expect(globToRegExp('light.k.tchen').test('light.kxtchen')).toBe(false);
+  });
+  it('compiles a list once into a reusable matcher', () => {
+    const m = compileMatcher(['light.*_test', ' ', 'switch.Pump']);
+    expect(m('light.a_TEST')).toBe(true);
+    expect(m('switch.pump')).toBe(true);
+    expect(m('switch.pump2')).toBe(false);
+    expect(compileMatcher([])('light.a')).toBe(false);
   });
   it('validates patterns', () => {
     expect(isValidPattern('light.*')).toBe(true);
@@ -301,6 +308,17 @@ describe('setup wizard helpers', () => {
     expect(shouldAutoEnterSetup({ state: 'authenticated', setupNeeded: false }, '')).toBe(false);
     expect(shouldAutoEnterSetup({ state: 'login', setupNeeded: true }, '')).toBe(false);
     expect(shouldAutoEnterSetup(null, '')).toBe(false);
+  });
+
+  it('reads the wizard step from the hash and clamps it', () => {
+    expect(wizardStepFromHash('#/setup')).toBe(0);
+    expect(wizardStepFromHash('#/setup/1')).toBe(0);
+    expect(wizardStepFromHash('#/setup/4')).toBe(3);
+    expect(wizardStepFromHash('#/setup/6')).toBe(5);
+    expect(wizardStepFromHash('#/setup/99')).toBe(5);
+    expect(wizardStepFromHash('#/setup/0')).toBe(0);
+    expect(wizardStepFromHash('#/setup/x')).toBe(0);
+    expect(wizardStepFromHash('')).toBe(0);
   });
 
   it('detects localhost and loopback addresses for Docker warning', () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { store } from '../lib/store.svelte';
-  import { fmtTemp } from '../lib/model';
+  import { alarmNavLabel, fmtTemp } from '../lib/model';
   import { securityLevel } from '../lib/security';
   import { navItems } from '../lib/nav';
   import WeatherChip from './WeatherChip.svelte';
@@ -15,6 +15,7 @@
   const date = $derived(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
   const items = $derived(navItems(d));
   const secLevel = $derived(securityLevel(d.alarms));
+  const secName = $derived(alarmNavLabel(d.alarms));
   const np = $derived(d.players.find((p) => p.online && p.state === 'playing' && p.title) ?? d.players.find((p) => p.online && p.state === 'paused' && p.title));
   const temps = $derived(d.thermostats.filter((t) => t.currentTemp !== null).slice(0, 4));
 </script>
@@ -24,7 +25,7 @@
   <div class="date">{date}</div>
   <nav class="nav" aria-label="Pages">
     {#each items as it (it.page)}
-      <button class="nav-item" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} onclick={() => store.go({ page: it.page })}><span>{it.label}</span>{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-label="Alarm {secLevel === 'triggered' ? 'triggered' : secLevel === 'armed' ? 'armed' : 'changing'}"></i>{/if}<Icon name={it.icon} /></button>
+      <button class="nav-item" class:active={active === it.page} aria-current={active === it.page ? 'page' : undefined} aria-label={it.page === 'security' ? secName : undefined} onclick={() => store.go({ page: it.page })}><span>{it.label}</span>{#if it.page === 'security' && secLevel !== 'none'}<i class="secdot {secLevel}" data-testid="security-dot" aria-hidden="true"></i>{/if}<Icon name={it.icon} /></button>
     {/each}
   </nav>
   <div class="side-cards">

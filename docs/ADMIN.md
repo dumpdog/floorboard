@@ -25,8 +25,8 @@ On a fresh install (when no Home Assistant or Crestron credentials are configure
 2. **Rooms & Filter Devices**: groups discovered Home Assistant areas by floor, highlights unassigned entities, and provides click-to-exclude toggles alongside collapsible wildcard exclude patterns (`ha.exclude`, applied live).
 3. **Speakers & TV Now Playing**: lists discovered speakers with one-click checkboxes, automatically suggests same-room TV / Shield / Plex Now Playing links (`tv.appEntities` / `tv.mediaEntities`), and offers an optional Plexamp / Plex token drawer (`players.json`, applied live).
 4. **Floor Plan**: generate a single or multi-floor architectural starter floor plan from Home Assistant in one click (`POST /api/admin/floorplans/starter`), upload one or more custom SVGs with automatic room matching (`POST /api/admin/floorplans/match-svg`), or switch to **Rooms view** (`panel.homeMode: "rooms"`).
-5. **Look & Security**: live-preview **Studio** / **Glass** and **Dark** / **Light** cards (updating the wizard and open panels immediately) plus alarm arm/disarm checkboxes when an alarm panel is detected, then marks setup complete (`POST /api/admin/setup/complete`).
-6. **All Set!**: active configuration summary with direct links to open the panel, place doors & windows, or view the Admin Dashboard.
+5. **Look & Security**: live-preview **Studio** / **Glass** and **Dark** / **Light** cards (updating the wizard and open panels immediately) plus alarm arm/disarm checkboxes when an alarm panel is detected, then marks setup complete when a source is connected (`POST /api/admin/setup/complete`).
+6. **Review**: honest configuration summary (showing connected, skipped, or sample states) with direct links to open the panel, place doors & windows, or view the Admin Dashboard. Wizard steps live in the URL (`#/setup/1`–`#/setup/6`) so browser Back and reload keep your place.
 
 ### Tab details
 
@@ -34,7 +34,7 @@ On a fresh install (when no Home Assistant or Crestron credentials are configure
 |---|---|
 | Overview | **Host**: version, uptime, source, source health, counts, speakers, floor plan revision, **Run Setup Wizard**, **Restart host**. **What the source maps**: searchable lists of rooms, lights, scenes, thermostats, media, cameras, alarms and sensors, with entity ids |
 | Panel | **Default theme & home screen**: Style (Glass or Studio), Color mode (Dark or Light), Home screen default (Floor plan or Rooms list), **Save defaults** (updates `/admin` and panels following the server default immediately) |
-| Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings** |
+| Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save address and token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings** |
 | Speakers | **Speakers on the panel**: reorder, rename (up to 80 characters), remove. **Add from Home Assistant** (**Find media players in Home Assistant**). **Plexamp**: Name, Plexamp address, Plex server address, library, **Add Plexamp**; **Plex token** (**Save Plex token**). **Automatic players**: platforms, patterns never to add. **Save speakers** writes `players.json` |
 | Floor plan | **Floors**, **Doors and windows**, **Add a floor**, **Files**, **Upload an SVG**, **floorplan.json** (Validate, Save floorplan.json, Revert to stored, Download), and a note on placing devices in the panel |
 | Security | **Alarm control from the panel**: Allow arming, Allow disarming, **Save** |
@@ -47,8 +47,8 @@ On a fresh install (when no Home Assistant or Crestron credentials are configure
 
 The Floor plan tab has a "Doors and windows" card that edits `openings[]` (docs/FLOORPLAN.md) on the plan of the selected floor (mouse, touch or pen):
 
-- **Add**: press "+ Exterior door", "+ Interior door", "+ Bifold door", "+ Garage door" or "+ Window", then click or tap the plan. The opening gets a default length and lands selected.
-- **Move**: drag it. With "Snap to walls" on it jumps onto the nearest wall line (within about 18 screen pixels) and takes the wall's angle.
+- **Add**: press "+ Exterior door", "+ Interior door", "+ Bifold door", "+ Garage door" or "+ Window", then click or tap the plan (or press **Add at center** for keyboard placement). The opening gets a default length and lands selected.
+- **Move**: drag it, or edit its X and Y coordinates in the fields below. With "Snap to walls" on it jumps onto the nearest wall line (within about 18 screen pixels) and takes the wall's angle.
 - **Resize**: drag one of the two blue round ends along the opening (the other end stays put), or type the length. The limits depend on the type and scale with the plan.
 - **Rotate**: drag the green handle (with "Snap angle to 90" on it snaps to 0/90/180/270), use the -90 / -15 / +15 / +90 buttons, or type the angle. **Flip swing side** mirrors a door across the wall.
 - **Sensor**: a drop-down of the door, window, garage door and opening sensors the host knows, each with its live state (refreshed every few seconds), sensors that are not placed yet first. Open a door and watch which entry changes to OPEN to identify it. If the host cannot list sensors a text box takes the sensor name.

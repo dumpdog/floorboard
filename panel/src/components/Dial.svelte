@@ -25,7 +25,7 @@
     const v = t.setpoint ?? t.setpointHeat ?? t.setpointCool;
     return v === null ? '' : arcPath(C, C, R, 135, Math.max(136, ang(v)));
   });
-  const tone = $derived(!t.online || t.mode === '' || t.mode === 'off' ? 'rgba(255,255,255,.38)' : t.mode === 'cool' ? '#4fc3f7' : t.mode === 'heat' ? '#ffab40' : 'var(--accent)');
+  const tone = $derived(!t.online || t.mode === '' || t.mode === 'off' ? 'var(--muted)' : t.mode === 'cool' ? '#4fc3f7' : t.mode === 'heat' ? '#ffab40' : 'var(--accent)');
 
   let svg: SVGSVGElement;
   let drag: Which | null = null;
@@ -71,7 +71,7 @@
     <div class="center">
       <div class="mode">{status}</div>
       <div class="big"><span class="w">{temp.whole}</span>{#if temp.whole !== '--'}<sup><span class="u">°{t.units}</span>{#if temp.frac}<span class="f">.{temp.frac}</span>{/if}</sup>{/if}</div>
-      <div class="name">{t.name}</div>
+      <div class="name" title={t.name}>{t.name}</div>
     </div>
   </div>
   <div class="sps">
@@ -102,7 +102,7 @@
   .uni :global(.modes) { margin-top: auto; min-height: 44px; }
   svg { width: 100%; height: 100%; }
   .grab { position: absolute; z-index: 1; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; touch-action: none; cursor: grab; }
-  .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 14; stroke-linecap: round; }
+  .track { fill: none; stroke: var(--border); stroke-width: 14; stroke-linecap: round; }
   .lit { fill: none; stroke-width: 14; stroke-linecap: round; opacity: .9; }
   .cur { fill: var(--ink); opacity: .85; }
   .handle { stroke: rgba(0,0,0,.35); stroke-width: 3; }

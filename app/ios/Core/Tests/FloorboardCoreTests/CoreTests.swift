@@ -58,6 +58,20 @@ private func origin(_ s: String) -> String? { try? HostAddress.normalise(s).get(
         #expect(found == ["http://10.0.0.42:8095"])
         #expect(await meter.peak <= 8)
     }
+    @Test func probeCountsWhatItChecked() async {
+        actor Count { var last = 0; func set(_ n: Int) { last = n } }
+        let all = Discovery.candidates([.init(ip: "10.0.0.9", prefix: 29)]), full = Count(), none = Count()
+        for await _ in Discovery.probe(all, progress: { await full.set($0) }, check: { _ in false }) {}
+        for await _ in Discovery.probe(all, budget: .zero, progress: { await none.set($0) }, check: { _ in false }) {}
+        #expect(await full.last == all.count)
+        #expect(await none.last == 0)
+    }
+    @Test func sweepNotes() {
+        #expect(Discovery.sweepNote(found: 0, checked: 253, total: 253)?.hasPrefix("No host found.") == true)
+        #expect(Discovery.sweepNote(found: 0, checked: 240, total: 253)?.hasPrefix("Checked 240 of 253 addresses — no host found.") == true)
+        #expect(Discovery.sweepNote(found: 1, checked: 100, total: 253) == "Checked 100 of 253 addresses.")
+        #expect(Discovery.sweepNote(found: 1, checked: 253, total: 253) == nil)
+    }
     @Test func probeStopsWhenTheTimeIsSpent() async {
         actor Count { var n = 0; func add() { n += 1 } }
         let count = Count(), all = Discovery.candidates([.init(ip: "10.0.0.9", prefix: 24)])

@@ -55,4 +55,5 @@
   @keyframes sp-in { from { opacity: 0; transform: translateX(14px); } }
   .sp.left { animation-name: sp-in-l; }
   @keyframes sp-in-l { from { opacity: 0; transform: translateX(-14px); } }
+  @media (prefers-reduced-motion: reduce) { .sp { animation: none; } }
 </style>

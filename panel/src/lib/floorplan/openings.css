@@ -2,6 +2,8 @@
    The colour comes from the state class: st-closed, st-open, st-armed-open, st-offline, st-unlinked and st-plain (Home plan, nothing to report). */
 .opn { --oc: rgba(255, 255, 255, .5); --of: rgba(14, 17, 19, .9); pointer-events: none; }
 .opn .hit { fill: transparent; stroke: none; }
+/* light theme on the panel's plan: dark ink for the neutral states (the state colours below still win) */
+:where(html[data-theme="light"] .viewport) .opn { --oc: rgba(21, 22, 24, .55); --of: #e6eaee; }
 .opn.tap, .opn.tap .hit { pointer-events: all; cursor: pointer; }
 .opn .gap { fill: var(--of); stroke: var(--oc); stroke-width: 1.5; }
 .opn .leaf { stroke: var(--oc); stroke-width: 3; stroke-linecap: round; fill: none; }
@@ -29,6 +31,13 @@
 .opn.mode-home.st-plain { --oc: rgba(255, 255, 255, .42); }
 .opn.mode-home.st-open, .opn.mode-home.st-armed-open { opacity: 1; }
 .opn.mode-home .arc { opacity: .5; }
+
+html[data-theme="light"] .viewport .opn.st-unlinked { --oc: rgba(21, 22, 24, .5); }
+html[data-theme="light"] .viewport .opn.st-offline { --oc: rgba(21, 22, 24, .36); }
+html[data-theme="light"] .viewport .opn.mode-home.st-plain { --oc: rgba(21, 22, 24, .5); }
+
+.opn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.opn:focus-visible .hit { stroke: var(--accent); stroke-width: 3; }
 
 /* an open door under an armed alarm blinks, unless the panel is in low-power mode or the system asks for less motion */
 @keyframes opn-pulse { 50% { opacity: .45; } }

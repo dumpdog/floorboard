@@ -1,5 +1,6 @@
 import FloorboardCore
 import SwiftUI
+import UIKit
 
 @MainActor @Observable final class SetupModel {
     var address: String
@@ -8,12 +9,21 @@ import SwiftUI
     var searching = false
     var searchNote: String?
     var checking = false
-    var problem: String?
+    var problem: String? {
+        didSet {
+            // a section footer changing is silent to VoiceOver
+            if let problem { UIAccessibility.post(notification: .announcement, argument: problem) }
+        }
+    }
+    /// The found host whose button was tapped, so that its error shows there. Nil for the address field.
+    var tapped: String?
     var keepAwake = Settings.keepAwake { didSet { Settings.keepAwake = keepAwake } }
 
     let cancel: (() -> Void)?
     private let connected: (String) -> Void
     private var search: Task<Void, Never>?
+    private var check: Task<Void, Never>?
+    private var checked = 0
     private var interrupted = false
 
     init(connected: @escaping (String) -> Void, cancel: (() -> Void)?) {
@@ -36,12 +46,24 @@ import SwiftUI
         searchNote = nil
         searching = true
         interrupted = false
+        checked = 0
         search = Task { [weak self] in
-            for await host in Discovery.probe(all, check: { await Network.problem($0, timeout: 1.2) == nil }) { self?.found.append(host) }
+            let hosts = Discovery.probe(all, progress: { [weak self] n in await self?.progress(n) }, check: { await Network.problem($0, timeout: 1.2) == nil })
+            for await host in hosts { self?.found.append(host) }
             guard let self, !Task.isCancelled else { return }
             self.searching = false
-            if self.found.isEmpty { self.searchNote = "No host found. Floorboard needs Local Network access (Settings, Apps, Floorboard). Search again, or enter the address." }
+            self.searchNote = Discovery.sweepNote(found: self.found.count, checked: self.checked, total: all.count)
         }
+    }
+
+    private func progress(_ n: Int) { checked = n }
+
+    /// The user is leaving: a late answer must not switch host.
+    func abandon() {
+        check?.cancel()
+        search?.cancel()
+        checking = false
+        searching = false
     }
 
     /// iOS asks for Local Network access during the first search, which therefore finds nothing. Search again once the question is answered.
@@ -49,15 +71,17 @@ import SwiftUI
         if p != .active { interrupted = interrupted || searching } else if interrupted, found.isEmpty { find() }
     }
 
-    func connect(_ input: String) {
+    func connect(_ input: String, found host: String? = nil) {
         guard !checking else { return }
         problem = nil
+        tapped = host
         switch HostAddress.normalise(input) {
         case let .failure(e): problem = e.message
         case let .success(origin):
             checking = true
-            Task {
+            check = Task {
                 let p = await Network.problem(origin)
+                guard !Task.isCancelled else { return }
                 checking = false
                 if let p { problem = p } else { search?.cancel(); connected(origin) }
             }
@@ -83,10 +107,11 @@ struct SetupView: View {
             .navigationTitle("Floorboard")
             .toolbar {
                 if let cancel = model.cancel {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", action: cancel) }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { model.abandon(); cancel() } }
                 }
             }
         }
+        .tint(Color(uiColor: .accent))
         .onChange(of: phase) { _, p in model.phase(p) }
     }
 
@@ -101,14 +126,16 @@ struct SetupView: View {
             }
             .disabled(model.searching)
             ForEach(model.found, id: \.self) { host in
-                Button { model.connect(host) } label: {
+                Button { model.connect(host, found: host) } label: {
                     Label {
                         VStack(alignment: .leading) {
                             Text("Floorboard host")
                             Text(HostAddress.display(host)).font(.footnote).foregroundStyle(.secondary)
+                            if model.tapped == host, let p = model.problem { Text(p).font(.footnote).foregroundStyle(.red) }
                         }
                     } icon: { Image(systemName: "server.rack") }
                 }
+                .disabled(model.checking)
             }
             TextField("Other subnet, e.g. 10.20.30.0/24", text: $model.subnet)
                 .keyboardType(.numbersAndPunctuation)
@@ -141,20 +168,23 @@ struct SetupView: View {
         } header: {
             Text("Enter an address")
         } footer: {
-            if let p = model.problem { Text(p).foregroundStyle(.red) } else { Text("A bare address uses http on port 8095. Plain http works on your own network only.") }
+            if let p = model.problem, model.tapped == nil { Text(p).foregroundStyle(.red) } else { Text("A bare address uses http on port 8095. Plain http works on your own network only.") }
         }
     }
 }
 
 struct ConnectingView: View {
     let host: String
+    let change: () -> Void
     var body: some View {
         OffTheFold {
             VStack(spacing: 16) {
                 ProgressView()
                 Text("Connecting to \(host)").foregroundStyle(.secondary)
+                Button("Change server", action: change)
             }
         }
+        .tint(Color(uiColor: .accent))
     }
 }
 
@@ -171,10 +201,11 @@ struct UnreachableView: View {
             } description: {
                 Text("\(host)\n\(problem)")
             } actions: {
-                Button("Retry", action: retry).buttonStyle(.borderedProminent)
+                Button(action: retry) { Text("Retry").foregroundStyle(Color(uiColor: .onAccent)) }.buttonStyle(.borderedProminent)
                 Button("Change server", action: change)
             }
         }
+        .tint(Color(uiColor: .accent))
     }
 }
 
