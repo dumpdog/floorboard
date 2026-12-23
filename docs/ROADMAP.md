@@ -2,7 +2,7 @@
 
 Where Floorboard is and what comes next, for owners, contributors and coding agents picking up the work. What already changed is in the [changelog](../CHANGELOG.md).
 
-Last updated: 2026-12-10. Nothing is half done: everything that exists is on `main`.
+Last updated: 2026-12-22. Nothing is half done: everything that exists is on `main`.
 
 ## Where it is
 
@@ -10,17 +10,17 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 
 | Area | State |
 |---|---|
-| Server, Home Assistant source, Docker and Unraid | Working on a real home |
-| Floor plan, rooms, lights, climate, weather | Working on a real home |
-| Media: Home Assistant speakers, Plexamp | Working. Speaker grouping and Plex on Sonos still need a live test |
-| Phone and tablet layouts, favourites | Built. Home, Media and Climate reworked after use on an iPhone Duo; iPad checks in progress |
-| Several floors | Built, tested on an invented three-floor house only |
-| Security tab: alarm, cameras, sensors | Shows live data. Arming and disarming not yet tested on a real alarm |
-| Doors and windows on the plan | Built, tested on an invented house only |
-| Admin page | Working. The floors and the doors and windows editors have not been saved against a real server yet |
-| Home-screen install (web app) | Built, not checked on a real iPhone or iPad |
-| Android app (Floorboard Alpha 0.1.0) | Pre-release APK, tested on emulators only |
-| iPhone app, with iPhone Duo support | In use on an iPhone Duo. Bars, full screen and scrolling confirmed, open and closed; bent poses not yet checked. Each owner builds and installs it, see below |
+| Server, Home Assistant source, Docker and Unraid | Working on a real home with zero-restart live reload (`HostRuntime` + `PanelBus.SwapRuntime`) |
+| Floor plan, rooms, lights, climate, weather | Working on a real home; Glass and Studio themes (Light and Dark), keyboard-focusable rooms/devices/openings, light-theme edit drawer |
+| Media: Home Assistant speakers, TV rooms, Plexamp | Working: media-first room layout, TV/speaker tabs, Watch/Listen chooser, Shield remote, Sonos peer grouping, Sonos Port line-in (`sonosLineIn`), Home now-playing power-off button |
+| Phone, tablet, foldable layouts, favourites | Built and verified (`duo-check` layout/bridge/touch, mobile vertical-only scroll, modal focus trapping, browser Back closes popups, per-device iOS nav mode on Status) |
+| Several floors | Built and verified end-to-end against a 2-floor Home Assistant test server (HA floor registry discovery + multi-floor starter SVG generator) |
+| Security tab: alarm, cameras, sensors | Shows live data, distinct non-colour-only alarm shapes & VoiceOver/screen-reader state names. Arming and disarming not yet tested on a real alarm |
+| Doors and windows on the plan | Built with interior/exterior/bifold/garage/window types, keyboard placement (**Add at center** + X/Y fields), and live sensor states; tested on mock and real servers |
+| Admin page & 6-step Setup Wizard | Working (`/admin/#/setup/1..6`, live theme sync, overwrite/revert confirmations, honest error + Retry states, dirty-state warnings, 401 edit preservation, `<form>` submit) |
+| Home-screen install (web app) | Built (`user-scalable=no` removed for browser zoom), not checked on a real iPhone or iPad |
+| Android app (Floorboard Alpha) | Pre-release APK (0.1.0); source updated for Android 17 (`targetSdk 37` `ACCESS_LOCAL_NETWORK`), 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `floorboard://setup` deep link — needs a new APK release & real device check |
+| iPhone app, with iPhone Duo support | In use on an iPhone Duo; source updated for system Light/Dark startup, dynamic WCAG tint colors, cancellable host checks, partial LAN sweep reporting, and VoiceOver tab state announcements — needs reinstall and bent-pose check |
 
 ## Next: check on real devices
 
@@ -33,14 +33,17 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 7. Arm and disarm a real alarm, with the owner present.
 8. Turntable as a line-in source on a real Sonos Port (STATE-BUS 1.16): choose it on another speaker (uid lookup, stream uri) and on the Port's own entity, and check the now-playing reads `Turntable`.
 9. Speaker grouping and Plex on Sonos, including grouping Home Assistant speakers from the panel.
-10. AV rooms (STATE-BUS 1.14) on a real TV: step volume, transport to the streaming box, and the Universal Media Player examples in [MEDIA-HA.md](MEDIA-HA.md#audio--video-rooms-tv--streaming-box--speaker).
-11. TV rooms (STATE-BUS 1.15) on a real Shield: the remote keys and app shortcuts (one gentle key press), a paused Cast session while the screensaver is in front, and the Watch / Listen chooser in an audio+video room. Verified only against the mock host and fake Home Assistant tests.
+10. AV rooms (STATE-BUS 1.14) on a real TV: step volume, transport to the streaming box, Home now-playing power-off button, and the Universal Media Player examples in [MEDIA-HA.md](MEDIA-HA.md#audio--video-rooms-tv--streaming-box--speaker).
+11. TV rooms (STATE-BUS 1.15) on a real Shield: the remote keys and app shortcuts (one gentle key press), a paused Cast session while the screensaver is in front, and the Watch / Listen chooser in an audio+video room.
+12. Companion app updates on real phones (commit `aaabbae`): Android 17 `ACCESS_LOCAL_NETWORK` permission prompt/denial recovery, DayNight system theme & status-bar contrast, WebView error recovery, `floorboard://setup` deep link, and 2x font scale; iOS dynamic tint contrast, system Light/Dark startup, Cancel mid-check, and VoiceOver on Security/Status tabs.
+13. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
 
 ## Next: to build
 
 1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
 2. **Fold, remaining pages.** Bent like a book, some buttons on Devices, Security and Status sit on the fold (Home, Media, Climate and popups avoid it). Bent like a laptop, Climate, Devices, Security and Status scroll across it. Listed as `KNOWN` in `panel/tools/duo-check/layout.mjs`.
-3. **New Android build**, with the next change to the app itself. The 0.1.0 APK works with every server update, because it loads the panel from the server; it only lacks a fix for a broken character after "Checking" and "Searching" on its setup screen.
+3. **New Android APK release (`floorboard-alpha-0.1.1+`)**, shipping the Android 17 `ACCESS_LOCAL_NETWORK` permission flow, 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `allowNavigation` tightening.
+4. **Admin floorplan `.bak` restore UI.** The host already keeps `.bak` copies when replacing a floor plan or SVG, and the wizard warns before overwriting, but the Admin UI does not yet offer one-click restore.
 
 ## Ideas, not decided
 
