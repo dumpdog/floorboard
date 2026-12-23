@@ -20,13 +20,14 @@ namespace Floorboard.Core.Ha
     /// // ha.Model is the HomeModel (rooms, lights, scenes, thermostats, media); ha.IsUp / ha.LastError for status
     /// </code>
     /// Mapping: areas -> rooms (only areas that hold a mapped entity; entities without an area go to room 1 "Unassigned", media players without an area are skipped),
-    /// light.* and light-like switch.* -> lights, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
+    /// light.* and light-like switch.* -> lights, fan.* -> fans, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
     /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
     /// </summary>
-    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess
+    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess, IFanControl
     {
         public const int UnassignedRoomId = 1;
         private const int FeatVolumeSet = 4, FeatVolumeMute = 8, FeatTurnOn = 128, FeatTurnOff = 256, FeatVolumeStep = 1024, FeatSelectSource = 2048, FeatGrouping = 524288;
+        private const int FanSetSpeed = 1, FanOscillate = 2, FanDirection = 4, FanPresetMode = 8, FanTurnOff = 16, FanTurnOn = 32;
         private const int AlarmHome = 1, AlarmAway = 2, AlarmNight = 4, AlarmCustomBypass = 16, AlarmVacation = 32, CameraStream = 2;
         private static readonly HashSet<string> SensorClasses = new HashSet<string>(StringComparer.Ordinal)
         { "door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "gas", "carbon_monoxide", "moisture", "tamper", "vibration", "safety", "sound" };
@@ -94,7 +95,7 @@ namespace Floorboard.Core.Ha
                         lock (_gate) { _forecastSubs.Clear(); _daily.Clear(); _hourly.Clear(); }
                         await LoadAsync(conn, ct).ConfigureAwait(false);
                         reached = true; IsUp = true; LastError = "";
-                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
+                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Fans.Count + " fans, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
                         await reader.ConfigureAwait(false);
                     }
                 }
@@ -254,6 +255,7 @@ namespace Floorboard.Core.Ha
             {
                 case "light": kind = "light"; break;
                 case "switch": if (!IsLightSwitch(eid, st)) return null; kind = "light"; break;
+                case "fan": kind = "fan"; break;
                 case "scene": kind = "scene"; break;
                 case "script": if (!_o.IncludeScripts) return null; kind = "scene"; break;
                 case "climate": kind = "thermostat"; break;
@@ -303,8 +305,9 @@ namespace Floorboard.Core.Ha
                     {
                         bool on = state == "on"; double lvl = 0;
                         if (on) { var b = Dbl(Attr(st, "brightness")); lvl = b.HasValue && Domain(eid) == "light" ? Math.Round(Math.Max(0, Math.Min(255, b.Value)) / 255.0, 3) : 1.0; }
-                        return new Light { Id = id, Name = name, RoomId = RoomOf(eid), On = on, Level = lvl, Online = !unavailable };
+                        return new Light { Id = id, Name = name, RoomId = RoomOf(eid), On = on, Level = lvl, Online = !unavailable, Dimmable = Domain(eid) == "light" && IsDimmable(st) };
                     }
+                case "fan": return BuildFan(id, eid, st, name, state);
                 case "scene": return new Scene { Id = id, Name = name, Type = "", RoomId = RoomOf(eid), Active = false };
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);
@@ -315,6 +318,50 @@ namespace Floorboard.Core.Ha
                 case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on", EntityId = eid, Changed = ChangedMs(st) };
             }
             return null;
+        }
+
+        /// <summary>A light.* is on/off only when every supported_color_modes entry is "onoff".</summary>
+        private static bool IsDimmable(JObject st)
+        {
+            var modes = st == null ? null : Attr(st, "supported_color_modes") as JArray;
+            return modes == null || modes.Count == 0 || !modes.All(m => string.Equals(Str(m), "onoff", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private Entity BuildFan(int id, string eid, JObject st, string name, string state)
+        {
+            int f = (int)(Dbl(Attr(st, "supported_features")) ?? 0);
+            bool on = state == "on"; var step = Dbl(Attr(st, "percentage_step")); var osc = Attr(st, "oscillating");
+            var presets = Attr(st, "preset_modes") as JArray;
+            return new Fan
+            {
+                Id = id, Name = name, RoomId = RoomOf(eid), On = on, Online = state != "unavailable",
+                CanSpeed = (f & FanSetSpeed) != 0,
+                Percentage = on ? Math.Max(0, Math.Min(100, (int)Math.Round(Dbl(Attr(st, "percentage")) ?? 0))) : 0,
+                PercentageStep = step.HasValue && step.Value > 0 ? Math.Round(step.Value, 3) : 1.0,
+                PresetMode = Str(Attr(st, "preset_mode")),
+                PresetModes = presets == null ? new List<string>() : presets.Select(p => Str(p)).Where(p => p != "").ToList(),
+                Oscillating = (f & FanOscillate) != 0 ? osc != null && osc.Type == JTokenType.Boolean && (bool)osc : (bool?)null,
+                Direction = (f & FanDirection) != 0 ? Str(Attr(st, "direction")) : null,
+                LightId = LightOfDevice(eid),
+            };
+        }
+
+        private string DeviceOf(string eid) { JObject reg; return _entReg.TryGetValue(eid, out reg) ? Str(reg["device_id"]) : ""; }
+
+        /// <summary>Id of the first exposed light.* (by entity id) on the same device, or null.</summary>
+        private int? LightOfDevice(string eid)
+        {
+            string dev = DeviceOf(eid); if (dev == "") return null;
+            var light = _states.Where(kv => Domain(kv.Key) == "light" && DeviceOf(kv.Key) == dev && KindOf(kv.Key, kv.Value) == "light")
+                .Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
+            return light == null ? (int?)null : _ids.Get("ent:" + light);
+        }
+
+        /// <summary>A light appeared or vanished: the fans on its device may have a different lightId now. Caller holds the lock.</summary>
+        private void RefreshFansOfDevice(string lightEid)
+        {
+            string dev = DeviceOf(lightEid); if (dev == "") return;
+            foreach (var fan in _states.Keys.Where(k => Domain(k) == "fan" && DeviceOf(k) == dev).ToList()) Refresh(fan);
         }
 
         private Entity BuildThermostat(int id, string eid, JObject st, string name, string state)
@@ -448,14 +495,14 @@ namespace Floorboard.Core.Ha
             foreach (var k in _states.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("ent:" + k);
             foreach (var a in _areaNames.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("area:" + a);
             var rooms = new Dictionary<int, Room>(); var lights = new List<Entity>(); var scenes = new List<Entity>(); var th = new List<Entity>(); var media = new List<Entity>();
-            var cams = new List<Entity>(); var alarms = new List<Entity>(); var sensors = new List<Entity>(); var weather = new List<Entity>();
+            var fans = new List<Entity>(); var cams = new List<Entity>(); var alarms = new List<Entity>(); var sensors = new List<Entity>(); var weather = new List<Entity>();
             foreach (var kv in _states.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 var e = Build(kv.Key, kv.Value); if (e == null) continue;
-                if (e is Light) lights.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else if (e is Camera) cams.Add(e); else if (e is AlarmPanel) alarms.Add(e); else if (e is SecuritySensor) sensors.Add(e); else if (e is Weather) weather.Add(e); else th.Add(e);
+                if (e is Light) lights.Add(e); else if (e is Fan) fans.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else if (e is Camera) cams.Add(e); else if (e is AlarmPanel) alarms.Add(e); else if (e is SecuritySensor) sensors.Add(e); else if (e is Weather) weather.Add(e); else th.Add(e);
                 if (!(e is Weather)) EnsureRoom(rooms, kv.Key);
             }
-            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media"); Sync(cams, "camera"); Sync(alarms, "alarm"); Sync(sensors, "sensor"); Sync(weather, "weather");
+            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(fans, "fan"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media"); Sync(cams, "camera"); Sync(alarms, "alarm"); Sync(sensors, "sensor"); Sync(weather, "weather");
         }
 
         private void EnsureRoom(Dictionary<int, Room> rooms, string eid)
@@ -467,7 +514,7 @@ namespace Floorboard.Core.Ha
         private void Sync(List<Entity> list, string kind)
         {
             if (list.Count > 0) { _model.Replace(list); return; }
-            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : kind == "camera" ? _model.Cameras : kind == "alarm" ? _model.Alarms : kind == "sensor" ? _model.Sensors : kind == "weather" ? (IEnumerable<Entity>)_model.Weather : (IEnumerable<Entity>)_model.Thermostats;
+            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "fan" ? _model.Fans : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : kind == "camera" ? _model.Cameras : kind == "alarm" ? _model.Alarms : kind == "sensor" ? _model.Sensors : kind == "weather" ? (IEnumerable<Entity>)_model.Weather : (IEnumerable<Entity>)_model.Thermostats;
             foreach (var e in old.ToList()) _model.Remove(e);
         }
 
@@ -478,15 +525,18 @@ namespace Floorboard.Core.Ha
             if (!_states.TryGetValue(eid, out st))
             {
                 string dom = Domain(eid);
-                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : dom == "camera" ? new Camera { Id = id } : dom == "alarm_control_panel" ? new AlarmPanel { Id = id } : dom == "binary_sensor" ? new SecuritySensor { Id = id } : dom == "weather" ? new Weather { Id = id } : null;
+                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "fan" ? new Fan { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : dom == "camera" ? new Camera { Id = id } : dom == "alarm_control_panel" ? new AlarmPanel { Id = id } : dom == "binary_sensor" ? new SecuritySensor { Id = id } : dom == "weather" ? new Weather { Id = id } : null;
                 if (stub != null) _model.Remove(stub);
+                if (dom == "light") RefreshFansOfDevice(eid);
                 return;
             }
             var e = Build(eid, st); if (e == null) return;
             if (e is Weather) { _model.Upsert(e); return; }
             int rid = RoomOf(eid);
             if (_model.GetRoom(rid) == null) { var rooms = new Dictionary<int, Room>(); EnsureRoom(rooms, eid); _model.Upsert(rooms[rid]); }
+            bool newLight = Domain(eid) == "light" && _model.GetLight(e.Id) == null;
             _model.Upsert(e);
+            if (newLight) RefreshFansOfDevice(eid);
         }
 
         // ------------------------------------------------------------------ commands
@@ -512,11 +562,27 @@ namespace Floorboard.Core.Ha
             string e = EntityOf(id, "light", "switch"); level01 = Math.Max(0, Math.Min(1, level01));
             if (Domain(e) == "switch") { await CallServiceAsync("switch", level01 > 0 ? "turn_on" : "turn_off", e, null, ct).ConfigureAwait(false); return; }
             if (level01 <= 0) await CallServiceAsync("light", "turn_off", e, null, ct).ConfigureAwait(false);
+            else if (!IsDimmable(StateOf(e))) await CallServiceAsync("light", "turn_on", e, null, ct).ConfigureAwait(false);
             else await CallServiceAsync("light", "turn_on", e, new JObject { ["brightness_pct"] = Math.Max(1, (int)Math.Round(level01 * 100)) }, ct).ConfigureAwait(false);
         }
         public Task LightOnAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "light", "switch"); return CallServiceAsync(Domain(e), "turn_on", e, null, ct); }
         public Task LightOffAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "light", "switch"); return CallServiceAsync(Domain(e), "turn_off", e, null, ct); }
         public Task RecallSceneAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "scene", "script"); return CallServiceAsync(Domain(e), "turn_on", e, null, ct); }
+
+        public Task FanPowerAsync(int id, bool on, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("fan", on ? "turn_on" : "turn_off", EntityOf(id, "fan"), null, ct); }
+        public Task FanSpeedAsync(int id, int percentage, CancellationToken ct = default(CancellationToken))
+        {
+            string e = EntityOf(id, "fan"); percentage = Math.Max(0, Math.Min(100, percentage));
+            if (percentage <= 0) return CallServiceAsync("fan", "turn_off", e, null, ct);
+            return CallServiceAsync("fan", "set_percentage", e, new JObject { ["percentage"] = percentage }, ct);
+        }
+        public Task FanPresetAsync(int id, string presetMode, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("fan", "set_preset_mode", EntityOf(id, "fan"), new JObject { ["preset_mode"] = presetMode }, ct); }
+        public Task FanOscillateAsync(int id, bool oscillating, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("fan", "oscillate", EntityOf(id, "fan"), new JObject { ["oscillating"] = oscillating }, ct); }
+        public Task FanDirectionAsync(int id, string direction, CancellationToken ct = default(CancellationToken))
+        { return CallServiceAsync("fan", "set_direction", EntityOf(id, "fan"), new JObject { ["direction"] = direction }, ct); }
 
         private int Features(string e) { var s = StateOf(e); return s == null ? 0 : (int)(Dbl(Attr(s, "supported_features")) ?? 0); }
 

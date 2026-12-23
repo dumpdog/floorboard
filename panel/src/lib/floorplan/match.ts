@@ -19,6 +19,7 @@ export function matchDevice(d: DeviceMap, m: ModelData): { id: number | null; re
   let items: Item[];
   switch (d.kind) {
     case 'light': items = m.lights; break;
+    case 'fan': items = m.fans; break;
     case 'scene': items = m.scenes; break;
     case 'media': items = m.media; break;
     case 'thermostat': items = m.thermostats; break;
@@ -51,12 +52,13 @@ export function matchAll(doc: FloorPlanDoc, m: ModelData): MatchResult {
   return { rooms, devices, warnings };
 }
 
-/** Home system lights, media rooms, scenes and thermostats that no placed device points at yet. */
+/** Home system lights, fans, media rooms, scenes and thermostats that no placed device points at yet. */
 export function unplaced(doc: FloorPlanDoc, m: ModelData, devices: MatchedDevice[]) {
   const used = (k: string) => new Set(devices.filter((d) => d.map.kind === k && d.id !== null).map((d) => d.id));
-  const ul = used('light'), um = used('media'), us = used('scene'), ut = used('thermostat');
+  const ul = used('light'), um = used('media'), us = used('scene'), ut = used('thermostat'), uf = used('fan');
   return {
     lights: m.lights.filter((l) => !ul.has(l.id)),
+    fans: m.fans.filter((f) => !uf.has(f.id)),
     media: m.media.filter((x) => !um.has(x.id)),
     scenes: m.scenes.filter((s) => !us.has(s.id)),
     thermostats: m.thermostats.filter((t) => !ut.has(t.id)),

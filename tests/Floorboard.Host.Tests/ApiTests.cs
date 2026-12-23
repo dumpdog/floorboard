@@ -85,14 +85,14 @@ namespace Floorboard.Host.Tests
         }
 
         [Fact]
-        public void CookieIsHttpOnlySameSiteStrictAndSecureOnHttps()
+        public async Task CookieIsHttpOnlySameSiteStrictAndSecureOnHttps()
         {
             using (var t = new Rig())
             {
                 var r = t.Call("POST", "setup", new { password = "a good password" });
                 Assert.Contains("HttpOnly", r.SetCookie); Assert.Contains("SameSite=Strict", r.SetCookie); Assert.Contains("Path=/", r.SetCookie); Assert.DoesNotContain("Secure", r.SetCookie);
                 var req = new AdminRequest { Method = "POST", Path = AdminApi.Prefix + "login", IsSecure = true, Body = Encoding.UTF8.GetBytes("{\"password\":\"a good password\"}") };
-                req.Headers[Csrf.Header] = "1"; var s = t.Api.HandleAsync(req).GetAwaiter().GetResult();
+                req.Headers[Csrf.Header] = "1"; var s = await t.Api.HandleAsync(req);
                 Assert.Contains("; Secure", s.SetCookie);
             }
         }
@@ -394,7 +394,7 @@ namespace Floorboard.Host.Tests
                 foreach (var route in new[] { "config", "status", "players", "entities", "floorplans", "logs?lines=500" })
                     Assert.DoesNotContain(Rig.Sentinel, t.Call("GET", route).Text);
                 Assert.DoesNotContain(Rig.Sentinel, string.Join("\n", t.Logs.Last(500)));
-                Assert.NotEmpty(t.Logs.Last(500).Where(l => l.Contains("secret 'ha-token' replaced")));
+                Assert.Contains(t.Logs.Last(500), l => l.Contains("secret 'ha-token' replaced"));
             }
         }
 
@@ -696,7 +696,7 @@ namespace Floorboard.Host.Tests
     public class StatusAndRestartTests
     {
         [Fact]
-        public void StatusLogsAndRestart()
+        public async Task StatusLogsAndRestart()
         {
             using (var t = new Rig().SignIn())
             {
@@ -704,7 +704,7 @@ namespace Floorboard.Host.Tests
                 t.Ctx.Log("INFO hello"); Assert.Contains("INFO hello", ((JArray)t.Call("GET", "logs?lines=5").Json["lines"]).Select(x => (string)x));
                 t.Call("PUT", "config", new { source = "ha" }); Assert.True((bool)t.Call("GET", "status").Json["restartNeeded"]);
                 var r = t.Call("POST", "restart"); Assert.Equal(200, r.Status); Assert.Equal("exit", (string)r.Json["mode"]);
-                t.Api.RestartTask.GetAwaiter().GetResult(); Assert.Equal(1, t.Restarts);
+                await t.Api.RestartTask; Assert.Equal(1, t.Restarts);
             }
         }
 

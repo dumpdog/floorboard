@@ -46,7 +46,7 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
     clear(detail);
     try {
     const e = await api('GET', 'entities');
-    const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['scenes', 'Scenes'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
+    const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['fans', 'Fans'], ['scenes', 'Scenes'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
     const filter = h('input', { type: 'search', placeholder: 'Filter by name, room or entity id', class: 'grow', 'aria-label': 'Filter by name, room or entity id' });
     const sections: { d: HTMLDetailsElement; rows: { tr: HTMLElement; text: string }[]; count: HTMLElement; title: string }[] = [];
     detail.append(h('div', { class: 'row' }, filter));
@@ -170,7 +170,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       connSt.set(token.value.trim() ? 'Connected with the token you typed (not saved yet).' : 'Connected with the stored token.', 'ok');
       const stat = (n: number, l: string) => h('div', { class: 'stat' }, h('div', { class: 'num' }, String(n)), h('div', { class: 'lbl small' }, l));
       testOut.append(h('div', { class: 'row wrap' }, h('span', { class: 'pill ok' }, 'Home Assistant ' + r.version), r.location ? h('span', { class: 'pill' }, r.location) : null),
-        h('div', { class: 'stats' }, stat(r.areas, 'areas'), stat(r.lights, 'lights'), stat(r.mediaPlayers, 'media players'), stat(r.cameras, 'cameras'), stat(r.climate, 'thermostats'), stat(r.scenes, 'scenes'), stat(r.alarms, 'alarm panels')));
+        h('div', { class: 'stats' }, stat(r.areas, 'areas'), stat(r.lights, 'lights'), r.fans ? stat(r.fans, 'fans') : null, stat(r.mediaPlayers, 'media players'), stat(r.cameras, 'cameras'), stat(r.climate, 'thermostats'), stat(r.scenes, 'scenes'), stat(r.alarms, 'alarm panels')));
     } catch (x) { connSt.set(err(x), 'bad'); }
   }, 'primary', { type: 'submit' });
 

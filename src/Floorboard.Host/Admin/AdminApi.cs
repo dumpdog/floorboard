@@ -373,6 +373,7 @@ namespace Floorboard.Host.Admin
                 ["floors"] = snap.Floors.Count,
                 ["areas"] = snap.Areas.Count,
                 ["lights"] = snap.Count("light"),
+                ["fans"] = snap.Count("fan"),
                 ["mediaPlayers"] = snap.Count("media_player"),
                 ["cameras"] = snap.Count("camera"),
                 ["climate"] = snap.Count("climate"),
@@ -412,7 +413,7 @@ namespace Floorboard.Host.Admin
                 return Ok(new JObject
                 {
                     ["version"] = snap.Version, ["location"] = snap.LocationName,
-                    ["areas"] = snap.Areas.Count, ["lights"] = snap.Count("light"), ["mediaPlayers"] = snap.Count("media_player"), ["cameras"] = snap.Count("camera"),
+                    ["areas"] = snap.Areas.Count, ["lights"] = snap.Count("light"), ["fans"] = snap.Count("fan"), ["mediaPlayers"] = snap.Count("media_player"), ["cameras"] = snap.Count("camera"),
                     ["climate"] = snap.Count("climate"), ["scenes"] = snap.Count("scene"), ["alarms"] = snap.Count("alarm_control_panel"), ["entities"] = snap.Entities.Count,
                 });
             }
@@ -506,6 +507,7 @@ namespace Floorboard.Host.Admin
                     ["name"] = a.Name,
                     ["floorId"] = a.FloorId,
                     ["lights"] = inArea.Count(e => e.Domain == "light"),
+                    ["fans"] = inArea.Count(e => e.Domain == "fan"),
                     ["thermostats"] = inArea.Count(e => e.Domain == "climate"),
                     ["media"] = inArea.Count(e => e.Domain == "media_player"),
                     ["scenes"] = inArea.Count(e => e.Domain == "scene"),
@@ -634,6 +636,7 @@ namespace Floorboard.Host.Admin
                 ["source"] = _c.SourceName(),
                 ["rooms"] = new JArray(model.Rooms.Select(x => new JObject { ["id"] = x.Id, ["name"] = x.Name })),
                 ["lights"] = new JArray(model.Lights.Select(x => row(x.Id, x.Name, x.RoomId))),
+                ["fans"] = new JArray(model.Fans.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["scenes"] = new JArray(model.Scenes.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["thermostats"] = new JArray(model.Thermostats.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["media"] = new JArray(model.Media.Select(x => row(x.Id, x.Name, x.RoomId))),
@@ -791,7 +794,7 @@ namespace Floorboard.Host.Admin
             return Ok(new JObject
             {
                 ["version"] = _c.Version, ["uptimeSeconds"] = (long)(_c.Now() - _c.Started).TotalSeconds, ["source"] = _c.SourceName(), ["sourceHealth"] = _c.SourceHealth(),
-                ["counts"] = new JObject { ["rooms"] = m.Rooms.Count, ["lights"] = m.Lights.Count, ["scenes"] = m.Scenes.Count, ["media"] = m.Media.Count, ["thermostats"] = m.Thermostats.Count, ["cameras"] = m.Cameras.Count, ["alarms"] = m.Alarms.Count, ["sensors"] = m.Sensors.Count },
+                ["counts"] = new JObject { ["rooms"] = m.Rooms.Count, ["lights"] = m.Lights.Count, ["fans"] = m.Fans.Count, ["scenes"] = m.Scenes.Count, ["media"] = m.Media.Count, ["thermostats"] = m.Thermostats.Count, ["cameras"] = m.Cameras.Count, ["alarms"] = m.Alarms.Count, ["sensors"] = m.Sensors.Count },
                 ["players"] = _c.PlayerCount(), ["floorplanRev"] = _c.Floorplans.Rev, ["restartNeeded"] = _restartNeeded, ["text"] = _c.StatusText(),
             });
         }

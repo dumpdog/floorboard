@@ -1,7 +1,7 @@
 <script lang="ts">
   // Renders one floor: inlined SVG + a light overlay of device icons, pan/zoom through ONE CSS transform on a wrapper.
   // No filters, blur or shadows. Room tint is written onto the plan shapes (fill + fill-opacity) from the live state.
-  import { roomLights, roomMedia, type ModelData } from '../model';
+  import { fanLight, roomLights, roomMedia, type ModelData } from '../model';
   import { chipWidth, lightGlow, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
   import { fmtTemp } from '../model';
   import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
@@ -340,6 +340,9 @@
         {@const k = d.map.kind}
         {@const light = k === 'light' && d.id !== null ? data.lights.find((l) => l.id === d.id) : undefined}
         {@const glow = lightGlow(light)}
+        {@const fan = k === 'fan' && d.id !== null ? data.fans.find((f) => f.id === d.id) : undefined}
+        {@const fglow = lightGlow(fan ? fanLight(data, fan, d.map.light, d.map.room) : undefined)}
+        {@const fanOn = !!fan?.online && fan.on}
         {@const med = k === 'media' && d.id !== null ? data.media.find((m) => m.id === d.id) : undefined}
         {@const mi = mediaIndicator(med, data.players)}
         {@const th = k === 'thermostat' && d.id !== null ? data.thermostats.find((t) => t.id === d.id) : undefined}
@@ -355,9 +358,18 @@
             <text class="chip-t" y="6" text-anchor="middle">{d.map.name}</text>
           {:else}
             {#if k === 'light'}<circle class="glow" r="44" style="opacity: {glow}" />{/if}
-            <circle class="bg" class:lit={glow > 0} class:on={mi !== 'off' && k === 'media'} r="22" />
+            {#if fglow > 0}<circle class="glow" r="44" style="opacity: {fglow}" />{/if}
+            <circle class="bg" class:lit={glow > 0 || fglow > 0} class:on={(mi !== 'off' && k === 'media') || fanOn} r="22" />
             {#if k === 'light'}
               <g class="ic" class:lit={glow > 0} transform="translate(-12 -12)"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z" /></g>
+            {:else if k === 'fan'}
+              <g class="ic fan-ic" class:lit={fglow > 0 && !fanOn} class:on={fanOn} transform="translate(-12 -12)">
+                <g class="blades" class:spin={fanOn}>
+                  <circle class="pivot" cx="12" cy="12" r="10" />
+                  <path d="M11 10.2C9 8 9 3 12 3s3 5 1 7.2M14.06 12.03C16.96 11.4 21.29 13.9 19.79 16.5S13.96 16.6 13.06 13.77M9.94 12.03C7.04 11.4 2.71 13.9 4.21 16.5S10.04 16.6 10.94 13.77" />
+                </g>
+                <circle cx="12" cy="12" r="2" />
+              </g>
             {:else if k === 'media'}
               <g class="ic" class:on={mi !== 'off'} transform="translate(-12 -12)"><path d="M4 9v6h4l5 4V5L8 9H4zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11" /></g>
               {#if mi === 'playing'}<circle class="playing" cx="15" cy="-15" r="6" />{/if}
@@ -439,6 +451,11 @@
   .ic { fill: none; stroke: var(--fp-ic); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .ic.lit { stroke: var(--fp-glow); }
   .ic.on { stroke: var(--glow); }
+  .fan-ic .pivot { stroke: none; }
+  .blades.spin { transform-box: fill-box; transform-origin: center; animation: fan-spin 2.4s linear infinite; }
+  @keyframes fan-spin { to { transform: rotate(360deg); } }
+  :global(html.lowpower) .blades.spin { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .blades.spin { animation: none; } }
   .playing { fill: var(--ok); stroke: var(--fp-halo); stroke-width: 2; }
   .chip { fill: var(--fp-mark); stroke: var(--fp-chip-line); stroke-width: 2; }
   .chip.active { stroke: var(--glow); }

@@ -384,6 +384,7 @@ export interface SetupArea {
   name: string;
   floorId: string;
   lights: number;
+  fans?: number;
   thermostats: number;
   media: number;
   scenes: number;

@@ -324,3 +324,48 @@ describe('accessible names', () => {
     expect(planRoomLabel('Kitchen', 1, m)).toBe('Kitchen, 1 of 2 lights on');
   });
 });
+
+import { fanLight, fanSpeedSteps, fanStateText, roomFans } from './model';
+import type { Fan } from './protocol';
+
+const fan = (o: Partial<Fan> = {}): Fan => ({ id: 30, name: 'Ceiling Fan', roomId: 1, on: false, percentage: 0, percentageStep: 100 / 3, canSpeed: true, presetMode: '', presetModes: [], oscillating: null, direction: null, lightId: 6, online: true, ...o });
+
+describe('fans (v1.17)', () => {
+  it('takes fans from the snapshot, and none from an older host', () => {
+    const m = emptyModel(); applySnapshot(m, { ...snap(), fans: [fan(), fan({ id: 31, roomId: 2 })] });
+    expect(roomFans(m, 1).map((f) => f.id)).toEqual([30]);
+    const o = emptyModel(); applySnapshot(o, snap()); expect(o.fans).toEqual([]);
+  });
+  it('applies fan deltas and removal', () => {
+    const m = emptyModel(); applySnapshot(m, { ...snap(), fans: [fan()] });
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: m.seq + 1, changes: [{ k: 'fan', id: 30, prop: 'percentage', value: 67 }] })).toBe('ok');
+    expect(m.fans[0].percentage).toBe(67);
+    applyDelta(m, { v: 1, type: 'delta', seq: m.seq + 1, changes: [{ k: 'fan', id: 30, prop: '_removed', value: true }] });
+    expect(m.fans).toEqual([]);
+  });
+  it('finds the light of a fan: name override first, else the linked one', () => {
+    const m = emptyModel(); applySnapshot(m, snap());
+    expect(fanLight(m, fan())?.id).toBe(6);
+    expect(fanLight(m, fan(), ' ceiling ')?.id).toBe(5);
+    expect(fanLight(m, fan(), 'No such light')?.id).toBe(6);
+    expect(fanLight(m, fan({ lightId: null }))).toBeUndefined();
+    m.rooms.push({ id: 9, name: 'Den' }); m.lights.push({ id: 7, name: 'Ceiling', roomId: 9, level: 0, on: false, online: true });
+    expect(fanLight(m, fan(), 'Ceiling', 'den')?.id).toBe(7);
+    expect(fanLight(m, fan(), 'Ceiling')?.id).toBe(5);
+  });
+  it('names 2 and 3 speeds, numbers 4 to 6, and has none when continuous', () => {
+    expect(fanSpeedSteps(fan()).map((s) => [s.label, s.pct])).toEqual([['Low', 33], ['Med', 67], ['High', 100]]);
+    expect(fanSpeedSteps(fan({ percentageStep: 50 })).map((s) => s.pct)).toEqual([50, 100]);
+    expect(fanSpeedSteps(fan({ percentageStep: 25 })).map((s) => s.pct)).toEqual([25, 50, 75, 100]);
+    expect(fanSpeedSteps(fan({ percentageStep: 100 / 6 })).length).toBe(6);
+    expect(fanSpeedSteps(fan({ percentageStep: 1 }))).toEqual([]);
+    expect(fanSpeedSteps(fan({ canSpeed: false }))).toEqual([]);
+  });
+  it('describes the state', () => {
+    expect(fanStateText(fan({ online: false, on: true }))).toBe('Offline');
+    expect(fanStateText(fan())).toBe('Off');
+    expect(fanStateText(fan({ on: true, percentage: 66 }))).toBe('Med');
+    expect(fanStateText(fan({ on: true, percentage: 42, percentageStep: 1 }))).toBe('42%');
+    expect(fanStateText(fan({ on: true, percentage: 100, canSpeed: false }))).toBe('On');
+  });
+});

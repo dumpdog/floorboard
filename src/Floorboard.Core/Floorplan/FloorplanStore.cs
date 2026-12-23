@@ -33,7 +33,7 @@ namespace Floorboard.Core.Floorplan
         /// <summary>Types of openings[] (doors and windows placed on a floor).</summary>
         public static readonly string[] OpeningTypes = { "door-exterior", "door-interior", "door-bifold", "door-garage", "window" };
         private static readonly Regex EntityId = new Regex(@"^[a-z_]+\.[A-Za-z0-9_]+$", RegexOptions.Compiled);
-        private static readonly string[] Kinds = { "light", "shade", "media", "thermostat", "lock", "scene" };
+        private static readonly string[] Kinds = { "light", "fan", "shade", "media", "thermostat", "lock", "scene" };
         /// <summary>A file name that may be served or written: no path separators, no leading dot, .json or .svg only.</summary>
         private static readonly Regex Name = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}\.(json|svg)$", RegexOptions.Compiled);
 
@@ -230,6 +230,8 @@ namespace Floorboard.Core.Floorplan
                     if (!Kinds.Contains(S(d["kind"]))) return "devices[" + i + "].kind must be one of " + string.Join(", ", Kinds);
                     if (S(d["name"]) == "") return "devices[" + i + "] needs name";
                     if (!Num(d["x"]) || !Num(d["y"])) return "devices[" + i + "] needs numeric x and y";
+                    var lt = d["light"];
+                    if (lt != null && lt.Type != JTokenType.Null && (lt.Type != JTokenType.String || ((string)lt).Length > 120 || ((string)lt).Any(char.IsControl))) return "devices[" + i + "].light must be a string of at most 120 characters";
                     var fid = S(d["floorId"]); if (fid != "" && !ids.Contains(fid)) return "devices[" + i + "].floorId '" + fid + "' is not a floor";
                 }
             }

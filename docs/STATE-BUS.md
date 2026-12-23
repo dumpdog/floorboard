@@ -1,10 +1,10 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.16 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.17 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
-A WebSocket on any path of the host; the panel uses `/ws` (`ws://<host>:8095/ws`, `wss://` behind TLS). The host keeps one model of the house (rooms, lights, scenes, media rooms, thermostats, players) and
+A WebSocket on any path of the host; the panel uses `/ws` (`ws://<host>:8095/ws`, `wss://` behind TLS). The host keeps one model of the house (rooms, lights, fans, scenes, media rooms, thermostats, players) and
 pushes it to every connected panel; panels send commands. Every message is JSON text, framed as below so that long messages and long commands share one format.
 
 ### Frames
@@ -16,9 +16,9 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 ### Messages (host -> panel)
 - Snapshot (on `hello`, and again when the source reconnects):
-  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"weather":[...],"players":[...],"sources":[...],"floorplanRev":N,"panelDefaults":{"style":"glass"|"studio","theme":"dark"|"light","homeMode":"plan"|"rooms"},"hostState":{"configured":true|false,"adminEnabled":true|false,"isSamplePlan":true|false}}` (`sources` v1.16, always present, may be empty; `thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8 and `weather` v1.9, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store; `panelDefaults` v1.11 / `homeMode` v1.13, optional server-wide panel defaults; `hostState` v1.13, optional setup/configuration state)
+  `{"v":1,"type":"snapshot","seq":N,"rooms":[...],"lights":[...],"fans":[...],"scenes":[...],"media":[...],"thermostats":[...],"cameras":[...],"alarms":[...],"sensors":[...],"weather":[...],"players":[...],"sources":[...],"floorplanRev":N,"panelDefaults":{"style":"glass"|"studio","theme":"dark"|"light","homeMode":"plan"|"rooms"},"hostState":{"configured":true|false,"adminEnabled":true|false,"isSamplePlan":true|false}}` (`fans` v1.17 and `sources` v1.16, always present, may be empty; `thermostats` v1.3; `cameras`, `alarms`, `sensors` v1.8 and `weather` v1.9, always present, may be empty; `floorplanRev` v1.2, omitted when the host has no floor plan store; `panelDefaults` v1.11 / `homeMode` v1.13, optional server-wide panel defaults; `hostState` v1.13, optional setup/configuration state)
 - Delta: `{"v":1,"type":"delta","seq":N,"changes":[{"k":"light","id":53430,"prop":"level","value":0.3}, ...]}`
-  `k` is one of `room`, `light`, `scene`, `media`, `thermostat`, `camera`, `alarm`, `sensor`, `weather`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
+  `k` is one of `room`, `light`, `fan`, `scene`, `media`, `thermostat`, `camera`, `alarm`, `sensor`, `weather`, `player`. A delta with an unknown id means the panel should ask for `hello`. A property `_removed` (value `true`) deletes the entity.
   Player deltas (`k:"player"`) come from the media module, not the model, so they have **no `seq`**: `{"v":1,"type":"delta","changes":[{"k":"player",...}]}`. The panel applies a delta without `seq` immediately and leaves its model `seq` alone (v1.1).
 - Browse result (players, v1.1: sent to every panel, the one with the matching `reqId` uses it): `{"v":1,"type":"browse","reqId":"...","player":"plexamp-1","path":"...","title":"...","items":[...],"total":N,"start":N}`
 - Floor plan changed (v1.2): `{"v":1,"type":"floorplan","rev":N}` to every panel after a successful `floorplan.save` / `floorplan.svg.save`; also the reply to `floorplan.get` (only to the asker, carrying its `reqId`). `rev` starts at 1 on first seed and grows by 1 per save; it survives restarts (`rev.txt`). A panel that holds a different rev than the one in a snapshot or message reloads the plan.
@@ -28,7 +28,11 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 ### Entities
 - room `{id, name}`
-- light `{id, name, roomId, level 0..1, on, online}`
+- light `{id, name, roomId, level 0..1, on, online, dimmable}`
+  `dimmable` (v1.17) is false for on/off only lights: `switch.*` entities, and `light.*` entities whose `supported_color_modes` are all `onoff`. `light.set` on such a light turns it on (any level above 0) or off, without a brightness.
+- fan (v1.17) `{id, name, roomId, on, percentage 0..100, percentageStep, canSpeed, presetMode, presetModes, oscillating true|false|null, direction "forward"|"reverse"|""|null, lightId, online}`
+  From Home Assistant `fan.*`. `percentage` is 0 when the fan is off; `percentageStep` is the speed increment, rounded to 3 decimals (`33.333` for a 3-speed fan, 1 when unknown). `canSpeed` and the other features follow HA `supported_features`
+  (SET_SPEED 1, OSCILLATE 2, DIRECTION 4, PRESET_MODE 8). `presetMode` is `""` and `presetModes` empty when there are none. `oscillating` and `direction` are `null` when the fan does not support them. `lightId` is the id of the `light` entity on the same Home Assistant device (the first by entity id), else `null`; names play no part. `online` is false only for `unavailable`.
 - scene `{id, name, roomId, type, active}` (for Home Assistant scenes `type` is `""` and `active` is always `false`)
 - media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete"|"relative", canVolume, canVolumeStep, canMute, canPower, canGroup, deviceClass, playerId, groupId, sources:[{id, name, playerId?}]}`
   `volumeControl` is `"discrete"` when the room can set a level (`canVolume` true), `"relative"` (v1.14) when it can only step up and down (`canVolumeStep`, many TVs; `volume` then means nothing), else `"none"`. `canMute` says whether `media.mute` works; `media.volume` and `media.mute` are rejected with an `error` when the matching flag is false.
@@ -78,6 +82,11 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `alarm.disarm` | v1.8. `id, code?` -> HA `alarm_control_panel.alarm_disarm`. Rejected when `security.allowDisarm` is false |
 | `light.set` | `id, level 0..1` |
 | `light.on` / `light.off` | `id` |
+| `fan.power` | `id, on` (v1.17) -> HA `fan.turn_on` / `fan.turn_off` |
+| `fan.speed` | `id, percentage 0..100` (v1.17), rounded to a whole number. 0 turns the fan off; above 0 needs `canSpeed` -> HA `fan.set_percentage` |
+| `fan.preset` | `id, presetMode` (v1.17, one of the fan's `presetModes`) -> HA `fan.set_preset_mode` |
+| `fan.oscillate` | `id, oscillating` (v1.17, only when `oscillating` is not null) -> HA `fan.oscillate` |
+| `fan.direction` | `id, direction "forward"|"reverse"` (v1.17, only when `direction` is not null) -> HA `fan.set_direction` |
 | `scene.recall` | `id` |
 | `media.power` | `id, on` |
 | `media.source` | `id, sourceId` |
@@ -106,7 +115,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 Every command may carry `reqId`; the host answers failures with an `error` message carrying it. Success shows up as deltas.
 
-Validation the host applies before it talks to the source (a violation is an `error`): `id` is a whole number naming a known entity of the right kind; `level` and `volume` are numbers from 0 to 1; `climate.setpoint` `value` is a number from -50 to 150 and `which` is `single`, `heat` or `cool`; `climate.mode` is one of the thermostat's `availableModes`; an alarm `code` is a string or number of at most 32 characters; `media.source` needs a `sourceId` the room has; `media.join`, `media.leave` and `media.groupVolume` need a source with audio groups (Home Assistant). A command that is not valid JSON, or has no `cmd`, is rejected.
+Validation the host applies before it talks to the source (a violation is an `error`): `id` is a whole number naming a known entity of the right kind; `level` and `volume` are numbers from 0 to 1; `fan.*` commands need a source with fans (Home Assistant) and follow the rules in the command table; `climate.setpoint` `value` is a number from -50 to 150 and `which` is `single`, `heat` or `cool`; `climate.mode` is one of the thermostat's `availableModes`; an alarm `code` is a string or number of at most 32 characters; `media.source` needs a `sourceId` the room has; `media.join`, `media.leave` and `media.groupVolume` need a source with audio groups (Home Assistant). A command that is not valid JSON, or has no `cmd`, is rejected.
 
 ### Floor plan files (v1.2)
 The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs and `rev.txt`. It is seeded from the sample embedded in the host when `floorplan.json` is missing. Route (anonymous, GET only):
@@ -139,3 +148,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.14: AV rooms. Additive `media` props `deviceClass`, `canPower`, `canGroup`, `canVolumeStep`, `playerId`; `volumeControl` may now be `"relative"`; new command `media.volumeStep`; companion transport routing for TV overlays. Older panels ignore the new props; on a `relative` room they show a slider that the host rejects.
 - v1.15: Shield remote and idle TV. Additive `player` props `hasRemote` (an Android TV `remote.*` entity in the player's `tv.appEntities` is reachable) and `tvIdle` (the TV's foreground app is a screensaver or the launcher: nothing is watched; `state` is then `stopped`). New commands `player.tvKey` (`player`, `key` one of `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `DPAD_CENTER`, `BACK`, `HOME`, `MEDIA_PLAY_PAUSE` -> HA `remote.send_command`) and `player.tvLaunch` (`player`, `app` a package id, turned into `market://launch?id=<package>`, or an http(s) / market / plex link -> HA `remote.turn_on` with `activity`). Anything else answers an `error`. A paused Cast session no longer overrides the foreground app when the Shield reports a different one. Older panels ignore the new props.
 - v1.16: line-in sources. Additive: snapshot `sources` `[{id, name, kind "lineIn", icon}]` (a Sonos Port or Connect with a turntable on its line-in, declared in players.json with `kind: "sonosLineIn"`; it is NOT in `players` and has no media room); `player` props `sourceId`, `sourceIcon`; command `player.playSource {player, sourceId}`; browse items may have `kind: "source"` (with `icon` and `itemKey: "source:<id>"`, playable with `player.play`) at the top of a Sonos player's root. The host plays a source on speaker S as `media_player.play_media` `{media_content_type: "music", media_content_id: "x-rincon-stream:<RINCON uid of the Port>"}` (uid = `unique_id` of the Port's entity in the registry), else joins S to the Port and selects "Line-in" on the Port. Older panels ignore all of it.
+- v1.17: fans. Additive: snapshot field `fans` (always present, may be empty), delta kind `fan`; `light` prop `dimmable`; commands `fan.power`, `fan.speed`, `fan.preset`, `fan.oscillate`, `fan.direction`. `floorplan.json` devices may have `kind` `fan` and an optional `light` (docs/FLOORPLAN.md). Older panels ignore the new data.

@@ -106,7 +106,7 @@ namespace Floorboard.Core.Tests.Security
                 var a = ((JArray)j["alarms"]).First(x => (string)x["name"] == "House");
                 Assert.Equal("number", (string)a["codeFormat"]); Assert.Equal(JTokenType.Array, a["modes"].Type); Assert.Equal(JTokenType.Null, ((JArray)j["alarms"]).First(x => (string)x["name"] == "Shed")["codeFormat"].Type);
                 var s = ((JArray)j["sensors"]).First(x => (string)x["name"] == "Back Door"); Assert.Equal("door", (string)s["class"]); Assert.True((bool)s["on"]);
-                Assert.Equal(0, ((JArray)JObject.Parse(Wire.Snapshot(new HomeModel()))["cameras"]).Count);
+                Assert.Empty((JArray)JObject.Parse(Wire.Snapshot(new HomeModel()))["cameras"]);
             }
         }
 

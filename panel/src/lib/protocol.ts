@@ -2,7 +2,26 @@
 import type { HomeMode } from './style';
 
 export interface Room { id: number; name: string }
-export interface Light { id: number; name: string; roomId: number; level: number; on: boolean; online: boolean }
+export interface Light { id: number; name: string; roomId: number; level: number; on: boolean; online: boolean;
+  /** v1.17: false = on/off only (no dimmer). Absent on older hosts = dimmable. */
+  dimmable?: boolean;
+}
+/** STATE-BUS v1.17. */
+export interface Fan {
+  id: number;
+  name: string;
+  roomId: number;
+  on: boolean;
+  percentage: number;        // 0..100
+  percentageStep: number;    // e.g. 33.333 for 3 speeds, 25 for 4 speeds, 1 for continuous
+  canSpeed: boolean;
+  presetMode: string;        // '' when none
+  presetModes: string[];
+  oscillating: boolean | null; // null = unsupported
+  direction: string | null;    // null = unsupported, else 'forward' | 'reverse' | ''
+  lightId: number | null;      // linked sibling light on the same HA device, or null
+  online: boolean;
+}
 export interface Scene { id: number; name: string; roomId: number; type: string; active: boolean }
 export interface MediaSource { id: number; name: string; playerId?: string }
 export interface MediaRoom {
@@ -57,7 +76,7 @@ export interface Weather {
   windSpeed: number | null; windUnit: string; pressure: number | null; pressureUnit: string; daily: ForecastDay[]; hourly: ForecastHour[];
 }
 
-export type Kind = 'room' | 'light' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
+export type Kind = 'room' | 'light' | 'fan' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
 export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
 
 /** STATE-BUS v1.11 / v1.13: server-wide default panel style, color mode, and home view mode. */
@@ -65,7 +84,7 @@ export interface PanelDefaults { style?: string; theme?: string; homeMode?: Home
 /** STATE-BUS v1.13: whether the host has a configured source, admin enabled, and whether the sample plan is still active. */
 export interface HostState { configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; fans?: Fan[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
@@ -83,6 +102,11 @@ export type Command =
   | { cmd: 'hello'; client: string }
   | { cmd: 'light.set'; id: number; level: number }
   | { cmd: 'light.on' | 'light.off'; id: number }
+  | { cmd: 'fan.power'; id: number; on: boolean }
+  | { cmd: 'fan.speed'; id: number; percentage: number }
+  | { cmd: 'fan.preset'; id: number; presetMode: string }
+  | { cmd: 'fan.oscillate'; id: number; oscillating: boolean }
+  | { cmd: 'fan.direction'; id: number; direction: 'forward' | 'reverse' }
   | { cmd: 'scene.recall'; id: number }
   | { cmd: 'media.power'; id: number; on: boolean }
   | { cmd: 'media.source'; id: number; sourceId: number }

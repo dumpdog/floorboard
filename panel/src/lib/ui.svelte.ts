@@ -9,6 +9,7 @@ export type Popup =
   | { t: 'room'; roomId: number }
   | { t: 'light'; id: number }
   | { t: 'thermostat'; id: number }
+  | { t: 'fan'; id: number; lightId?: number | null }
   | { t: 'media'; id: number }
   | { t: 'scenes' }
   | { t: 'albums'; player: string }

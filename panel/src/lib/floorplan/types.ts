@@ -1,7 +1,7 @@
 // floorplan.json (docs/FLOORPLAN.md). Everything is matched by NAME so a home system rebuild that changes ids still maps.
 
-export type DeviceKind = 'light' | 'shade' | 'media' | 'thermostat' | 'lock' | 'scene';
-export const DEVICE_KINDS: DeviceKind[] = ['light', 'shade', 'media', 'thermostat', 'lock', 'scene'];
+export type DeviceKind = 'light' | 'fan' | 'shade' | 'media' | 'thermostat' | 'lock' | 'scene';
+export const DEVICE_KINDS: DeviceKind[] = ['light', 'fan', 'shade', 'media', 'thermostat', 'lock', 'scene'];
 
 export interface Floor {
   id: string; name: string; svg: string; viewBox: string;
@@ -31,6 +31,8 @@ export interface DeviceMap {
   name: string;
   /** Optional room name to tell same-named items apart (scenes such as "All On" exist in several rooms). */
   room?: string;
+  /** Fans only: name of the light that goes with this marker, when the host did not link one (`fan.lightId`). */
+  light?: string;
   /** Optional id override; wins over the name when it exists. Exports never write it. */
   id?: number;
   x: number;

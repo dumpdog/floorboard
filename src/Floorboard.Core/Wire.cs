@@ -32,6 +32,7 @@ namespace Floorboard.Core
                 ["v"] = 1, ["type"] = "snapshot", ["seq"] = m.Seq,
                 ["rooms"] = new JArray(m.Rooms.Select(Obj)),
                 ["lights"] = new JArray(m.Lights.Select(Obj)),
+                ["fans"] = new JArray(m.Fans.Select(Obj)),
                 ["scenes"] = new JArray(m.Scenes.Select(Obj)),
                 ["media"] = new JArray(m.Media.Select(Obj)),
                 ["thermostats"] = new JArray(m.Thermostats.Select(Obj)),
@@ -82,6 +83,7 @@ namespace Floorboard.Core
             {
                 case "rooms": a = new JArray(m.Rooms.Select(Obj)); break;
                 case "lights": a = new JArray(m.Lights.Select(Obj)); break;
+                case "fans": a = new JArray(m.Fans.Select(Obj)); break;
                 case "scenes": a = new JArray(m.Scenes.Select(Obj)); break;
                 case "media": a = new JArray(m.Media.Select(Obj)); break;
                 case "thermostats": a = new JArray(m.Thermostats.Select(Obj)); break;

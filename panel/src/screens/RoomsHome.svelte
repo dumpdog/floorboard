@@ -11,7 +11,7 @@
   import { matchAll } from '../lib/floorplan/match';
   import { groupRoomsByFloor } from '../lib/floorplan/floors';
   import { ui } from '../lib/ui.svelte';
-  import { activePlayers, focusRoom, fmtTemp, lightsOn, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
+  import { activePlayers, fanStateText, focusRoom, fmtTemp, lightsOn, roomFans, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
 
   import { weatherOptions } from '../lib/weatherprefs.svelte';
   import { conditionLabel, fmtDeg, fmtWeatherTemp, iconAt, pickWeather } from '../lib/weather';
@@ -19,7 +19,9 @@
   const d = $derived(store.data);
   const rooms = $derived(d.rooms.map((r) => {
     const l = lightsOn(d, r.id), t = roomThermostats(d, r.id).filter((x) => x.currentTemp !== null);
-    return { r, ...l, thermo: t[0], np: roomNowPlaying(d, r.id), media: roomMedia(d, r.id).length, n: l.total + roomThermostats(d, r.id).length + roomMedia(d, r.id).length + roomScenes(d, r.id).length };
+    const fans = roomFans(d, r.id), fansOn = fans.filter((x) => x.online && x.on);
+    const fanSummary = fansOn.length === 0 ? '' : fansOn.length === 1 ? fanStateText(fansOn[0]) : fansOn.length + ' fans on';
+    return { r, ...l, fanSummary, thermo: t[0], np: roomNowPlaying(d, r.id), media: roomMedia(d, r.id).length, n: l.total + fans.length + roomThermostats(d, r.id).length + roomMedia(d, r.id).length + roomScenes(d, r.id).length };
   }).filter((x) => x.n > 0));
   // with more than one floor the cards sit under floor headings (highest level first, rooms that are not on the plan under Other)
   const groups = $derived(groupRoomsByFloor(rooms, floorplan.doc, floorplan.doc ? matchAll(floorplan.doc, d).rooms : []));
@@ -48,6 +50,7 @@
             <span class="nm" title={x.r.name}>{x.r.name}</span>
             <span class="meta">
               {#if x.total > 0}<span class="m" class:on={x.on > 0}><Icon name="bulb" size="sm" />{x.on > 0 ? x.on + ' of ' + x.total + ' on' : 'Lights off'}</span>{/if}
+              {#if x.fanSummary}<span class="m"><Icon name="fan" size="sm" /><span class="sr-only">Fan </span>{x.fanSummary}</span>{/if}
               {#if x.media > 0 && !x.np}<span class="m"><Icon name="speaker" size="sm" />Media off</span>{/if}
               {#if x.thermo}<span class="m"><Icon name="thermo" size="sm" />{fmtTemp(x.thermo.currentTemp, x.thermo.units)}</span>{/if}
             </span>

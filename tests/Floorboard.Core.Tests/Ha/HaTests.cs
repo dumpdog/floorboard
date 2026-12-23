@@ -18,7 +18,7 @@ namespace Floorboard.Core.Tests.Ha
         public List<JObject> Calls = new List<JObject>();     // call_service commands
         public List<JObject> Subs = new List<JObject>();      // weather/subscribe_forecast commands
         public List<string> Types = new List<string>();
-        public string Token = "tok"; public bool Rejected; public Func<string, JToken> Answer;
+        public string Token = "tok"; public bool Rejected = false; public Func<string, JToken> Answer;
         /// <summary>Returns an error message to make a call_service fail like Home Assistant does (success:false), or null to let it pass.</summary>
         public Func<JObject, string> FailService;
         public Task ConnectAsync(string host, int port, bool tls, bool allowSelfSigned, string path, CancellationToken ct) { Host = host + ":" + port + path; Inbox.Add("{\"type\":\"auth_required\"}"); return Task.CompletedTask; }
@@ -312,7 +312,7 @@ namespace Floorboard.Core.Tests.Ha
             int n = 0;
             using (var r = await Rig.Start(null, t => { if (t == "get_states" && ++n >= 2) return new JArray(HaFx.S("light.kitchen_ceiling", "off", new { friendly_name = "Kitchen Ceiling" })); return HaFx.Answer(t); }))
             {
-                var first = r.Sock; Assert.Equal(1, r.All.Count);
+                var first = r.Sock; Assert.Single(r.All);
                 first.Close();   // HA went away
                 Assert.True(await Until(() => r.All.Count == 2 && r.Ha.IsUp));
                 Assert.Contains(r.Logs, s => s.Contains("disconnected"));

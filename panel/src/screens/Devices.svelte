@@ -5,17 +5,18 @@
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { favourites } from '../lib/favourites.svelte';
-  import { fmtTemp, modeLabel, sourceName } from '../lib/model';
+  import { fanStateText, fmtTemp, modeLabel, sourceName } from '../lib/model';
 
   const d = $derived(store.data);
   const sections = $derived(d.rooms.map((r) => ({
     r,
     lights: d.lights.filter((x) => x.roomId === r.id),
+    fans: d.fans.filter((x) => x.roomId === r.id),
     thermos: d.thermostats.filter((x) => x.roomId === r.id),
     media: d.media.filter((x) => x.roomId === r.id),
     scenes: d.scenes.filter((x) => x.roomId === r.id),
-  })).map((s) => ({ ...s, n: s.lights.length + s.thermos.length + s.media.length + s.scenes.length })).filter((s) => s.n > 0));
-  const lightState = (l: { on: boolean; level: number; online: boolean }) => (!l.online ? 'Offline' : !l.on ? 'Off' : l.level >= 0.995 ? 'On' : Math.round(l.level * 100) + ' %');
+  })).map((s) => ({ ...s, n: s.lights.length + s.fans.length + s.thermos.length + s.media.length + s.scenes.length })).filter((s) => s.n > 0));
+  const lightState = (l: { on: boolean; level: number; online: boolean; dimmable?: boolean }) => (!l.online ? 'Offline' : !l.on ? 'Off' : l.dimmable === false || l.level >= 0.995 ? 'On' : Math.round(l.level * 100) + ' %');
 </script>
 
 <div class="page-head"><h1>Devices</h1></div>
@@ -31,6 +32,9 @@
         <div class="grid" style="--n: {Math.min(s.n, 5)}">
           {#each s.lights as l (l.id)}
             <Tile toggle icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} fav={favourites.has({ k: 'light', id: l.id })} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
+          {/each}
+          {#each s.fans as f (f.id)}
+            <Tile icon="fan" name={f.name} state={fanStateText(f)} on={f.online && f.on} dim={!f.online} disabled={!store.online} onclick={() => ui.open({ t: 'fan', id: f.id })} />
           {/each}
           {#each s.thermos as t (t.id)}
             <Tile icon="thermo" name={t.name} state="{fmtTemp(t.currentTemp, t.units)}{t.mode ? ' · ' + modeLabel(t.mode) : ''}" on={t.online && t.mode !== '' && t.mode !== 'off'} dim={!t.online} onclick={() => ui.open({ t: 'thermostat', id: t.id })} />

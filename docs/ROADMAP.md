@@ -11,7 +11,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Area | State |
 |---|---|
 | Server, Home Assistant source, Docker and Unraid | Working on a real home with zero-restart live reload (`HostRuntime` + `PanelBus.SwapRuntime`) |
-| Floor plan, rooms, lights, climate, weather | Working on a real home; Glass and Studio themes (Light and Dark), keyboard-focusable rooms/devices/openings, light-theme edit drawer |
+| Floor plan, rooms, lights, fans, climate, weather | Working on a real home; Glass and Studio themes (Light and Dark), keyboard-focusable rooms/devices/openings, light-theme edit drawer, fans (`fan.*`, STATE-BUS 1.17) with combo fan+light floor-plan markers |
 | Media: Home Assistant speakers, TV rooms, Plexamp | Working: media-first room layout, TV/speaker tabs, Watch/Listen chooser, Shield remote, Sonos peer grouping, Sonos Port line-in (`sonosLineIn`), Home now-playing power-off button |
 | Phone, tablet, foldable layouts, favourites | Built and verified (`duo-check` layout/bridge/touch, mobile vertical-only scroll, modal focus trapping, browser Back closes popups, per-device iOS nav mode on Status) |
 | Several floors | Built and verified end-to-end against a 2-floor Home Assistant test server (HA floor registry discovery + multi-floor starter SVG generator) |

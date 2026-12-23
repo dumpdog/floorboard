@@ -26,7 +26,7 @@
   import { native, foldBox } from './lib/native.svelte';
   import { usesBottomNav } from './lib/formfactor';
   import { idlePanelContent, planSidePanels } from './lib/layout';
-  import { activePlayer, focusRoom, roomMedia, roomThermostats, roomLights, roomScenes } from './lib/model';
+  import { activePlayer, focusRoom, roomMedia, roomThermostats, roomLights, roomScenes, roomFans } from './lib/model';
 
   const route = $derived(store.route);
   let dismissedSamplePreview = $state(false);
@@ -53,7 +53,7 @@
   const panels = $derived(planSidePanels({
     width: foldAxis ? 0 : rowW, roomSelected: roomId !== null, idle, collapsed: ui.panelCollapsed && foldAxis === null,
     roomHasLeft: roomId !== null && (roomThermostats(d, roomId).length > 0 || roomMedia(d, roomId).length > 0),
-    roomHasRight: roomId !== null && (roomLights(d, roomId).length > 0 || roomScenes(d, roomId).length > 0),
+    roomHasRight: roomId !== null && (roomLights(d, roomId).length > 0 || roomFans(d, roomId).length > 0 || roomScenes(d, roomId).length > 0),
   }));
   // with a fold the second page always has something: the room, the weather or media, or a hint
   const panelAvailable = $derived(bars && plan && (foldAxis !== null || roomId !== null || idle !== 'none'));

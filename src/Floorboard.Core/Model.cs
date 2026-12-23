@@ -29,11 +29,38 @@ namespace Floorboard.Core
     public sealed class Light : Entity
     {
         public string Name = ""; public int RoomId; public double Level; public bool On; public bool Online = true;
+        /// <summary>False for on/off only lights and switches (STATE-BUS v1.17).</summary>
+        public bool Dimmable = true;
         public override string Kind { get { return "light"; } }
         public Light Clone() { return (Light)MemberwiseClone(); }
         public override IDictionary<string, object> Props()
         {
-            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "level", Level }, { "on", On }, { "online", Online } };
+            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "level", Level }, { "on", On }, { "online", Online }, { "dimmable", Dimmable } };
+        }
+    }
+
+    /// <summary>Fan (STATE-BUS v1.17), from Home Assistant fan.*.</summary>
+    public sealed class Fan : Entity
+    {
+        public string Name = ""; public int RoomId; public bool On; public int Percentage; public double PercentageStep = 1;
+        public bool CanSpeed; public string PresetMode = ""; public List<string> PresetModes = new List<string>();
+        /// <summary>null when the fan cannot oscillate.</summary>
+        public bool? Oscillating;
+        /// <summary>"forward", "reverse" or "" when unknown; null when the fan has no direction control.</summary>
+        public string Direction;
+        /// <summary>The light on the same device, or null.</summary>
+        public int? LightId;
+        public bool Online = true;
+        public override string Kind { get { return "fan"; } }
+        public Fan Clone() { var c = (Fan)MemberwiseClone(); c.PresetModes = new List<string>(PresetModes); return c; }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "on", On }, { "percentage", Percentage }, { "percentageStep", PercentageStep }, { "canSpeed", CanSpeed },
+                { "presetMode", PresetMode }, { "presetModes", new List<string>(PresetModes) }, { "oscillating", Oscillating }, { "direction", Direction },
+                { "lightId", LightId }, { "online", Online },
+            };
         }
     }
 
@@ -165,6 +192,7 @@ namespace Floorboard.Core
             { "room", new Dictionary<int, Entity>() }, { "light", new Dictionary<int, Entity>() },
             { "scene", new Dictionary<int, Entity>() }, { "media", new Dictionary<int, Entity>() }, { "thermostat", new Dictionary<int, Entity>() },
             { "camera", new Dictionary<int, Entity>() }, { "alarm", new Dictionary<int, Entity>() }, { "sensor", new Dictionary<int, Entity>() }, { "weather", new Dictionary<int, Entity>() },
+            { "fan", new Dictionary<int, Entity>() },
         };
         private long _seq;
 
@@ -236,11 +264,13 @@ namespace Floorboard.Core
         }
 
         public Light GetLight(int id) { lock (_gate) { Entity e; return _t["light"].TryGetValue(id, out e) ? ((Light)e).Clone() : null; } }
+        public Fan GetFan(int id) { lock (_gate) { Entity e; return _t["fan"].TryGetValue(id, out e) ? ((Fan)e).Clone() : null; } }
         public MediaRoom GetMedia(int id) { lock (_gate) { Entity e; return _t["media"].TryGetValue(id, out e) ? (MediaRoom)e : null; } }
         public List<int> LightIds() { lock (_gate) return _t["light"].Keys.ToList(); }
 
         public List<Room> Rooms { get { lock (_gate) return _t["room"].Values.Cast<Room>().OrderBy(x => x.Name).ToList(); } }
         public List<Light> Lights { get { lock (_gate) return _t["light"].Values.Cast<Light>().OrderBy(x => x.Id).ToList(); } }
+        public List<Fan> Fans { get { lock (_gate) return _t["fan"].Values.Cast<Fan>().OrderBy(x => x.Id).ToList(); } }
         public List<Scene> Scenes { get { lock (_gate) return _t["scene"].Values.Cast<Scene>().OrderBy(x => x.Id).ToList(); } }
         public List<MediaRoom> Media { get { lock (_gate) return _t["media"].Values.Cast<MediaRoom>().OrderBy(x => x.Id).ToList(); } }
         public List<Floorboard.Core.Climate.Thermostat> Thermostats { get { lock (_gate) return _t["thermostat"].Values.Cast<Floorboard.Core.Climate.Thermostat>().OrderBy(x => x.Id).ToList(); } }

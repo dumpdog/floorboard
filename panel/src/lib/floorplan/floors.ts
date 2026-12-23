@@ -1,6 +1,7 @@
 // Several floors: ordering, level labels, the swipe classifier, remembering the last floor and grouping rooms by floor.
 // Pure functions (no DOM) so they are unit tested; the gestures and the indicator live in FloorPlanView / FloorIndicator.
 import type { ModelData } from '../model';
+import { fanLight } from '../model';
 import type { Floor, FloorPlanDoc, MatchedDevice, MatchedRoom } from './types';
 
 export type Dir = 'up' | 'down';
@@ -95,6 +96,12 @@ export function litFloors(doc: FloorPlanDoc, rooms: MatchedRoom[], devices: Matc
   for (const d of devices) {
     if (d.map.kind !== 'light' || d.id === null) continue;
     if (data.lights.some((l) => l.id === d.id && l.online && l.on)) out.add(d.map.floorId || first);
+  }
+  for (const d of devices) {
+    if (d.map.kind !== 'fan' || d.id === null) continue;
+    const fan = data.fans.find((x) => x.id === d.id);
+    const l = fan && fanLight(data, fan, d.map.light, d.map.room);
+    if (l?.online && l.on) out.add(d.map.floorId || first);
   }
   for (const r of rooms) {
     if (r.roomId === null) continue;

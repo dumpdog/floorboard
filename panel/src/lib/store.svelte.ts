@@ -171,6 +171,20 @@ class Store {
   }
   /** Switch off every light that is on in a room (the quick "all off" of the Rooms view). */
   roomLightsOff(roomId: number): void { this.used({ roomId }); for (const id of lightsOnIds(this.data, roomId)) { this.send({ cmd: 'light.off', id }); const l = this.data.lights.find((x) => x.id === id); if (l) { l.on = false; l.level = 0; } } }
+  // ---- fans (v1.17) ----
+  private fan(id: number) { const f = this.data.fans.find((x) => x.id === id); if (f) this.used(f); return f; }
+  fanPower(id: number, on: boolean): void { const f = this.fan(id); if (!f) return; f.on = on; this.send({ cmd: 'fan.power', id, on }); }
+  toggleFan(id: number): void { const f = this.data.fans.find((x) => x.id === id); if (f) this.fanPower(id, !f.on); }
+  /** 0..100; rate limited like setLight, the final value is always sent. */
+  setFanSpeed(id: number, percentage: number, final = false): void {
+    const f = this.fan(id); if (!f) return;
+    f.percentage = percentage; f.on = percentage > 0;
+    this.sendLimited('fan' + id, { cmd: 'fan.speed', id, percentage });
+    if (final) this.flush('fan' + id);
+  }
+  setFanPreset(id: number, presetMode: string): void { const f = this.fan(id); if (!f) return; f.presetMode = presetMode; this.send({ cmd: 'fan.preset', id, presetMode }); }
+  setFanOscillate(id: number, oscillating: boolean): void { const f = this.fan(id); if (!f) return; f.oscillating = oscillating; this.send({ cmd: 'fan.oscillate', id, oscillating }); }
+  setFanDirection(id: number, direction: 'forward' | 'reverse'): void { const f = this.fan(id); if (!f) return; f.direction = direction; this.send({ cmd: 'fan.direction', id, direction }); }
   /** Setpoint press: optimistic local value, rate limited, final value always sent. The driver may clamp or move the other setpoint (deadband): the next delta shows the truth. */
   setThermostatSetpoint(id: number, which: 'single' | 'heat' | 'cool', value: number, final = true): void {
     const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;

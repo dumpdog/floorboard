@@ -41,7 +41,7 @@ namespace Floorboard.Host.Admin
     {
         public static readonly HashSet<string> MappedDomains = new HashSet<string>(StringComparer.Ordinal)
         {
-            "light", "climate", "media_player", "scene", "camera", "alarm_control_panel", "binary_sensor"
+            "light", "fan", "climate", "media_player", "scene", "camera", "alarm_control_panel", "binary_sensor"
         };
 
         private static readonly HashSet<string> MediaAppPlatforms = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -485,6 +485,19 @@ namespace Floorboard.Host.Admin
                     ["name"] = string.IsNullOrWhiteSpace(lights[i].Name) ? lights[i].EntityId : lights[i].Name,
                     ["x"] = x,
                     ["y"] = y,
+                    ["floorId"] = floorId,
+                });
+            }
+
+            var fan = inRoom.FirstOrDefault(e => e.Domain == "fan");
+            if (fan != null && devicesArr.Count < FloorplanStore.MaxDevices)
+            {
+                devicesArr.Add(new JObject
+                {
+                    ["kind"] = "fan",
+                    ["name"] = string.IsNullOrWhiteSpace(fan.Name) ? fan.EntityId : fan.Name,
+                    ["x"] = clampX(box.X + box.W * 0.50),
+                    ["y"] = clampY(box.Y + box.H * 0.22),
                     ["floorId"] = floorId,
                 });
             }

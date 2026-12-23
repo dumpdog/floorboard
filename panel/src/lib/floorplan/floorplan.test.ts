@@ -180,3 +180,29 @@ describe('plain labelled rooms (no home system room)', () => {
     expect(d.rooms.find((r) => r.svgId === 'room-kitchen')?.roomName).toBe('Kitchen');
   });
 });
+
+import { planDeviceLabel } from './a11y';
+
+describe('fans on the plan', () => {
+  const m = emptyModel(); m.loaded = true;
+  m.rooms = [{ id: 1, name: 'Den' }];
+  m.lights = [{ id: 10, name: 'Fan Light', roomId: 1, level: 1, on: true, online: true, dimmable: false }];
+  const fan = { id: 30, name: 'Ceiling Fan', roomId: 1, on: false, percentage: 0, percentageStep: 100 / 3, canSpeed: true, presetMode: '', presetModes: [], oscillating: null, direction: null, lightId: 10, online: true };
+  m.fans = [fan, { ...fan, id: 31, name: 'Desk Fan', lightId: null, on: true, percentage: 67 }];
+  const d = { kind: 'fan' as const, name: 'ceiling fan', x: 1, y: 1, floorId: 'f' };
+
+  it('matches by name and lists the unplaced ones', () => {
+    expect(matchDevice(d, m)).toEqual({ id: 30, reason: '' });
+    expect(matchDevice({ ...d, name: 'Nope' }, m).id).toBeNull();
+    const fp = { version: 1 as const, floors: [], rooms: [], devices: [d] };
+    expect(unplaced(fp, m, matchAll(fp, m).devices).fans.map((f) => f.id)).toEqual([31]);
+  });
+  it('keeps the kind and the light override through parse', () => {
+    const doc = parseDoc({ version: 1, floors: [{ id: 'f', name: 'F', svg: 'a.svg', viewBox: '0 0 1 1' }], rooms: [], devices: [{ ...d, light: 'Fan Light' }] });
+    expect(doc.devices[0]).toMatchObject({ kind: 'fan', light: 'Fan Light' });
+  });
+  it('labels the fan and its light', () => {
+    expect(planDeviceLabel({ id: 30, map: { ...d, name: 'Ceiling Fan' } }, m)).toBe('Ceiling Fan, fan off, light on');
+    expect(planDeviceLabel({ id: 31, map: { ...d, name: 'Desk Fan' } }, m)).toBe('Desk Fan, fan Medium');
+  });
+});

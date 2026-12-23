@@ -53,6 +53,32 @@ namespace Floorboard.Core.Bus
                         { int id = Id(o); var l = Light(id); double v = Num(o, "level", 0, 1); await _engine.SetLightLevelAsync(l.Id, v, ct).ConfigureAwait(false); break; }
                     case "light.on": await _engine.LightOnAsync(Light(Id(o)).Id, ct).ConfigureAwait(false); break;
                     case "light.off": await _engine.LightOffAsync(Light(Id(o)).Id, ct).ConfigureAwait(false); break;
+                    case "fan.power": { var g = Fans(); var f = Fan(Id(o)); await g.FanPowerAsync(f.Id, Bool(o, "on"), ct).ConfigureAwait(false); break; }
+                    case "fan.speed":
+                        {
+                            var g = Fans(); var f = Fan(Id(o)); int pct = (int)Math.Round(Num(o, "percentage", 0, 100));
+                            if (pct > 0 && !f.CanSpeed) throw new BusException("fan " + f.Id + " has no speed control");
+                            await g.FanSpeedAsync(f.Id, pct, ct).ConfigureAwait(false); break;
+                        }
+                    case "fan.preset":
+                        {
+                            var g = Fans(); var f = Fan(Id(o)); string preset = Str(o["presetMode"]);
+                            if (!f.PresetModes.Contains(preset)) throw new BusException("fan " + f.Id + " does not have preset " + (preset == "" ? "(none)" : preset));
+                            await g.FanPresetAsync(f.Id, preset, ct).ConfigureAwait(false); break;
+                        }
+                    case "fan.oscillate":
+                        {
+                            var g = Fans(); var f = Fan(Id(o));
+                            if (!f.Oscillating.HasValue) throw new BusException("fan " + f.Id + " cannot oscillate");
+                            await g.FanOscillateAsync(f.Id, Bool(o, "oscillating"), ct).ConfigureAwait(false); break;
+                        }
+                    case "fan.direction":
+                        {
+                            var g = Fans(); var f = Fan(Id(o));
+                            if (f.Direction == null) throw new BusException("fan " + f.Id + " has no direction control");
+                            string dir = Str(o["direction"]); if (dir != "forward" && dir != "reverse") throw new BusException("direction must be forward or reverse");
+                            await g.FanDirectionAsync(f.Id, dir, ct).ConfigureAwait(false); break;
+                        }
                     case "scene.recall":
                         {
                             int id = Id(o); if (!_engine.Model.Scenes.Any(s => s.Id == id)) throw new BusException("unknown scene " + id);
@@ -215,6 +241,8 @@ namespace Floorboard.Core.Bus
 
         private Light Light(int id) { var l = _engine.Model.GetLight(id); if (l == null) throw new BusException("unknown light " + id); return l; }
         private Climate.Thermostat Thermo(int id) { var t = _engine.Model.Thermostats.FirstOrDefault(x => x.Id == id); if (t == null) throw new BusException("unknown thermostat " + id); return t; }
+        private IFanControl Fans() { var g = _engine as IFanControl; if (g == null) throw new BusException("this source has no fans"); return g; }
+        private Fan Fan(int id) { var f = _engine.Model.GetFan(id); if (f == null) throw new BusException("unknown fan " + id); return f; }
         private MediaRoom Media(int id) { var m = _engine.Model.GetMedia(id); if (m == null) throw new BusException("unknown media room " + id); return m; }
     }
 }

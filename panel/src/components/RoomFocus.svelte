@@ -1,16 +1,18 @@
 <script lang="ts">
-  // The room last controlled, on Home: its lights as compact toggle pills (tap = toggle, hold = dimmer popup), a single setpoint and the scenes. The header opens the whole room.
+  // The room last controlled, on Home: its lights and fans as compact toggle pills (tap = toggle, hold = dimmer or speed popup), a single setpoint and the scenes. The header opens the whole room.
   import Icon from './Icon.svelte';
   import { longpress } from '../lib/longpress';
   import { ui } from '../lib/ui.svelte';
   import { store } from '../lib/store.svelte';
-  import { fmtTemp, roomLights, roomScenes, roomThermostats, stepSetpoint } from '../lib/model';
+  import { fanStateText, fmtTemp, roomFans, roomLights, roomScenes, roomThermostats, stepSetpoint } from '../lib/model';
   let { roomId, last, onopen }: { roomId: number; last: boolean; onopen: () => void } = $props();
   const MAX = 6;
   const dim = (id: number) => ui.open({ t: 'light', id });
   const d = $derived(store.data);
   const room = $derived(d.rooms.find((r) => r.id === roomId));
   const lights = $derived(roomLights(d, roomId));
+  const fans = $derived(roomFans(d, roomId));
+  const speeds = (id: number) => ui.open({ t: 'fan', id });
   const scenes = $derived(roomScenes(d, roomId).slice(0, 4));
   const thermo = $derived(roomThermostats(d, roomId).find((t) => t.currentTemp !== null));
 </script>
@@ -29,6 +31,18 @@
             use:longpress={() => dim(l.id)} oncontextmenu={(e) => { e.preventDefault(); dim(l.id); }} onclick={() => store.toggleLight(l.id)}>
             <Icon name="bulb" size="sm" />
             <span class="ln"><span class="n">{l.name}</span><span class="st">{!l.online ? 'Offline' : l.on ? 'On' : 'Off'}</span></span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if fans.length > 0}
+      <div class="lg" role="group" aria-label="{room.name} fans">
+        {#each fans as f (f.id)}
+          {@const dis = !f.online || !store.online}
+          <button class="lp" class:on={f.online && f.on} aria-pressed={f.on} aria-label="{f.name}, fan {fanStateText(f).toLowerCase()}, hold for speeds" disabled={dis}
+            use:longpress={() => speeds(f.id)} oncontextmenu={(e) => { e.preventDefault(); speeds(f.id); }} onclick={() => store.toggleFan(f.id)}>
+            <Icon name="fan" size="sm" />
+            <span class="ln"><span class="n">{f.name}</span><span class="st">{fanStateText(f)}</span></span>
           </button>
         {/each}
       </div>

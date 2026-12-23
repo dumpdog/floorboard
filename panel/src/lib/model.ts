@@ -1,30 +1,31 @@
 import { groupMembers, zonesFor } from './zones';
-import type { Alarm, Camera, Change, Delta, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, Thermostat, Weather } from './protocol';
+import type { Alarm, Camera, Change, Delta, Fan, Kind, Light, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, Thermostat, Weather } from './protocol';
 import { alarmLook, securityLevel } from './security';
 
 export interface ModelData {
   loaded: boolean;
   seq: number;
-  rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
+  rooms: Room[]; lights: Light[]; fans: Fan[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
   cameras: Camera[]; alarms: Alarm[]; sensors: SecuritySensor[]; weather: Weather[];
   /** Line-in sources (v1.16); absent on older hosts. */
   sources: SourceDef[];
 }
 
 export function emptyModel(): ModelData {
-  return { loaded: false, seq: 0, rooms: [], lights: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [], sources: [] };
+  return { loaded: false, seq: 0, rooms: [], lights: [], fans: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [], sources: [] };
 }
 
 export function applySnapshot(m: ModelData, s: Snapshot): void {
   m.rooms = s.rooms ?? []; m.lights = s.lights ?? []; m.scenes = s.scenes ?? []; m.media = s.media ?? []; m.thermostats = s.thermostats ?? []; m.players = s.players ?? [];
   m.cameras = s.cameras ?? []; m.alarms = s.alarms ?? []; m.sensors = s.sensors ?? [];   // absent on hosts older than v1.8
+  m.fans = s.fans ?? [];   // absent before v1.17
   m.weather = s.weather ?? [];   // absent before v1.9
   m.sources = s.sources ?? [];   // absent before v1.16
   m.seq = s.seq; m.loaded = true;
 }
 
-const tables: Record<Kind, 'rooms' | 'lights' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors' | 'weather'> = {
-  room: 'rooms', light: 'lights', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors', weather: 'weather',
+const tables: Record<Kind, 'rooms' | 'lights' | 'fans' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors' | 'weather'> = {
+  room: 'rooms', light: 'lights', fan: 'fans', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors', weather: 'weather',
 };
 
 export type DeltaResult = 'ok' | 'stale' | 'gap' | 'unknown' | 'notloaded';
@@ -66,6 +67,45 @@ export function lightsOn(m: ModelData, roomId: number): { on: number; total: num
   const ls = roomLights(m, roomId);
   return { on: ls.filter((l) => l.online && l.on).length, total: ls.length };
 }
+export function roomFans(m: ModelData, roomId: number): Fan[] { return m.fans.filter((f) => f.roomId === roomId); }
+
+const sameName = (a: string, b: string): boolean => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The light that goes with a fan: a floor plan override by name (in `roomName`, else the fan's room, else anywhere), else the light the host linked. */
+export function fanLight(m: ModelData, fan: Pick<Fan, 'roomId' | 'lightId'>, lightNameOverride?: string, roomName?: string): Light | undefined {
+  if (lightNameOverride) {
+    const named = m.lights.filter((l) => sameName(l.name, lightNameOverride));
+    const rid = roomName ? m.rooms.find((r) => sameName(r.name, roomName))?.id : undefined;
+    const hit = named.find((l) => l.roomId === rid) ?? named.find((l) => l.roomId === fan.roomId) ?? named[0];
+    if (hit) return hit;
+  }
+  return fan.lightId === null || fan.lightId === undefined ? undefined : m.lights.find((l) => l.id === fan.lightId);
+}
+
+/** The discrete speeds of a fan (2 to 6). Empty when it has no speed control or a continuous one (then `canSpeed` means: show a slider). */
+export function fanSpeedSteps(fan: Pick<Fan, 'canSpeed' | 'percentageStep'>): { label: string; pct: number }[] {
+  if (!fan.canSpeed || !(fan.percentageStep >= 15)) return [];
+  const count = Math.min(6, Math.max(2, Math.round(100 / fan.percentageStep)));
+  if (count === 2) return [{ label: 'Low', pct: 50 }, { label: 'High', pct: 100 }];
+  if (count === 3) return [{ label: 'Low', pct: 33 }, { label: 'Med', pct: 67 }, { label: 'High', pct: 100 }];
+  return Array.from({ length: count }, (_, i) => ({ label: String(i + 1), pct: Math.round(((i + 1) * 100) / count) }));
+}
+
+/** The step closest to the fan's speed; undefined when the fan is off, its speed is unknown (0) or it has no discrete steps. */
+export function fanSpeedStep(fan: Fan): { label: string; pct: number } | undefined {
+  if (!fan.on || fan.percentage <= 0) return undefined;
+  let best: { label: string; pct: number } | undefined;
+  for (const s of fanSpeedSteps(fan)) if (!best || Math.abs(s.pct - fan.percentage) < Math.abs(best.pct - fan.percentage)) best = s;
+  return best;
+}
+
+export function fanStateText(fan: Fan): string {
+  if (!fan.online) return 'Offline';
+  if (!fan.on) return 'Off';
+  if (!fan.canSpeed || fan.percentage <= 0) return 'On';
+  return fanSpeedStep(fan)?.label ?? Math.round(fan.percentage) + '%';
+}
+
 export function roomMedia(m: ModelData, roomId: number): MediaRoom[] { return m.media.filter((x) => x.roomId === roomId); }
 export function roomScenes(m: ModelData, roomId: number): Scene[] { return m.scenes.filter((s) => s.roomId === roomId); }
 export function roomThermostats(m: ModelData, roomId: number): Thermostat[] { return m.thermostats.filter((t) => t.roomId === roomId); }
@@ -240,7 +280,7 @@ export function activePlayers(players: Player[]): Player[] {
 
 /** The room Home shows under the media: the one last controlled from this device, else the one with the most lights on, else the first with lights. The host's "Unassigned" room (devices without an area) only when it was really used. */
 export function focusRoom(m: ModelData, last: number | null): number | null {
-  if (last !== null && m.rooms.some((r) => r.id === last) && (roomLights(m, last).length > 0 || roomThermostats(m, last).length > 0 || roomScenes(m, last).length > 0)) return last;
+  if (last !== null && m.rooms.some((r) => r.id === last) && (roomLights(m, last).length > 0 || roomFans(m, last).length > 0 || roomThermostats(m, last).length > 0 || roomScenes(m, last).length > 0)) return last;
   let best: number | null = null, on = -1;
   for (const r of m.rooms) { const l = lightsOn(m, r.id); if (r.name !== 'Unassigned' && l.total > 0 && l.on > on) { best = r.id; on = l.on; } }
   return best;

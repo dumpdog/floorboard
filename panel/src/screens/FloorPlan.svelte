@@ -12,6 +12,7 @@
   import { matchAll, unplaced } from '../lib/floorplan/match';
   import { addDevice, assignRoom, deleteDevice, moveDevice, serializeDoc, unassignRoom } from '../lib/floorplan/edit';
   import type { DeviceKind } from '../lib/floorplan/types';
+  import { fanLight } from '../lib/model';
 
   const d = $derived(store.data);
   const doc = $derived(floorplan.doc);
@@ -24,11 +25,11 @@
   let selShape = $state<string | null>(null);
   let note = $state('');
   // Add to plan filter: one kind at a time plus a name / room search, so the list stays short
-  type AddKind = 'light' | 'media' | 'thermostat' | 'scene';
+  type AddKind = 'light' | 'fan' | 'media' | 'thermostat' | 'scene';
   let addKind = $state<AddKind>('light');
   let addQuery = $state('');
   const addMatch = (...parts: string[]) => { const q = addQuery.trim().toLowerCase(); return !q || parts.some((x) => (x ?? '').toLowerCase().includes(q)); };
-  const addCounts = $derived(free ? { light: free.lights.length, media: free.media.length, thermostat: free.thermostats.length, scene: free.scenes.length } : { light: 0, media: 0, thermostat: 0, scene: 0 });
+  const addCounts = $derived(free ? { light: free.lights.length, fan: free.fans.length, media: free.media.length, thermostat: free.thermostats.length, scene: free.scenes.length } : { light: 0, fan: 0, media: 0, thermostat: 0, scene: 0 });
   // one view per floor (a floor that is sliding out is still mounted for a moment, so a single bind:this would lose the new one)
   let views = $state<Record<string, FloorPlanView | undefined>>({});
   const view = $derived(views[floorplan.floorId]);
@@ -78,7 +79,12 @@
     if (!dev) return;
     if (editing) { selDev = index; selShape = null; return; }
     if (dev.id === null) return;
-    if (dev.map.kind === 'media') ui.open({ t: 'media', id: dev.id });
+    if (dev.map.kind === 'fan') {
+      const fan = d.fans.find((f) => f.id === dev.id);
+      const light = fan ? fanLight(d, fan, dev.map.light, dev.map.room) : undefined;
+      ui.open({ t: 'fan', id: dev.id, lightId: light?.id ?? null });
+    }
+    else if (dev.map.kind === 'media') ui.open({ t: 'media', id: dev.id });
     else if (dev.map.kind === 'thermostat') ui.open({ t: 'thermostat', id: dev.id });
     else if (!store.online) return;
     else if (dev.map.kind === 'light') store.toggleLight(dev.id);
@@ -219,15 +225,16 @@
           <div class="sect">
             <b>Add to plan</b>
             {#if free}
-              {#if free.lights.length + free.media.length + free.scenes.length + free.thermostats.length === 0}<span class="hint small">Everything is placed.</span>{/if}
+              {#if free.lights.length + free.fans.length + free.media.length + free.scenes.length + free.thermostats.length === 0}<span class="hint small">Everything is placed.</span>{/if}
               <div class="kinds" role="group" aria-label="Kind">
-                {#each [['light', 'Lights', 'bulb'], ['media', 'Media', 'speaker'], ['thermostat', 'Climate', 'thermo'], ['scene', 'Scenes', 'scene']] as [k, label, icon] (k)}
+                {#each [['light', 'Lights', 'bulb'], ['fan', 'Fans', 'fan'], ['media', 'Media', 'speaker'], ['thermostat', 'Climate', 'thermo'], ['scene', 'Scenes', 'scene']] as [k, label, icon] (k)}
                   <button class="kind" aria-pressed={addKind === k} class:on={addKind === k} onclick={() => (addKind = k as AddKind)}><Icon name={icon} size="sm" />{label}<span class="n">{addCounts[k as AddKind]}</span></button>
                 {/each}
               </div>
               <input class="filter" type="search" placeholder="Filter by name or room" aria-label="Filter by name or room" bind:value={addQuery} />
               <div class="chips">
                 {#if addKind === 'light'}{#each free.lights.filter((l) => addMatch(l.name, roomName(l.roomId))) as l (l.id)}<button class="btn" onclick={() => place('light', l.name)}><Icon name="bulb" size="sm" />{l.name}</button>{/each}{/if}
+                {#if addKind === 'fan'}{#each free.fans.filter((x) => addMatch(x.name, roomName(x.roomId))) as x (x.id)}<button class="btn" onclick={() => place('fan', x.name, roomName(x.roomId))}><Icon name="fan" size="sm" />{x.name} · {roomName(x.roomId)}</button>{/each}{/if}
                 {#if addKind === 'media'}{#each free.media.filter((x) => addMatch(x.name)) as x (x.id)}<button class="btn" onclick={() => place('media', x.name)}><Icon name="speaker" size="sm" />{x.name}</button>{/each}{/if}
                 {#if addKind === 'thermostat'}{#each free.thermostats.filter((x) => addMatch(x.name, roomName(x.roomId))) as x (x.id)}<button class="btn" onclick={() => place('thermostat', x.name)}><Icon name="thermo" size="sm" />{x.name}</button>{/each}{/if}
                 {#if addKind === 'scene'}{#each free.scenes.filter((x) => addMatch(x.name, roomName(x.roomId))) as x (x.id)}<button class="btn" onclick={() => place('scene', x.name, roomName(x.roomId))}><Icon name="scene" size="sm" />{x.name} · {roomName(x.roomId)}</button>{/each}{/if}
@@ -271,7 +278,7 @@
   .warns { margin: 0; padding-left: 18px; color: var(--warn); font-size: var(--fs-small); }
   /* Save stays in view above the long Add to plan list */
   .edit .actions { position: sticky; top: -16px; z-index: 2; padding: 10px 0; margin-top: -4px; background: linear-gradient(var(--popup), var(--popup)), var(--canvas); box-shadow: 0 8px 12px -8px rgba(0,0,0,.4); }
-  .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 14px; background: var(--input); }
+  .kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 3px; border-radius: 14px; background: var(--input); }
   .kind { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 12px; }
   .kind.on { background: var(--btn-hover); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 600; }
   .kind .n { font-size: 11px; opacity: .8; }

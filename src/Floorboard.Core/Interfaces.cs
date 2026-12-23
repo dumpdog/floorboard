@@ -29,6 +29,16 @@ namespace Floorboard.Core
         Task SetModeAsync(int id, string mode, CancellationToken ct);
     }
 
+    /// <summary>Optional: a source with fans (Home Assistant fan.*, STATE-BUS v1.17). The fan.* commands are routed here; without it they are rejected.</summary>
+    public interface IFanControl
+    {
+        Task FanPowerAsync(int id, bool on, CancellationToken ct);
+        Task FanSpeedAsync(int id, int percentage, CancellationToken ct);
+        Task FanPresetAsync(int id, string presetMode, CancellationToken ct);
+        Task FanOscillateAsync(int id, bool oscillating, CancellationToken ct);
+        Task FanDirectionAsync(int id, string direction, CancellationToken ct);
+    }
+
     /// <summary>Optional: a source with audio groups (Home Assistant group_members). When the home control implements this, media.join / media.leave /
     /// media.groupVolume are routed to it; without it those commands are rejected.</summary>
     public interface IMediaGroupControl

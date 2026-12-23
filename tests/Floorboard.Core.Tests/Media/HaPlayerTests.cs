@@ -22,7 +22,7 @@ namespace Floorboard.Core.Tests.Media
         public Dictionary<string, Action<JObject>> Watchers = new Dictionary<string, Action<JObject>>();
         public List<Tuple<System.Text.RegularExpressions.Regex, Action<string, JObject>>> PatternWatchers = new List<Tuple<System.Text.RegularExpressions.Regex, Action<string, JObject>>>();
         public Dictionary<string, JObject> Cache = new Dictionary<string, JObject>(StringComparer.Ordinal);
-        public event Action Connected; public event Action Disconnected;
+        public event Action Connected { add { } remove { } } public event Action Disconnected;
         public void Start() { } public void Stop() { }
         public void Drop() { var d = Disconnected; if (d != null) d(); }
         public IDisposable Watch(string e, Action<JObject> cb) { Watchers[e] = cb; return new D(() => Watchers.Remove(e)); }

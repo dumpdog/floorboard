@@ -3,7 +3,7 @@
 The floor plan format, how the panel draws and edits it, and how to draw your own SVG; for people setting up a home and for developers.
 
 The panel draws one SVG per floor and overlays live state from the state bus. Everything is matched to the home source **by name**
-(case-insensitive, whitespace-trimmed: the room, light, media room or scene name as the source reports it), so a source rebuild that changes ids still maps. Source: `panel/src/lib/floorplan/`.
+(case-insensitive, whitespace-trimmed: the room, light, fan, media room or scene name as the source reports it), so a source rebuild that changes ids still maps. Source: `panel/src/lib/floorplan/`.
 The sample plan (a small invented house) lives in `samples/floorplans/` (`floorplan.json`, `sample-house.svg`); it is embedded in the host and seeds the floor plan folder on first start,
 and a copy in `panel/public/floorplans/` is the panel's fallback when the host is not reachable.
 
@@ -30,8 +30,9 @@ and a copy in `panel/public/floorplans/` is the panel's fallback when the host i
 | `rooms[].polygon` | alternative to `svgId`: `"x,y x,y ..."` in SVG units (needs `floorId`), drawn by the panel |
 | `rooms[].roomName` | room name in the source; `roomId` is an optional override (wins when that id exists). Optional when `label` is given |
 | `rooms[].label` | display name. A room with a `label` and no `roomName` is a plain labelled room (no source room): no match, no warning, no popover |
-| `devices[].kind` | `light`, `media`, `thermostat`, `scene` are matched to the source and work: a light toggles (long-press for its level), a media room or thermostat opens its popup, a scene is recalled. `shade` and `lock` are accepted and drawn dim, but nothing is matched to them yet |
-| `devices[].name` | name of the light, media room or scene in the source |
+| `devices[].kind` | `light`, `fan`, `media`, `thermostat`, `scene` are matched to the source and work: a light toggles (long-press for its level), a fan opens its popup (together with its light, see `devices[].light`), a media room or thermostat opens its popup, a scene is recalled. `shade` and `lock` are accepted and drawn dim, but nothing is matched to them yet |
+| `devices[].name` | name of the light, fan, media room or scene in the source |
+| `devices[].light` | optional, for `kind` `fan`: name of the light shown with the fan in its popup, when that is not the light on the same device (the fan's `lightId`, STATE-BUS v1.17). At most 120 characters |
 | `devices[].room` | optional room name, to tell same-named items apart (scenes such as "All On" exist in several rooms) |
 | `devices[].id` | optional id override; wins over the name when it exists. The editor never writes it |
 
@@ -46,7 +47,7 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | counts | 20 floors, 500 rooms, 1000 devices, 500 openings |
 | `floors[]` | needs `id` (unique) and `svg` (`floorplans/<name>.svg` or just `<name>.svg`; the name is letters, digits, `_` and `-`, at most 48 characters). `viewBox`, when given, is four numbers. `level` is a whole number from -9 to 99. `short` is 1 to 3 characters |
 | `rooms[]` | needs `roomName` or `label`, and `svgId` or `polygon`. `floorId`, when given, must be a floor |
-| `devices[]` | `kind` is one of `light`, `shade`, `media`, `thermostat`, `lock`, `scene`; needs `name` and numeric `x` and `y`. `floorId`, when given, must be a floor |
+| `devices[]` | `kind` is one of `light`, `fan`, `shade`, `media`, `thermostat`, `lock`, `scene`; needs `name` and numeric `x` and `y`; `light`, when given, is a string of at most 120 characters. `floorId`, when given, must be a floor |
 | `openings[]` | `id` unique and at most 64 characters; `length` greater than 0 and at most 10000; `sensor` and `label` at most 120 characters; `sensorEntity` at most 255 characters and shaped like an entity id (`binary_sensor.front_door`) |
 
 ## Doors and windows (openings)

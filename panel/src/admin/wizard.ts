@@ -44,6 +44,7 @@ interface ConnectSummary {
   floors: number;
   areas: number;
   lights: number;
+  fans?: number;
   mediaPlayers: number;
   cameras: number;
   climate: number;
@@ -284,6 +285,7 @@ export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: st
             stat(info.floors, 'floors'),
             stat(info.areas, 'rooms'),
             stat(info.lights, 'lights'),
+            info.fans ? stat(info.fans, 'fans') : null,
             stat(info.climate, 'thermostats'),
             stat(info.mediaPlayers, 'speakers'),
             stat(info.scenes, 'scenes'),
@@ -327,6 +329,7 @@ export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: st
             floors: r.floors ?? 0,
             areas: r.areas ?? 0,
             lights: r.lights ?? 0,
+            fans: r.fans ?? 0,
             mediaPlayers: r.mediaPlayers ?? 0,
             cameras: r.cameras ?? 0,
             climate: r.climate ?? 0,
@@ -424,6 +427,7 @@ export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: st
       for (const a of g.areas) {
         const parts = [
           a.lights ? `${a.lights} light${a.lights === 1 ? '' : 's'}` : '',
+          a.fans ? `${a.fans} fan${a.fans === 1 ? '' : 's'}` : '',
           a.thermostats ? `${a.thermostats} climate` : '',
           a.media ? `${a.media} media` : '',
           a.scenes ? `${a.scenes} scene${a.scenes === 1 ? '' : 's'}` : '',

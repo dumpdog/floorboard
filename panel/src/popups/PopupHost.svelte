@@ -6,6 +6,7 @@
   import RoomPopup from './RoomPopup.svelte';
   import LightPopup from './LightPopup.svelte';
   import ThermoPopup from './ThermoPopup.svelte';
+  import FanPopup from './FanPopup.svelte';
   import MediaPopup from './MediaPopup.svelte';
   import ScenesPopup from './ScenesPopup.svelte';
   import AlbumsPopup from './AlbumsPopup.svelte';
@@ -20,6 +21,7 @@
   const title = $derived(
     !p ? '' : p.t === 'room' ? (d.rooms.find((r) => r.id === p.roomId)?.name ?? 'Room')
     : p.t === 'light' ? (d.lights.find((l) => l.id === p.id)?.name ?? 'Light')
+    : p.t === 'fan' ? (d.fans.find((f) => f.id === p.id)?.name ?? 'Fan')
     : p.t === 'thermostat' ? (d.thermostats.find((t) => t.id === p.id)?.name ?? 'Climate')
     : p.t === 'media' ? (d.media.find((m) => m.id === p.id)?.name ?? 'Media')
     : p.t === 'keypad' ? (d.alarms.find((a) => a.id === p.alarmId)?.name ?? 'Alarm')
@@ -70,6 +72,7 @@
         <div class="popup-body">
           {#if p.t === 'room'}<RoomPopup roomId={p.roomId} />
           {:else if p.t === 'light'}<LightPopup id={p.id} />
+          {:else if p.t === 'fan'}<FanPopup id={p.id} lightId={p.lightId} />
           {:else if p.t === 'thermostat'}<ThermoPopup id={p.id} />
           {:else if p.t === 'media'}<MediaPopup id={p.id} />
           {:else if p.t === 'keypad'}<KeypadPopup alarmId={p.alarmId} action={p.action} mode={p.mode} />

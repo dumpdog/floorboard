@@ -38,6 +38,7 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
     if (!str(x.name)) throw new Error('devices[' + i + '] needs name');
     const out: DeviceMap = { kind: x.kind as DeviceKind, name: str(x.name), x: num(x.x), y: num(x.y), floorId: str(x.floorId) || floors[0].id };
     if (str(x.room)) out.room = str(x.room);
+    if (str(x.light)) out.light = str(x.light);
     if (typeof x.id === 'number') out.id = x.id;
     return out;
   });

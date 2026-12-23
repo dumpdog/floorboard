@@ -175,7 +175,7 @@ namespace Floorboard.Sources.CrestronHome.Tests
             await e2.TickAsync(now(), Ct);
             rest.FailAll = true; adv(TimeSpan.FromSeconds(30));
             await e2.TickAsync(now(), Ct); adv(TimeSpan.FromSeconds(30)); await e2.TickAsync(now(), Ct);
-            Assert.Equal(4, e2.Model.Lights.Count); Assert.True(e2.PollErrors >= 2); Assert.Single(logs.Where(l => l.Contains("poll lights")));   // repeated failure logged once
+            Assert.Equal(4, e2.Model.Lights.Count); Assert.True(e2.PollErrors >= 2); Assert.Single(logs, l => l.Contains("poll lights"));   // repeated failure logged once
         }
     }
 
