@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSetting, resolveLowPower } from './lowpower';
 import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from './dial';
-import { fractionHorizontal, fractionVertical } from './slider-math';
+import { fractionHorizontal, fractionVertical, snapFraction } from './slider-math';
 import { parseHash } from './route';
 
 describe('low-power mode', () => {
@@ -48,6 +48,10 @@ describe('dial geometry', () => {
 });
 
 describe('slider math and routes', () => {
+  it('snaps to steps: each band is one step, the bottom edge is off', () => {
+    expect([0, 0.05, 0.1, 1 / 3, 0.4, 2 / 3, 0.7, 1].map((v) => Math.round(snapFraction(v, 3) * 3))).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+    expect(snapFraction(0.42, 0)).toBe(0.42);
+  });
   it('vertical: top is full', () => { expect(fractionVertical(0, 0, 200)).toBe(1); expect(fractionVertical(200, 0, 200)).toBe(0); expect(fractionVertical(50, 0, 200)).toBe(0.75); expect(fractionVertical(-30, 0, 200)).toBe(1); });
   it('horizontal clamps', () => { expect(fractionHorizontal(50, 0, 200)).toBe(0.25); expect(fractionHorizontal(500, 0, 200)).toBe(1); expect(fractionHorizontal(1, 0, 0)).toBe(0); });
   it('new pages parse, the old plan link is Home', () => {

@@ -1,11 +1,11 @@
 <script lang="ts">
-  // One fan: status and power, then its speeds (Off plus the steps, or a slider when continuous). `full` adds presets, oscillation and direction (the popup).
+  // One fan: status and power, then its speeds (Off plus the steps, or a slider when continuous). The popup has its own form (popups/FanPill.svelte).
   import Icon from './Icon.svelte';
   import Slider from './Slider.svelte';
   import { store } from '../lib/store.svelte';
-  import { fanSpeedStep, fanSpeedSteps, fanStateText, modeLabel } from '../lib/model';
+  import { fanSpeedStep, fanSpeedSteps, fanStateText } from '../lib/model';
   import type { Fan } from '../lib/protocol';
-  let { fan, title = fan.name, full = false }: { fan: Fan; title?: string; full?: boolean } = $props();
+  let { fan }: { fan: Fan } = $props();
   const dis = $derived(!fan.online || !store.online);
   const steps = $derived(fanSpeedSteps(fan));
   const active = $derived(fanSpeedStep(fan)?.pct);
@@ -13,7 +13,7 @@
 <div class="fc" data-testid="fan-control" role="group" aria-label="{fan.name} fan">
   <div class="hd">
     <Icon name="fan" />
-    <span class="tx"><span class="nm" title={fan.name}>{title}</span><span class="st">{fanStateText(fan)}</span></span>
+    <span class="tx"><span class="nm" title={fan.name}>{fan.name}</span><span class="st">{fanStateText(fan)}</span></span>
     <button class="round" class:on={fan.on} aria-pressed={fan.on} aria-label="{fan.name} fan power" disabled={dis} onclick={() => store.toggleFan(fan.id)}><Icon name="power" /></button>
   </div>
   {#if steps.length > 0}
@@ -25,19 +25,6 @@
     </div>
   {:else if fan.canSpeed}
     <div class="sl"><Slider value={fan.on ? fan.percentage / 100 : 0} label="{fan.name} speed" disabled={dis} onchange={(v, fin) => store.setFanSpeed(fan.id, Math.round(v * 100), fin)} /></div>
-  {/if}
-  {#if full && fan.presetModes.length > 0}
-    <div class="seg" role="group" aria-label="{fan.name} preset">
-      {#each fan.presetModes as p (p)}<button class="chip" class:active={fan.presetMode === p} aria-pressed={fan.presetMode === p} disabled={dis} onclick={() => store.setFanPreset(fan.id, p)}>{modeLabel(p)}</button>{/each}
-    </div>
-  {/if}
-  {#if full && (fan.oscillating !== null || fan.direction !== null)}
-    <div class="seg">
-      {#if fan.oscillating !== null}<button class="chip" class:active={fan.oscillating} aria-pressed={fan.oscillating} disabled={dis} onclick={() => store.setFanOscillate(fan.id, !fan.oscillating)}>Oscillate</button>{/if}
-      {#if fan.direction !== null}
-        {#each ['forward', 'reverse'] as const as dir (dir)}<button class="chip" class:active={fan.direction === dir} aria-pressed={fan.direction === dir} disabled={dis} onclick={() => store.setFanDirection(fan.id, dir)}>{modeLabel(dir)}</button>{/each}
-      {/if}
-    </div>
   {/if}
 </div>
 <style>

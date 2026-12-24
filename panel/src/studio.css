@@ -546,6 +546,21 @@ html[data-style="studio"] .vslider.warm .vfill {
   background: linear-gradient(180deg, #FFD285, var(--warm));
 }
 
+html[data-style="studio"] .vslider.accent .vfill {
+  background: var(--accent);
+}
+
+/* On/off switch with the footprint of the vertical slider: same corners, the knob's follow the 8px inset */
+html[data-style="studio"] .onoff {
+  border-radius: 14px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+html[data-style="studio"] .onoff .knob {
+  border-radius: 8px;
+}
+
 html[data-style="studio"] .vlabel {
   color: #151618;
   font-variant-numeric: tabular-nums;

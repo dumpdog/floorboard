@@ -220,6 +220,8 @@ html[data-fold="horizontal"] .scrim { padding-top: max(calc(var(--sa-t) + 16px),
 .vslider { position: relative; width: 76px; height: 220px; border-radius: 38px; background: var(--glass-sheen), rgba(255,255,255,.14); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); overflow: hidden; touch-action: none; cursor: pointer; flex: none; }
 .vslider .vfill { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: bottom center; background: linear-gradient(180deg, #f4f4f2, #dcdcda); }
 .vslider.warm .vfill { background: linear-gradient(180deg, #fff1d6, var(--warm)); }
+.vslider.accent .vfill { background: var(--accent); }
+.vnotch { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; background: var(--ink); opacity: .16; pointer-events: none; }
 .vslider.disabled { opacity: .45; pointer-events: none; }
 .vlabel { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-size: 13px; color: #1b2024; font-weight: 500; pointer-events: none; mix-blend-mode: normal; }
 

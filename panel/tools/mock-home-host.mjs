@@ -1,6 +1,6 @@
 // Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
 // Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
-// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, scene.recall,
+// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, scene.recall,
 // player.transport, media.power and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -39,6 +39,11 @@ const weather = [{ id: 600, name: 'Home', condition: 'partlycloudy', temperature
   daily: Array.from({ length: 6 }, (_, i) => ({ time: new Date(Date.now() + i * 86400000).toISOString(), condition: ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'sunny'][i], high: 20 - i, low: 11 - i, precipitation: null, precipitationProbability: i === 2 ? 70 : 10 })),
   hourly: Array.from({ length: 24 }, (_, i) => ({ time: new Date(Date.now() + i * 3600000).toISOString(), condition: i < 8 ? 'partlycloudy' : 'cloudy', temperature: 18 - Math.round(i / 4), precipitationProbability: 10 })) }];
 const alarms = [{ id: 700, name: 'House', roomId: roomId('Living Room'), online: true, state: 'disarmed', codeFormat: 'number', codeArmRequired: true, modes: ['away', 'home', 'night'], changedBy: null }];
+// a 3-speed ceiling fan with an on/off light (one device), and a fan with everything: continuous speed, presets, oscillation, direction and a dimmable light
+lights.push({ id: 180, name: 'Bedroom Fan Light', roomId: roomId('Bedroom'), level: 0, on: false, online: true, dimmable: false });
+const fanBase = { on: true, canSpeed: true, presetMode: '', presetModes: [], oscillating: null, direction: null, online: true };
+const fans = [{ ...fanBase, id: 800, name: 'Ceiling Fan', roomId: roomId('Bedroom'), percentage: 33, percentageStep: 100 / 3, lightId: 180 },
+  { ...fanBase, id: 801, name: 'Office Fan', roomId: roomId('Office'), percentage: 60, percentageStep: 1, presetMode: 'auto', presetModes: ['auto', 'sleep', 'breeze'], oscillating: true, direction: 'forward', lightId: lights.find((l) => l.name === 'Office Lamp').id }];
 let seq = 1, rev = 1;
 let planJson = fs.readFileSync(path.join(fixture, 'floorplan.json'), 'utf8');
 const clients = new Set();
@@ -54,7 +59,7 @@ function wsSend(sock, text) {
 const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
   ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
   : undefined;
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;
@@ -91,6 +96,12 @@ function onText(sock, text) {
   if (c.cmd === 'player.transport') { const p = players.find((x) => x.id === c.player) ?? players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
   if (c.cmd === 'player.tvKey' || c.cmd === 'player.tvLaunch') { console.log('[mock] ' + c.cmd + ' ' + c.player + ' ' + (c.key ?? c.app)); return; }
   if (c.cmd === 'media.power') { const m = media.find((x) => x.id === c.id); if (m) { m.power = c.on ? 'on' : 'off'; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('media', m.id, 'power', m.power)] }); } return; }
+  if (String(c.cmd).startsWith('fan.')) {
+    const f = fans.find((x) => x.id === c.id); if (!f) return;
+    const set = { 'fan.power': { on: c.on }, 'fan.speed': { on: c.percentage > 0, percentage: c.percentage }, 'fan.preset': { presetMode: c.presetMode }, 'fan.oscillate': { oscillating: c.oscillating }, 'fan.direction': { direction: c.direction } }[c.cmd] ?? {};
+    Object.assign(f, set);
+    return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries(set).map(([k, v]) => ch('fan', f.id, k, v)) });
+  }
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);
   if (c.cmd === 'light.set') return setLight(c.id, c.level > 0, c.level);

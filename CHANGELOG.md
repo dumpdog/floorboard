@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Fan popup matches the light popup** (no bus change)
+- The fan popup now has the form of the light popup: a tall speed slider (notched for fans with fixed speeds), state and round button, with the linked light beside it and presets, oscillation and direction below. Fixes the grey square-cornered box behind the controls in the Studio look, and gives the tall on/off switch of non-dimmable lights the same corners as the sliders there.
+
 **Fans and combo fan+light devices** (STATE-BUS 1.17)
 - Home Assistant `fan.*` entities are now first-class `fan` items (`snapshot.fans`, `fan.power`, `fan.speed`, `fan.preset`, `fan.oscillate`, `fan.direction`), appearing separately from their light across Room controls, Room focus, Rooms home cards, Devices, Status, and Admin.
 - Fans on the same Home Assistant device as a `light.*` (such as Bond Bridge ceiling fans) automatically link `lightId`; `floorplan.json` accepts `kind: "fan"` (and optional `light` override) to draw a fan icon on the plan (spinning blades when on, warm glow when the linked light is on) that opens a combined Fan + Light popup when tapped.

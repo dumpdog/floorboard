@@ -1,41 +1,38 @@
 <script lang="ts">
-  // A fan and, when it has one, its light: two separate sets of controls in one popup.
-  import FanControl from '../components/FanControl.svelte';
-  import Icon from '../components/Icon.svelte';
-  import Slider from '../components/Slider.svelte';
+  // A fan and, when it has one, its light side by side, in the same form as the light popup; presets, oscillation and direction below.
+  import FanPill from './FanPill.svelte';
+  import LightPill from './LightPill.svelte';
   import { store } from '../lib/store.svelte';
-  import { fanLight } from '../lib/model';
+  import { fanLight, modeLabel } from '../lib/model';
   let { id, lightId = null }: { id: number; lightId?: number | null } = $props();
   const fan = $derived(store.data.fans.find((x) => x.id === id));
   const light = $derived(fan ? fanLight(store.data, { roomId: fan.roomId, lightId: lightId ?? fan.lightId }) : undefined);
-  const dis = $derived(!light?.online || !store.online);
-  const lightName = $derived(!light || light.name === fan?.name ? 'Light' : light.name);
+  const dis = $derived(!fan?.online || !store.online);
 </script>
 {#if fan}
-  <div class="fp">
-    <FanControl {fan} title="Fan" full />
-    {#if light}
-      <div class="ls" role="group" aria-label="{light.name} light">
-        <div class="hd">
-          <Icon name="bulb" />
-          <span class="tx"><span class="nm" title={light.name}>{lightName}</span><span class="st">{!light.online ? 'Offline' : !light.on ? 'Off' : light.dimmable === false ? 'On' : Math.round(light.level * 100) + '%'}</span></span>
-          <button class="round" class:on={light.on} aria-pressed={light.on} aria-label="{light.name} light power" disabled={dis} onclick={() => store.toggleLight(light.id)}><Icon name="power" /></button>
-        </div>
-        {#if light.dimmable !== false}
-          <div class="sl"><Slider value={light.on ? light.level : 0} label="{light.name} brightness" disabled={dis} onchange={(v, fin) => store.setLight(light.id, v, fin)} /></div>
+  <!-- not "fp": that class is the floor plan stage, which has its own Studio background -->
+  <div class="fanpop" data-testid="fan-popup">
+    <div class="fanpills">
+      <FanPill {fan} name="Fan" />
+      {#if light}<LightPill l={light} name={light.name === fan.name ? 'Light' : light.name} />{/if}
+    </div>
+    {#if fan.presetModes.length > 0}
+      <div class="seg" role="group" aria-label="{fan.name} preset">
+        {#each fan.presetModes as p (p)}<button class="chip" class:active={fan.presetMode === p} aria-pressed={fan.presetMode === p} disabled={dis} onclick={() => store.setFanPreset(fan.id, p)}>{modeLabel(p)}</button>{/each}
+      </div>
+    {/if}
+    {#if fan.oscillating !== null || fan.direction !== null}
+      <div class="seg">
+        {#if fan.oscillating !== null}<button class="chip" class:active={fan.oscillating} aria-pressed={fan.oscillating} disabled={dis} onclick={() => store.setFanOscillate(fan.id, !fan.oscillating)}>Oscillate</button>{/if}
+        {#if fan.direction !== null}
+          {#each ['forward', 'reverse'] as const as dir (dir)}<button class="chip" class:active={fan.direction === dir} aria-pressed={fan.direction === dir} disabled={dis} onclick={() => store.setFanDirection(fan.id, dir)}>{modeLabel(dir)}</button>{/each}
         {/if}
       </div>
     {/if}
   </div>
 {:else}<div class="empty">This fan is gone.</div>{/if}
 <style>
-  .fp { display: flex; flex-direction: column; gap: var(--s4); width: min(380px, 100%); min-width: min(300px, 80vw); margin: 0 auto; }
-  .ls { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--hairline); }
-  .hd { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
-  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-  .nm { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .st { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .round { flex: none; width: 48px; height: 48px; }
-  .round:disabled { opacity: .45; }
-  .sl { display: flex; }
+  .fanpop { display: grid; justify-items: center; gap: var(--s4); min-width: 220px; max-width: 380px; margin: 0 auto; }
+  .fanpills { display: flex; justify-content: center; gap: var(--s6); }
+  .seg { justify-content: center; }
 </style>
