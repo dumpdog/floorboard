@@ -6,8 +6,8 @@ Tap a room to see its lights, climate and music. Lit rooms glow on the plan. Mus
 Sonos, WiiM and any other Home Assistant `media_player`, plus Plexamp, including browsing your Plex
 library and playing it on a speaker.
 
-- **Floor plan first**: an SVG of your home, one per floor, with lights, thermostats, speakers and scenes placed on it. Lit rooms glow. Move things around in the panel's own edit mode.
-- **Lights and switches**: dimmers, plain on/off lights, and smart plugs that drive lights.
+- **Floor plan first**: an SVG of your home, one per floor, with lights, fans, thermostats, speakers and scenes placed on it. Lit rooms glow. Move things around in the panel's own edit mode.
+- **Lights, switches and fans**: dimmers, plain on/off lights, smart plugs that drive lights, and `fan` entities (speed steps or sliders, presets, oscillation, direction, and automatic pairing with a light on the same device).
 - **Climate**: current temperature, setpoints and modes for every `climate` entity.
 - **Media**: now playing, transport, volume, grouping, Sonos Favorites, and the Plex library on any speaker.
 - **Security**: alarm keypad with arm and disarm, camera snapshots and live view, door and window sensors drawn on the floor plan with live state.

@@ -108,7 +108,7 @@ The first line is `Floorboard Host <version>[+<build>]`. The build is `<branch o
 
 1. In Home Assistant open your profile (bottom left), Security, Long-lived access tokens, Create token. Save it as `secrets/ha-token` in the data folder (one line, no quotes), or paste it in the admin page.
 2. Set `ha.url` in `config.json` to the address the host can reach (for Docker on the same machine use the LAN address, not `localhost`).
-3. **Rooms are Home Assistant areas.** Give every light, scene, media player and climate entity an area (directly or through its device). See the mapping rules below.
+3. **Rooms are Home Assistant areas.** Give every light, fan, scene, media player and climate entity an area (directly or through its device). See the mapping rules below.
 4. Use `ha.exclude` for entities you do not want on the panel.
 5. Media players: add them in `players.json` (`kind: "ha"`) or let `haAutoPlayers` pick all Sonos / LinkPlay players, see [MEDIA-HA.md](MEDIA-HA.md).
 
@@ -118,8 +118,9 @@ The host reads states and the area, device and entity registries over the WebSoc
 
 | Home Assistant | Floorboard | Rule |
 |---|---|---|
-| `light.*` | light | level = `brightness` / 255, 1 when on without brightness |
-| `switch.*` | light (on/off only) | only when the entity id or friendly name contains `light` or `bulb`. Never when the id ends in `_led`, the name ends in ` led`, or the id or name contains `motion` or `cam` |
+| `light.*` | light | level = `brightness` / 255, 1 when on without brightness; `dimmable` is `false` when `supported_color_modes` is only `["onoff"]` |
+| `switch.*` | light (on/off only) | only when the entity id or friendly name contains `light` or `bulb` (`dimmable: false`). Never when the id ends in `_led`, the name ends in ` led`, or the id or name contains `motion` or `cam` |
+| `fan.*` | fan | power, speed (`percentage` / `percentage_step`), optional preset modes, oscillation and direction; auto-links `lightId` to a mapped `light.*` on the same Home Assistant device |
 | `scene.*` | scene | recalled with `scene.turn_on`. `script.*` is not mapped. Scenes are never shown as active |
 | `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C) |
 | `media_player.*` | media room | **skipped when it has no area.** Volume needs VOLUME_SET, mute needs VOLUME_MUTE, sources need SELECT_SOURCE and a `source_list`; `group_members` with two or more members form an audio group |
