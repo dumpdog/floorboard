@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A fan and, when it has one, its light side by side, in the same form as the light popup; presets, oscillation and direction below.
+  // A fan and, when it has one, its light card under it, in the same form as the light popup; presets, oscillation and direction below.
   import FanPill from './FanPill.svelte';
   import LightPill from './LightPill.svelte';
   import { store } from '../lib/store.svelte';
@@ -33,6 +33,7 @@
 {:else}<div class="empty">This fan is gone.</div>{/if}
 <style>
   .fanpop { display: grid; justify-items: center; gap: var(--s4); min-width: 220px; max-width: 380px; margin: 0 auto; }
-  .fanpills { display: flex; justify-content: center; gap: var(--s6); }
+  .fanpills { display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: min(340px, 80vw); max-width: 100%; }
+  .fanpills :global(.lp) { align-self: stretch; }
   .seg { justify-content: center; }
 </style>

@@ -33,6 +33,13 @@ export interface DeviceMap {
   room?: string;
   /** Fans only: name of the light that goes with this marker, when the host did not link one (`fan.lightId`). */
   light?: string;
+  /** Lights only: 'strip' draws the light as a line (LED strip) instead of the bulb icon. */
+  icon?: string;
+  /** Strip lights: the far end, when there is no `points` list. */
+  x2?: number;
+  y2?: number;
+  /** Strip lights: the vertices of the line in SVG units. */
+  points?: [number, number][];
   /** Optional id override; wins over the name when it exists. Exports never write it. */
   id?: number;
   x: number;

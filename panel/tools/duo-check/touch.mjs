@@ -39,6 +39,6 @@ for (const [hash, scroller, sel] of [['#/home', '.content', '[data-testid=room-f
   ok((await pick.textContent()) === 'Cool' && !(await pick.evaluate((e) => e.classList.contains('active'))), 'off: the button keeps the last mode'); await s.ctx.close(); }
 { const s = await go('#/home'), p = s.page; const focus = () => p.textContent('[data-testid=room-focus] .nm');
   await p.locator('[data-testid=room-card] .open', { hasText: 'Kitchen' }).first().click(); await p.waitForTimeout(500);
-  await p.locator('[role=dialog] .round').first().click(); await p.keyboard.press('Escape'); await p.waitForTimeout(700);
+  await p.locator('[role=dialog] [data-testid=light-card] .switch').first().click(); await p.keyboard.press('Escape'); await p.waitForTimeout(700);
   ok(await focus() === 'Kitchen', 'Home shows the room last controlled'); await p.reload(); await p.waitForTimeout(1200); ok(await focus() === 'Kitchen', 'also after a reload'); await s.ctx.close(); }
 await close();

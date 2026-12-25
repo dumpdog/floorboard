@@ -34,6 +34,9 @@ namespace Floorboard.Core.Floorplan
         public static readonly string[] OpeningTypes = { "door-exterior", "door-interior", "door-bifold", "door-garage", "window" };
         private static readonly Regex EntityId = new Regex(@"^[a-z_]+\.[A-Za-z0-9_]+$", RegexOptions.Compiled);
         private static readonly string[] Kinds = { "light", "fan", "shade", "media", "thermostat", "lock", "scene" };
+        /// <summary>Range of devices[].points (a strip light drawn as a line).</summary>
+        public const int MinPoints = 2, MaxPoints = 32;
+        private static readonly Regex Icon = new Regex(@"^[a-z0-9_-]{1,32}\z", RegexOptions.Compiled);
         /// <summary>A file name that may be served or written: no path separators, no leading dot, .json or .svg only.</summary>
         private static readonly Regex Name = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}\.(json|svg)$", RegexOptions.Compiled);
 
@@ -230,6 +233,20 @@ namespace Floorboard.Core.Floorplan
                     if (!Kinds.Contains(S(d["kind"]))) return "devices[" + i + "].kind must be one of " + string.Join(", ", Kinds);
                     if (S(d["name"]) == "") return "devices[" + i + "] needs name";
                     if (!Num(d["x"]) || !Num(d["y"])) return "devices[" + i + "] needs numeric x and y";
+                    var ic = d["icon"];
+                    if (Set(ic) && (ic.Type != JTokenType.String || !Icon.IsMatch((string)ic))) return "devices[" + i + "].icon must be 1 to 32 of a-z, 0-9, _ or -";
+                    if ((Set(d["x2"]) || Set(d["y2"])) && (!Num(d["x2"]) || !Num(d["y2"]))) return "devices[" + i + "] needs both x2 and y2 as numbers (or neither)";
+                    var pts = d["points"];
+                    if (Set(pts))
+                    {
+                        var pa = pts as JArray;
+                        if (pa == null || pa.Count < MinPoints || pa.Count > MaxPoints) return "devices[" + i + "].points must be an array of " + MinPoints + " to " + MaxPoints + " points";
+                        for (int k = 0; k < pa.Count; k++)
+                        {
+                            var pt = pa[k] as JArray;
+                            if (pt == null || pt.Count != 2 || !Num(pt[0]) || !Num(pt[1])) return "devices[" + i + "].points[" + k + "] must be [x, y] numbers";
+                        }
+                    }
                     var lt = d["light"];
                     if (lt != null && lt.Type != JTokenType.Null && (lt.Type != JTokenType.String || ((string)lt).Length > 120 || ((string)lt).Any(char.IsControl))) return "devices[" + i + "].light must be a string of at most 120 characters";
                     var fid = S(d["floorId"]); if (fid != "" && !ids.Contains(fid)) return "devices[" + i + "].floorId '" + fid + "' is not a floor";
@@ -267,6 +284,7 @@ namespace Floorboard.Core.Floorplan
         }
 
         private static string S(JToken t) { return t != null && t.Type == JTokenType.String ? (string)t : ""; }
+        private static bool Set(JToken t) { return t != null && t.Type != JTokenType.Null; }
         private static bool Num(JToken t) { return t != null && (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) && !double.IsNaN((double)t) && !double.IsInfinity((double)t); }
 
         // ------------------------------------------------------------------ files

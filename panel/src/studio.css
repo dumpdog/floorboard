@@ -1171,20 +1171,6 @@ html[data-style="studio"] .viewport .wrap:not(.hasbg) .plan .labels {
   fill: rgba(255, 255, 255, .54);
 }
 
-html[data-style="studio"] .viewport .overlay .bg {
-  fill: #262A30;
-  stroke: rgba(255, 255, 255, .16);
-}
-
-html[data-style="studio"] .viewport .overlay .bg.lit {
-  stroke: var(--lightglow);
-  stroke-opacity: .88;
-}
-
-html[data-style="studio"] .viewport .overlay .bg.on {
-  stroke: var(--accent);
-}
-
 html[data-style="studio"] .viewport .overlay .ic {
   stroke: rgba(242, 243, 245, .78);
 }
@@ -1295,25 +1281,6 @@ html[data-style="studio"][data-theme="light"] .viewport .overlay .glow-motion {
   fill-opacity: .16;
   stroke: #5B7CFA;
   stroke-opacity: .72;
-}
-
-/* Crisp white device buttons on light floorplan */
-html[data-style="studio"][data-theme="light"] .viewport .overlay .bg {
-  fill: #FFFFFF;
-  stroke: rgba(0, 0, 0, .16);
-}
-
-html[data-style="studio"][data-theme="light"] .viewport .overlay .bg.lit {
-  fill: #FFFFFF;
-  stroke: #E98B1B;
-  stroke-opacity: 1;
-  stroke-width: 2.5;
-}
-
-html[data-style="studio"][data-theme="light"] .viewport .overlay .bg.on {
-  fill: #FFFFFF;
-  stroke: #5B7CFA;
-  stroke-width: 2.5;
 }
 
 html[data-style="studio"][data-theme="light"] .viewport .overlay .ic {

@@ -232,6 +232,9 @@ namespace Floorboard.Core.Media
                     posUpdatedAt = Str(a["media_position_updated_at"]);
                 }
             }
+            // stopped because the speaker or the TV is off or idle: no duration and no position, so the panel's timer cannot show or count one
+            bool cleared = n.State == "stopped" && (!media || (overlay != null && overlay.Idle));
+            if (cleared) { n.DurationMs = 0; hasPos = false; pos = 0; }
             // a speaker playing a line-in source (a turntable on a Sonos Port) reads as that source, not as "Line-in" or a raw x-rincon-stream uri
             var lineIn = Sources == null || !media || n.State == "stopped" ? null : Sources.Detect(_cfg.EntityId, st);
             n.SourceId = lineIn == null ? "" : lineIn.Id; n.SourceIcon = lineIn == null ? "" : lineIn.Icon;
@@ -251,7 +254,7 @@ namespace Floorboard.Core.Media
             bool trackChanged = n.SourceId != old.SourceId || n.Title != old.Title || n.Artist != old.Artist || n.Album != old.Album || n.DurationMs != old.DurationMs || n.AppId != old.AppId || n.AppName != old.AppName;
             bool stateChanged = n.State != old.State || !old.Online;
             long predicted = old.PositionMs + (old.State == "playing" ? now - old.PositionAt : 0);
-            bool emitPos = !_havePos || trackChanged || stateChanged || (hasPos && Math.Abs(pos - predicted) > 2500);
+            bool emitPos = !_havePos || trackChanged || stateChanged || (cleared && old.PositionMs != 0) || (hasPos && Math.Abs(pos - predicted) > 2500);
             if (emitPos) { n.PositionMs = pos; n.PositionAt = at; _havePos = true; }
             Publish(n, emitPos);
         }

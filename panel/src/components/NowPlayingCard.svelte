@@ -18,8 +18,10 @@
   const canOff = $derived(offPlan.rooms.length > 0 || offPlan.stopPlayer);
   function powerOff() {
     if (!p) return;
-    for (const id of offPlan.rooms) store.mediaPower(id, false);
-    if (offPlan.stopPlayer) store.playerTransport(p.id, 'stop');
+    // read first: switching a room off stops the player on screen at once, which changes p and offPlan
+    const id = p.id, { rooms, stopPlayer } = offPlan, stop = stopPlayer || (rooms.length > 0 && p.state === 'playing');
+    for (const room of rooms) store.mediaPower(room, false);
+    if (stop) store.playerTransport(id, 'stop');
   }
 </script>
 {#if p}

@@ -62,3 +62,34 @@ describe('media grouping and relative volume', () => {
     expect(last()).toMatchObject({ cmd: 'media.join', id: 1, targetId: 2 });
   });
 });
+
+describe('switching media off', () => {
+  const t = new Fake();
+  const room = (id: number, extra: object) => ({ id, roomId: 1, name: 'M' + id, power: 'on' as const, sourceId: 0, volume: 0, muted: false, volumeControl: 'none' as const, sources: [] as { id: number; name: string }[], ...extra });
+  const player = (id: string, extra: object = {}) => ({ id, name: id, kind: 'ha', online: true, state: 'playing' as const, title: 'T', artist: '', album: '', artUrl: '', durationMs: 9000, positionMs: 4000, positionAt: 0, shuffle: false, repeat: 'off' as const, canNext: true, canPrev: true, volume: null, ...extra });
+  const states = () => store.data.players.map((p) => [p.state, p.positionMs]);
+  const tv = room(1, { deviceClass: 'tv', playerId: 'tv' });
+  const speaker = room(2, { deviceClass: 'speaker', canPower: false, playerId: 'spk', sourceId: 5, sources: [{ id: 5, name: 'TV' }] });
+
+  it('stops the TV and the speaker that carries its sound', () => {
+    store.start(t);
+    store.data.media = [{ ...tv }, { ...speaker }]; store.data.players = [player('tv'), player('spk')];
+    store.mediaPower(1, false);
+    expect(states()).toEqual([['stopped', 0], ['stopped', 0]]);
+  });
+  it('leaves a speaker that plays music, and a player other rooms still play', () => {
+    store.data.media = [{ ...tv }, { ...speaker, sourceId: 0 }]; store.data.players = [player('tv'), player('spk')];
+    store.mediaPower(1, false);
+    expect(states()).toEqual([['stopped', 0], ['playing', 4000]]);
+    store.data.media = [room(3, { playerId: 'z' }), room(4, { roomId: 2, playerId: 'z' })]; store.data.players = [player('z')];
+    store.mediaPower(3, false);
+    expect(states()).toEqual([['playing', 4000]]);
+    store.mediaPower(4, false);
+    expect(states()).toEqual([['stopped', 0]]);
+  });
+  it('a stop shows at once', () => {
+    store.data.players = [player('p9')];
+    store.playerTransport('p9', 'stop');
+    expect(states()).toEqual([['stopped', 0]]);
+  });
+});

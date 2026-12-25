@@ -41,7 +41,7 @@
 <section class="mcard">
   <div class="head"><Icon name={m.deviceClass === 'tv' ? 'tv' : 'speaker'} /><span class="nm">{m.name}</span>
     {#if m.canPower !== false}<Switch checked={m.power === 'on'} label="{m.name} power" disabled={!store.online} onchange={() => store.mediaPower(m.id, m.power !== 'on')} />{/if}</div>
-  {#if lp}
+  {#if lp && awake}
     <div class="mini" data-testid="mini-player">
       <div class="art">{#if lp.online && lp.state !== 'stopped' && lp.artUrl}<img src={store.artSrc(lp.artUrl)} alt="" />{:else if lp.online && lp.state !== 'stopped' && (lp.appId?.trim() || lp.appName?.trim())}<TvAppIcon appId={lp.appId} appName={lp.appName} />{:else if lp.online && lp.state !== 'stopped' && lp.sourceId}<Icon name={sourceIconName(lp.sourceIcon)} />{:else}<Icon name="media" />{/if}</div>
       <div class="txt">

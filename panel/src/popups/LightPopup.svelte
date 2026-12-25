@@ -12,4 +12,5 @@
     <button class="chip" class:active={fav} aria-pressed={fav} onclick={() => favourites.toggle({ k: 'light', id })}><Icon name="heart" size="sm" />{fav ? 'Favourite' : 'Add to favourites'}</button>
   </div>
 {:else}<div class="empty">This light is gone.</div>{/if}
-<style>.one { display: grid; justify-items: center; gap: var(--s3); min-width: 220px; padding: 0 var(--s4); }</style>
+<style>.one { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--s3); width: min(380px, 100%); min-width: min(300px, 80vw); margin: 0 auto; }
+  .one :global(.lp) { justify-self: stretch; }</style>

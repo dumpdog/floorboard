@@ -40,6 +40,9 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
     if (str(x.room)) out.room = str(x.room);
     if (str(x.light)) out.light = str(x.light);
     if (typeof x.id === 'number') out.id = x.id;
+    if (x.icon === 'bulb' || x.icon === 'strip') out.icon = x.icon;
+    if (Number.isFinite(x.x2) && Number.isFinite(x.y2)) { out.x2 = x.x2 as number; out.y2 = x.y2 as number; }
+    if (Array.isArray(x.points) && x.points.length >= 2 && x.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) out.points = x.points.map((p) => [p[0], p[1]]);
     return out;
   });
   const openings: Opening[] = (Array.isArray(o.openings) ? o.openings : []).map((p, i) => {
@@ -63,8 +66,64 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
 export function serializeDoc(doc: FloorPlanDoc): string { return JSON.stringify(doc, null, 2) + '\n'; }
 
 export function addDevice(doc: FloorPlanDoc, d: DeviceMap): FloorPlanDoc { return { ...doc, devices: [...doc.devices, d] }; }
+/** Move a device's anchor to (x, y). A strip light's other points move by the same amount. */
 export function moveDevice(doc: FloorPlanDoc, index: number, x: number, y: number): FloorPlanDoc {
-  return { ...doc, devices: doc.devices.map((d, i) => (i === index ? { ...d, x: Math.round(x), y: Math.round(y) } : d)) };
+  return mapDevice(doc, index, (d) => {
+    const nx = Math.round(x), ny = Math.round(y), dx = nx - d.x, dy = ny - d.y;
+    const out: DeviceMap = { ...d, x: nx, y: ny };
+    if (d.points) out.points = d.points.map(([px, py]) => [px + dx, py + dy]);
+    if (d.x2 !== undefined) out.x2 = d.x2 + dx;
+    if (d.y2 !== undefined) out.y2 = d.y2 + dy;
+    return out;
+  });
+}
+const mapDevice = (doc: FloorPlanDoc, index: number, f: (d: DeviceMap) => DeviceMap): FloorPlanDoc => ({ ...doc, devices: doc.devices.map((d, i) => (i === index ? f(d) : d)) });
+
+// ---- strip lights: a light drawn as a line ----
+export function isStripDevice(d: DeviceMap): boolean {
+  return d.kind === 'light' && (d.icon === 'strip' || (d.points?.length ?? 0) >= 2 || (d.x2 !== undefined && d.y2 !== undefined));
+}
+export function stripPoints(d: DeviceMap): [number, number][] {
+  return d.points && d.points.length >= 2 ? d.points : [[d.x, d.y], [d.x2 ?? d.x + 90, d.y2 ?? d.y]];
+}
+/** The device as a strip with these vertices; the anchor follows the first one. */
+function withPoints(d: DeviceMap, points: [number, number][]): DeviceMap {
+  const { x2: _x2, y2: _y2, ...rest } = d;
+  return { ...rest, icon: 'strip', points, x: points[0][0], y: points[0][1] };
+}
+export function setDeviceIcon(doc: FloorPlanDoc, index: number, icon: 'bulb' | 'strip'): FloorPlanDoc {
+  return mapDevice(doc, index, (d) => {
+    if (d.kind !== 'light') return d;
+    if (icon === 'bulb') {
+      const { icon: _icon, x2: _x2, y2: _y2, points: _points, ...rest } = d;
+      return rest;
+    }
+    if (isStripDevice(d)) return { ...d, icon: 'strip' };
+    return { ...d, icon: 'strip', points: [[d.x - 45, d.y], [d.x + 45, d.y]] };
+  });
+}
+export function moveDevicePoint(doc: FloorPlanDoc, index: number, ptIndex: number, x: number, y: number): FloorPlanDoc {
+  return mapDevice(doc, index, (d) => {
+    if (!isStripDevice(d) || !stripPoints(d)[ptIndex]) return d;
+    return withPoints(d, stripPoints(d).map((p, i) => (i === ptIndex ? [Math.round(x), Math.round(y)] : p)));
+  });
+}
+/** A new bend halfway between the last two points. */
+export function addStripPoint(doc: FloorPlanDoc, index: number): FloorPlanDoc {
+  return mapDevice(doc, index, (d) => {
+    if (!isStripDevice(d)) return d;
+    const pts = stripPoints(d), a = pts[pts.length - 2], b = pts[pts.length - 1];
+    return withPoints(d, [...pts.slice(0, -1), [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)], b]);
+  });
+}
+/** Remove a point (default: the last bend); a strip keeps at least two. */
+export function removeStripPoint(doc: FloorPlanDoc, index: number, ptIndex?: number): FloorPlanDoc {
+  return mapDevice(doc, index, (d) => {
+    if (!isStripDevice(d)) return d;
+    const pts = stripPoints(d), at = ptIndex ?? pts.length - 2;
+    if (pts.length <= 2 || !pts[at]) return d;
+    return withPoints(d, pts.filter((_, i) => i !== at));
+  });
 }
 export function deleteDevice(doc: FloorPlanDoc, index: number): FloorPlanDoc { return { ...doc, devices: doc.devices.filter((_, i) => i !== index) }; }
 

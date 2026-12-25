@@ -10,7 +10,7 @@
   import { floorSlideMs } from '../lib/motion';
   import { indicatorItems, litFloors, orderFloors, type Dir } from '../lib/floorplan/floors';
   import { matchAll, unplaced } from '../lib/floorplan/match';
-  import { addDevice, assignRoom, deleteDevice, moveDevice, serializeDoc, unassignRoom } from '../lib/floorplan/edit';
+  import { addDevice, addStripPoint, assignRoom, deleteDevice, isStripDevice, moveDevice, moveDevicePoint, removeStripPoint, serializeDoc, setDeviceIcon, stripPoints, unassignRoom } from '../lib/floorplan/edit';
   import type { DeviceKind } from '../lib/floorplan/types';
   import { fanLight } from '../lib/model';
 
@@ -95,6 +95,7 @@
     if (dev?.map.kind === 'light' && dev.id !== null) ui.open({ t: 'light', id: dev.id });
   }
   function onmove(index: number, x: number, y: number) { if (doc) floorplan.set(moveDevice(doc, index, x, y)); }
+  function onmovepoint(index: number, ptIndex: number, x: number, y: number) { if (doc) floorplan.set(moveDevicePoint(doc, index, ptIndex, x, y)); }
 
   // ---- edit actions ----
   function place(kind: DeviceKind, name: string, room?: string) {
@@ -153,12 +154,11 @@
       {#if floorplan.stale}<span class="pill warn">Newer plan on the host</span>{/if}
       {#if floorplan.source === 'sample'}<span class="pill">Sample plan (host not reachable)</span>{/if}
     </div>
-    <div class="tools">
-      <button class="round" aria-label="Fit the plan" onclick={() => view?.reset()}><Icon name="plan" /></button>
-      {#if !ui.studioShell}
-        <button class="round" class:on={editing} aria-pressed={editing} aria-label={editing ? 'Done editing' : 'Edit the plan'} onclick={() => setEditing(!editing)}><Icon name="edit" /></button>
-      {/if}
-    </div>
+    {#if multi}
+      <div class="tools">
+        <button class="round" aria-label="Fit the plan" onclick={() => view?.reset()}><Icon name="plan" /></button>
+      </div>
+    {/if}
 
     <div class="stage">
       <div class="vwrap" class:reserve={multi && vwW < 720} bind:clientWidth={vwW}>
@@ -170,7 +170,7 @@
                 <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}{#if floorplan.error}<button class="btn retry" onclick={retry}>Retry</button>{/if}</div>
               {:else}
                 <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []} openings={doc.openings ?? []} openingMode="home"
-                  {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
+                  {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} {onmovepoint} tempMode={ui.fpTemp} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
                   onswipe={multi ? step : undefined} {canGo} highlightRoom={ui.inlineRoom && !editing && (ui.studioShell || !ui.panelCollapsed || ui.foldAxis !== null) ? ui.selectedRoom : null} />
               {/if}
             </div>
@@ -183,7 +183,7 @@
       </div>
       {#if editing}
         <aside class="card edit" aria-label="Edit floor plan">
-          <div class="card-title"><Icon name="edit" />Edit floor plan</div>
+          <div class="card-title"><Icon name="edit" /><span class="grow">Edit floor plan</span><button class="btn primary" data-testid="edit-done" onclick={() => setEditing(false)}>Done editing</button></div>
           <div class="sect actions">
             <button class="btn primary" disabled={!store.online || floorplan.saving} onclick={saveToHost}><Icon name="download" />{floorplan.saving ? 'Saving...' : 'Save to host'}</button>
             <button class="btn" onclick={exportJson}><Icon name="download" />Export floorplan.json</button>
@@ -205,6 +205,20 @@
             {@const sd = doc.devices[selDev]}
             <div class="sect">
               <b>{sd.name}</b><span class="hint small">{sd.kind}{sd.room ? ' · ' + sd.room : ''} · drag it on the plan</span>
+              {#if sd.kind === 'light'}
+                {@const strip = isStripDevice(sd)}
+                <div class="chips" role="group" aria-label="Style">
+                  <button class="chip" class:active={!strip} aria-pressed={!strip} onclick={() => floorplan.set(setDeviceIcon(doc, selDev!, 'bulb'))}>Icon</button>
+                  <button class="chip" class:active={strip} aria-pressed={strip} onclick={() => floorplan.set(setDeviceIcon(doc, selDev!, 'strip'))}>Strip line</button>
+                </div>
+                {#if strip}
+                  <span class="hint small">Drag endpoints to reshape, or drag the line to move</span>
+                  <div class="chips">
+                    <button class="btn" onclick={() => floorplan.set(addStripPoint(doc, selDev!))}>Add corner</button>
+                    {#if stripPoints(sd).length > 2}<button class="btn" onclick={() => floorplan.set(removeStripPoint(doc, selDev!))}>Remove corner</button>{/if}
+                  </div>
+                {/if}
+              {/if}
               <button class="btn" onclick={removeSel}><Icon name="trash" />Delete from plan</button>
             </div>
           {/if}

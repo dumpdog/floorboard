@@ -36,7 +36,7 @@ Only the `tablet` layout has a choice (set it on the **Status** page, card **Tab
 Switch between **Glass** and **Studio**, and **Dark** or **Light** color mode, under **Status** -> **Appearance** (per-device overrides are stored in `fb_style` and `hp_theme`). Devices without a local override automatically follow the server-wide default set in `/admin` -> **Panel** and update live when the host broadcasts a change; devices with a local override show a **Use server default** button on the Status page to clear both overrides and follow the host again. `?style=studio|glass` and `?theme=dark|light` override both local and server settings for that page load.
 
 - **Studio** replaces translucent glass and ambient gradients with matte architectural surfaces (cool light grey or charcoal dark), crisp rounded-rectangle corners, and restrained indigo/amber accents.
-- On tablets and desktop browsers, Studio uses its own shell: a top header with a bold-hour 24h time display on the top left beside the page title and circular **Edit** (Home floor plan only) and **Settings** quick-action icons on the top right; a slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), **Devices**, **Media**, **Climate**, and **Security**, plus a dynamic **Weather** condition button at the bottom — **pressing and holding any rail icon** (~0.4 s) opens a labeled popout menu; and on Home, a left column for **Media** and **Room controls** beside the floor plan on the right. Tapping a room on the floor plan updates the left column inline instead of opening a modal popup.
+- On tablets and desktop browsers, Studio uses its own shell: a top header with a bold-hour 24h time display on the top left beside the page title and a circular **Settings** quick-action icon on the top right; a slim left icon navigation rail with **Favorites** at the top above **Home** (simple house icon), **Devices**, **Media**, **Climate**, and **Security**, plus a dynamic **Weather** condition button at the bottom — **pressing and holding any rail icon** (~0.4 s) opens a labeled popout menu; and on Home, a left column for **Media** and **Room controls** beside the floor plan on the right. Tapping a room on the floor plan updates the left column inline instead of opening a modal popup.
 - Phones and the native iOS app keep their own bottom or native navigation while adopting Studio's matte light and charcoal dark colors, radii, and controls; in non-folded landscape on the native iOS app, Studio also places Media and Room controls on the left beside the framed floor plan on the right. Inside the native iOS app, **Status** -> **Appearance** -> **iOS navigation** lets you switch per device between **Native iOS** (system tab bar and side strip) and **Studio rail** / **Panel navigation** (Floorboard's own navigation, reloading the page on change).
 - The `/admin` web page follows the configured `panel.style` and `panel.theme` live.
 
@@ -67,19 +67,19 @@ The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a
 
 | Gesture | Effect |
 |---|---|
-| tap a room | opens the room popup: media card, light sliders/switches, fan controls, scene chips, thermostat dial |
-| tap a light icon | toggles it |
-| hold a light icon (0.5 s) | opens its level slider |
+| tap a room | opens the room popup: media card, horizontal light cards, fan controls, scene chips, thermostat dial |
+| tap a light icon or strip | toggles it |
+| hold a light icon or strip (0.5 s) | opens its level slider |
 | tap a fan icon | opens the fan popup (speed, power, optional presets/oscillate/direction, plus the linked light's controls when the device has one) |
 | tap a media or thermostat icon | opens its popup |
 | tap a scene icon | recalls the scene |
 | drag, pinch, mouse wheel | pan and zoom (1x to 6x) |
-| double-tap | back to the fitted view (also the **Fit the plan** button) |
+| double-tap | back to the fitted view (also the **Fit the plan** button when there are several floors) |
 | swipe up or down (with several floors) | one floor up or down |
 
-**Several floors.** A level indicator (a vertical pill on the right edge) has one button per floor, the highest at the top; a small dot marks a floor with a light on. Tap a floor to jump to it; the floor name shows beside the pill for a moment. A swipe only counts when the plan is at its fitted zoom, one finger is down, it starts off a device and is mostly vertical (longer than 60 px, or a quick flick). On a desktop use Shift + mouse wheel, Page Up / Page Down or the arrow keys. At the top and bottom floor the plan only bounces. The last floor you looked at is remembered per device and plan. Low-power mode and the browser's reduced-motion setting turn the slide and the bounce off.
+**Several floors.** A level indicator (a vertical pill on the right edge) has one button per floor, the highest at the top; a small dot marks a floor with a light on. Tap a floor to jump to it; the floor name shows beside the pill for a moment. The **Fit the plan** button is hidden when there is only one floor (double-tap still resets zoom). A swipe only counts when the plan is at its fitted zoom, one finger is down, it starts off a device and is mostly vertical (longer than 60 px, or a quick flick). On a desktop use Shift + mouse wheel, Page Up / Page Down or the arrow keys. At the top and bottom floor the plan only bounces. The last floor you looked at is remembered per device and plan. Low-power mode and the browser's reduced-motion setting turn the slide and the bounce off.
 
-**Edit mode.** Press the pencil button (or hold the level indicator for 0.7 s) to move devices, link room shapes to rooms and add devices; **Save to host** stores the plan for every panel. Details: [FLOORPLAN.md](FLOORPLAN.md#edit-mode). Pills at the top show **N unmatched** (names that do not match the home), **Unsaved draft**, **Newer plan on the host** and **Sample plan (host not reachable)**.
+**Floor plan display and edit mode.** Under **Status** (Settings) -> **Floor plan**, choose how temperatures appear on the plan (**Off**, **In room name** (default), or **Icons**), and press **Edit floor plan** to move devices, switch lights between **Icon** and draggable **Strip line** (straight or multi-corner), link room shapes to rooms and add devices; **Save to host** stores the plan for every panel. Details: [FLOORPLAN.md](FLOORPLAN.md#edit-mode). Pills at the top show **N unmatched** (names that do not match the home), **Unsaved draft**, **Newer plan on the host** and **Sample plan (host not reachable)**.
 
 ## Home: Rooms list
 

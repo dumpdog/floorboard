@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { fractionHorizontal } from '../lib/slider-math';
   // Touch slider: pointer events, fill uses a transform; the thumb sits on a zero width wrapper at left: X% so it never widens the page. Shows the local value while dragging and for a moment after release,
   // so deltas that arrive late do not make the thumb jump back.
-  let { value, onchange, label, disabled = false }: { value: number; onchange: (v: number, final: boolean) => void; label: string; disabled?: boolean } = $props();
+  let { value, onchange, label, disabled = false, thick = false }: { value: number; onchange: (v: number, final: boolean) => void; label: string; disabled?: boolean; thick?: boolean } = $props();
 
   let local = $state<number | null>(null);
   let el: HTMLDivElement;
@@ -12,7 +13,8 @@
 
   function fromEvent(e: PointerEvent): number {
     const r = el.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const inset = thick ? r.height / 2 : 0;   // the thick pill keeps its thumb inside the track
+    return fractionHorizontal(e.clientX, r.left + inset, r.width - 2 * inset);
   }
   function down(e: PointerEvent) {
     if (disabled) return;
@@ -54,9 +56,19 @@
   }
 </script>
 
-<div class="slider" class:disabled bind:this={el} role="slider" tabindex={disabled ? -1 : 0} aria-label={label}
+<div class="slider" class:thick class:zero={thick && shown <= 0} class:disabled bind:this={el} style={thick ? '--v: ' + shown : undefined} role="slider" tabindex={disabled ? -1 : 0} aria-label={label}
   aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(shown * 100)}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onkeydown={key}>
-  <div class="rail-bar"><div class="fill" style="transform: scaleX({shown})"></div></div>
-  <div class="thumb-wrap" style="left: {shown * 100}%"><div class="thumb"></div></div>
+  <div class="rail-bar"><div class="fill" style={thick ? undefined : 'transform: scaleX(' + shown + ')'}></div></div>
+  <div class="thumb-wrap" style={thick ? undefined : 'left: ' + shown * 100 + '%'}><div class="thumb"></div></div>
 </div>
+
+<style>
+  /* the thick warm pill of the light cards; the selectors outrank the Studio slider rules */
+  .slider.thick { --h: 36px; flex: none; width: 100%; min-width: 0; margin: 0; height: var(--h); border-radius: var(--h); }
+  .slider.thick .rail-bar { top: 0; height: 100%; margin: 0; border-radius: var(--h); background: var(--input); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .slider.thick .fill { right: auto; width: calc(var(--h) + (100% - var(--h)) * var(--v)); border-radius: var(--h); background: linear-gradient(90deg, #f0c07a, #e8a855); }
+  .slider.thick.zero .fill { display: none; }
+  .slider.thick .thumb-wrap { left: calc(var(--h) / 2 + (100% - var(--h)) * var(--v)); }
+  .slider.thick .thumb { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: radial-gradient(circle, #e8a855 0 3px, #fff 3.5px); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+</style>

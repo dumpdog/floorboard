@@ -35,6 +35,15 @@ and a copy in `panel/public/floorplans/` is the panel's fallback when the host i
 | `devices[].light` | optional, for `kind` `fan`: name of the light shown with the fan in its popup, when that is not the light on the same device (the fan's `lightId`, STATE-BUS v1.17). At most 120 characters |
 | `devices[].room` | optional room name, to tell same-named items apart (scenes such as "All On" exist in several rooms) |
 | `devices[].id` | optional id override; wins over the name when it exists. The editor never writes it |
+| `devices[].icon` | optional icon name (`^[a-z0-9_-]{1,32}$`), for example `bulb` or `strip` |
+| `devices[].x2`, `devices[].y2` | optional, a strip light drawn as a straight line from (`x`, `y`) to (`x2`, `y2`). Give both or neither |
+| `devices[].points` | optional, a strip light drawn as a line through 2 to 32 points `[[x, y], ...]` in SVG units, for bends (L-shaped under-cabinet, U-shaped patio string lights). `x` and `y` are still required |
+
+A strip light (`x`, `y` and `floorId` as for any light):
+
+```json
+{ "kind": "light", "name": "Under Cabinet", "icon": "strip", "x": 560, "y": 150, "points": [[560, 150], [700, 150], [700, 230]] }
+```
 
 ## Limits
 
@@ -47,7 +56,7 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | counts | 20 floors, 500 rooms, 1000 devices, 500 openings |
 | `floors[]` | needs `id` (unique) and `svg` (`floorplans/<name>.svg` or just `<name>.svg`; the name is letters, digits, `_` and `-`, at most 48 characters). `viewBox`, when given, is four numbers. `level` is a whole number from -9 to 99. `short` is 1 to 3 characters |
 | `rooms[]` | needs `roomName` or `label`, and `svgId` or `polygon`. `floorId`, when given, must be a floor |
-| `devices[]` | `kind` is one of `light`, `fan`, `shade`, `media`, `thermostat`, `lock`, `scene`; needs `name` and numeric `x` and `y`; `light`, when given, is a string of at most 120 characters. `floorId`, when given, must be a floor |
+| `devices[]` | `kind` is one of `light`, `fan`, `shade`, `media`, `thermostat`, `lock`, `scene`; needs `name` and numeric `x` and `y`; `icon`, when given, matches `^[a-z0-9_-]{1,32}$`; `x2` and `y2` are both numbers or both absent; `points`, when given, is 2 to 32 `[x, y]` pairs of numbers; `light`, when given, is a string of at most 120 characters. `floorId`, when given, must be a floor |
 | `openings[]` | `id` unique and at most 64 characters; `length` greater than 0 and at most 10000; `sensor` and `label` at most 120 characters; `sensorEntity` at most 255 characters and shaped like an entity id (`binary_sensor.front_door`) |
 
 ## Doors and windows (openings)
@@ -87,7 +96,7 @@ Tip: draw the walls as an overlay `<polyline>` (not polygon/path), because the p
 ## Look
 
 The line plan is restyled by CSS: dim floors, light walls, white labels. A room whose lights are on gets a warm yellow glow (outline, tinted
-fill and a wide soft edge, stronger with the brightest light's level); devices are dark round buttons with light icons. All of it is plain
+fill and a wide soft edge, stronger with the brightest light's level); devices are borderless icons. All of it is plain
 SVG (no filters), so it stays cheap on small panels.
 
 With `floors[].image` set the picture is the floor and the SVG only carries the hit areas: room fills, strokes, walls, doors, labels and the
@@ -95,6 +104,10 @@ outside area are hidden (ids and classes `.room`, `#walls`, `#doors`, `.labels`,
 buttons and taps still work. Trace each room over the picture: keep the room shapes as `<polygon>`/`<rect>`/`<path>` with an `id` in the
 SVG (or use `rooms[].polygon`) at the positions the rooms have in the render. A glow is redrawn from the shape's own attributes, so a shape
 inside a `<g transform=...>` glows in the wrong place: keep room shapes un-transformed.
+
+## Temperatures
+
+The plan can show temperatures. How they are displayed is a panel display option; nothing about it is stored in `floorplan.json`.
 
 ## What it shows
 
@@ -108,7 +121,7 @@ inside a `<g transform=...>` glows in the wrong place: keep room shapes un-trans
 
 ## Several floors
 
-With more than one floor the panel shows a **level indicator**: a vertical pill on the right edge of the plan (all form factors, vertically centred, clear of the header, the round buttons and the bottom bar) with one round button per floor, the highest level at the top and the current one highlighted. Tap a floor to jump to it. A small yellow dot marks a floor with a light on. After a change the floor name shows beside the pill for 1.2 s. A long press (0.7 s) on the pill toggles edit mode (it replaced the floor tabs, which did the same).
+With more than one floor the panel shows a **level indicator**: a vertical pill on the right edge of the plan (all form factors, vertically centred, clear of the header, the round buttons and the bottom bar) with one round button per floor, the highest level at the top and the current one highlighted. Tap a floor to jump to it. A small yellow dot marks a floor with a light on. After a change the floor name shows beside the pill for 1.2 s.
 
 Change floor with a vertical swipe on the plan: **swipe up goes one floor up, swipe down one floor down** (the plan moves with the finger, the old floor slides out and the new one in over about 250 ms). The gesture only counts when the plan is at its fitted zoom (up to 1.05x), one finger is down, it started off a device button, it is mostly vertical (|dy| > 1.5 x |dx|) and it is longer than 60 px or a quick flick (24 px or more at 0.5 px/ms). While zoomed in a vertical drag pans as before. On a desktop use Shift + mouse wheel, Page Up / Page Down or the arrow keys. At the top and bottom floor the plan only bounces; it does not wrap. Each floor starts fitted (pan and zoom are not shared between floors). Low-power mode and `prefers-reduced-motion` turn the slide and the bounce off; the floor still changes.
 
@@ -116,7 +129,7 @@ The last floor is remembered per device and floor plan (`localStorage` `hp_floor
 
 ## Edit mode
 
-The pencil button on the plan (the round button beside "Fit the plan"), or a long press on the level indicator (with several floors). Edit mode works on the floor you are looking at: switch floors with the indicator or a swipe, and everything you add lands on that floor. Drag icons to move them, tap one and **Delete from plan**, tap a room shape and pick its room (**Clear room** removes the link), and add unplaced lights, media rooms, thermostats ("Climate") and scenes from **Add to plan**: pick the kind, optionally filter by name or room, and the item lands in the middle of the current view. Edits are kept in `localStorage` (`hp_floorplan`, the "Unsaved draft" pill) until you save or "Discard edits".
+Open edit mode from the Settings / Status page (`#/status`). Edit mode works on the floor you are looking at: switch floors with the indicator or a swipe, and everything you add lands on that floor. Drag icons to move them, tap one and **Delete from plan**, tap a room shape and pick its room (**Clear room** removes the link), and add unplaced lights, media rooms, thermostats ("Climate") and scenes from **Add to plan**: pick the kind, optionally filter by name or room, and the item lands in the middle of the current view. Edits are kept in `localStorage` (`hp_floorplan`, the "Unsaved draft" pill) until you save or "Discard edits".
 Saving sends the whole document over the state bus (`floorplan.save`, STATE-BUS v1.2); the host validates it, writes `floorplan.json` in the floor plan folder
 atomically (previous version kept as `floorplan.json.bak`) and every panel reloads the plan. On success the draft is cleared. A rejected save shows
 the host's reason in the edit panel and keeps the draft. **Export floorplan.json** still downloads the file and copies it to the clipboard.

@@ -43,6 +43,61 @@ namespace Floorboard.Core.Tests.Media
             public List<PlayerDelta> Take() { Thread.Sleep(60); lock (Deltas) { var l = Deltas.ToList(); Deltas.Clear(); return l; } }
         }
 
+        // ------------------------------------------------------------------ streaming box off
+        [Theory]
+        [InlineData("off")]
+        [InlineData("standby")]
+        [InlineData("unavailable")]
+        public void A_box_that_is_off_stops_the_overlay_despite_a_lingering_plex_session(string off)
+        {
+            const string sonos = "media_player.living_room_sonos", plex = "media_player.plex_living_room_shield",
+                shield = "media_player.living_room_shield", remote = "remote.living_room_shield";
+            var session = HaFx.S(plex, "playing", new { media_title = "Arrival", media_duration = 6000, media_position = 120, supported_features = FullTransport });
+            var tvAudio = HaFx.S(sonos, "playing", new { source = "TV", media_title = "TV", media_duration = 100, media_position = 5 });
+
+            var o = TvOverlay.Resolve(LivingRoomTvConfig(), tvAudio,
+                new[] { HaFx.S(shield, off, new { }), HaFx.S(remote, "off", new { }), session }.ToDictionary(c => (string)c["entity_id"]));
+            Assert.Equal("stopped", o.State);
+            Assert.True(o.Idle);
+
+            var r = new TvRig();
+            r.Link.Push(shield, HaFx.S(shield, "playing", new { app_id = "com.plexapp.android" }));
+            r.Link.Push(remote, HaFx.S(remote, "on", new { current_activity = "com.plexapp.android" }));
+            r.Link.Push(plex, session);
+            r.Link.Push(sonos, tvAudio);
+            Assert.Equal("playing", r.P.State.State);
+            Assert.Equal("Arrival", r.P.State.Title);
+            Assert.Equal(6000000, r.P.State.DurationMs);
+            Assert.Equal(120000, r.P.State.PositionMs);
+
+            r.Link.Push(remote, HaFx.S(remote, "off", new { }));
+            r.Link.Push(shield, HaFx.S(shield, off, new { }));
+            Assert.Equal("stopped", r.P.State.State);
+            Assert.Equal("", r.P.State.Title);
+            Assert.Equal(0, r.P.State.DurationMs);
+            Assert.Equal(0, r.P.State.PositionMs);
+            Assert.False(r.P.State.CanNext);
+            Assert.False(r.P.State.CanPrev);
+        }
+
+        [Fact]
+        public void Rich_media_still_resolves_when_a_box_entity_is_awake_or_none_is_seen()
+        {
+            var plex = HaFx.S("media_player.plex_living_room_shield", "playing", new { media_title = "Arrival" });
+            var o = Resolve(HaFx.S("media_player.living_room_shield", "off", new { }), HaFx.S("remote.living_room_shield", "on", new { }), plex);
+            Assert.Equal("playing", o.State);
+            Assert.Equal("Arrival", o.Title);
+
+            // no app entity reported yet
+            Assert.Equal("Arrival", Resolve(plex).Title);
+
+            // no appEntities configured
+            var tv = LivingRoomTvConfig();
+            tv.AppEntities = new List<string>();
+            var states = new[] { HaFx.S("remote.living_room_shield", "off", new { }), plex }.ToDictionary(c => (string)c["entity_id"]);
+            Assert.Equal("Arrival", TvOverlay.Resolve(tv, Fx("ha-state-sonos-linein.json"), states).Title);
+        }
+
         // ------------------------------------------------------------------ Transport companion
         const int Pause = 1, Seek = 2, Prev = 16, Next = 32, Play = 16384, FullTransport = Pause | Seek | Prev | Next | Play;
 
@@ -178,7 +233,9 @@ namespace Floorboard.Core.Tests.Media
             Assert.Equal("YouTube", r.P.State.AppName);
 
             r.Link.Push("remote.living_room_shield", HaFx.S("remote.living_room_shield", "off", new { current_activity = "com.google.android.youtube.tv" }));
-            Assert.Equal("TV", r.P.State.Title);
+            // both app entities are now off or standby: the box is off, so the speaker's lingering TV audio is not playback
+            Assert.Equal("stopped", r.P.State.State);
+            Assert.Equal("", r.P.State.Title);
             Assert.Equal("", r.P.State.AppId);
             Assert.Equal("", r.P.State.AppName);
         }

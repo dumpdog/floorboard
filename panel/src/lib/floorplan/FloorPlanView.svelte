@@ -1,7 +1,9 @@
 <script lang="ts">
   // Renders one floor: inlined SVG + a light overlay of device icons, pan/zoom through ONE CSS transform on a wrapper.
   // No filters, blur or shadows. Room tint is written onto the plan shapes (fill + fill-opacity) from the live state.
-  import { fanLight, roomLights, roomMedia, type ModelData } from '../model';
+  import { fanLight, roomLights, roomMedia, roomThermostats, type ModelData } from '../model';
+  import { isStripDevice, stripPoints } from './edit';
+  import type { FloorplanTempMode } from '../ui.svelte';
   import { chipWidth, lightGlow, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
   import { fmtTemp } from '../model';
   import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
@@ -21,6 +23,10 @@
     ondevice?: (index: number) => void;
     onlong?: (index: number) => void;
     onmove?: (index: number, x: number, y: number) => void;
+    /** editing: one vertex of a strip light was dragged */
+    onmovepoint?: (index: number, ptIndex: number, x: number, y: number) => void;
+    /** temperature: none, under the room's name, or on the thermostat markers (always the markers while editing) */
+    tempMode?: FloorplanTempMode;
     onempty?: () => void;
     /** a vertical swipe, Shift + wheel: ask for the floor above ('up') or below ('down') */
     onswipe?: (dir: Dir) => void;
@@ -37,7 +43,7 @@
     highlightRoom?: number | null;
   }
   let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
-    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, motionRooms, highlightRoom = null }: Props = $props();
+    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, motionRooms, highlightRoom = null, onmovepoint, tempMode = 'icons' }: Props = $props();
 
   let vp: HTMLDivElement;
   let planEl: HTMLDivElement;
@@ -50,7 +56,11 @@
   /** Outlines of the rooms where a motion sensor detects something. */
   let motionGlows = $state<{ key: string; geom: ShapeGeom }[]>([]);
   let selGlows = $state<{ key: string; geom: ShapeGeom }[]>([]);
-  let dragging = $state<{ index: number; x: number; y: number } | null>(null);
+  /** x, y: the device's anchor, or the vertex `pt` of a strip light */
+  let dragging = $state<{ index: number; x: number; y: number; pt?: number } | null>(null);
+  /** where a strip drag started: the pointer and the grabbed anchor or vertex (a strip moves by the difference, it does not jump to the finger) */
+  let grab: { from: Pt; at: Pt } | null = null;
+  let temps = $state<{ key: string; x: number; y: number; anchor: 'start' | 'middle'; text: string; offline: boolean }[]>([]);
   /** vertical offset of the plan while a floor swipe follows the finger (px), and whether the finger is still down */
   let swipeDy = $state(0);
   let swiping = $state(false);
@@ -63,9 +73,21 @@
   const counter = $derived(1 / Math.sqrt(view.s));   // icons grow slower than the plan so they stay tappable and tidy
   const floorRooms = $derived(rooms.filter((r) => (r.map.floorId ?? floor.id) === floor.id));
   const floorDevices = $derived(devices.filter((d) => d.map.floorId === floor.id));
+  const strips = $derived(floorDevices.filter((d) => isStripDevice(d.map)));
+  const markers = $derived(floorDevices.filter((d) => !isStripDevice(d.map) && (d.map.kind !== 'thermostat' || editing || tempMode === 'icons')));
+  function linePoints(d: MatchedDevice): [number, number][] {
+    const pts = stripPoints(d.map), g = dragging;
+    if (g?.index !== d.index) return pts;
+    if (g.pt !== undefined) return pts.map((p, i) => (i === g.pt ? [g.x, g.y] : p));
+    return pts.map(([x, y]) => [x + g.x - d.map.x, y + g.y - d.map.y]);
+  }
   const floorOpenings = $derived(openings.map((o, index) => ({ index, o })).filter((x) => x.o.floorId === floor.id));
   /** Radius (in a marker's own units) of its invisible hit area: at least 44 px on screen, however small the plan is drawn. */
   const hitR = $derived(Math.max(22, 22.5 / (Math.min(vw / vb.w, vh / vb.h) * view.s * counter || 1)));
+  /** Radius of a strip vertex's hit area in plan units. */
+  const ptR = $derived(hitR * counter);
+  /** Icon size (of 24 units): larger on a small plan, so a bare icon stays readable (about 22 px on screen). */
+  const icScale = $derived(Math.min(2, Math.max(1.15, 22 / (24 * (Math.min(vw / vb.w, vh / vb.h) * view.s * counter || 1)))));
   const unit = $derived(unitOf(parseViewBox(floor.viewBox).w));
 
   export function reset(): void { view = { ...HOME }; }
@@ -91,7 +113,7 @@
     if (!isFinite(x0)) { fit = null; return; }
     const full = parseViewBox(floor.viewBox), pad = 40;
     // devices outside the building (e.g. in the yard) still count
-    for (const d of floorDevices) { x0 = Math.min(x0, d.map.x - 30); y0 = Math.min(y0, d.map.y - 30); x1 = Math.max(x1, d.map.x + 30); y1 = Math.max(y1, d.map.y + 30); }
+    for (const d of floorDevices) for (const [x, y] of isStripDevice(d.map) ? stripPoints(d.map) : [[d.map.x, d.map.y]]) { x0 = Math.min(x0, x - 30); y0 = Math.min(y0, y - 30); x1 = Math.max(x1, x + 30); y1 = Math.max(y1, y + 30); }
     for (const { o } of floorOpenings) { const b = openingBounds({ ...o, type: 'window' }); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
     x0 = Math.max(full.x, x0 - pad); y0 = Math.max(full.y, y0 - pad); x1 = Math.min(full.x + full.w, x1 + pad); y1 = Math.min(full.y + full.h, y1 + pad);
     fit = [x0, y0, x1 - x0, y1 - y0].map((n) => Math.round(n)).join(' ');
@@ -126,6 +148,38 @@
       }
     }
     badges = nb; glows = ng; motionGlows = nm; selGlows = ns;
+  });
+  // ---- room temperatures, under the room's name on the drawing ----
+  const sameText = (a: string | null | undefined, b: string | undefined) => !!b && (a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
+  function tempSpot(r: MatchedRoom): { x: number; y: number; anchor: 'start' | 'middle' } | null {
+    const name = r.map.label ?? r.map.roomName;
+    const label = [...(planEl?.querySelectorAll('#labels text, .labels text, text.labels') ?? [])].find((t) => sameText(t.textContent, name)) as SVGGraphicsElement | undefined;
+    const lb = label?.getBBox?.();
+    if (label && lb && lb.width > 0) {
+      const mid = (label.getAttribute('text-anchor') ?? getComputedStyle(label).getPropertyValue('text-anchor')) === 'middle';
+      return { x: mid ? lb.x + lb.width / 2 : lb.x, y: lb.y + lb.height + 20, anchor: mid ? 'middle' : 'start' };
+    }
+    const b = (shapeOf(r) as SVGGraphicsElement | null)?.getBBox?.();
+    if (b) return { x: b.x + b.width / 2, y: b.y + b.height / 2, anchor: 'middle' };
+    if (!r.map.polygon) return null;
+    const p = polyBox(r.map.polygon);
+    return { x: p.reduce((n, q) => n + q[0], 0) / p.length, y: p.reduce((n, q) => n + q[1], 0) / p.length, anchor: 'middle' };
+  }
+  $effect(() => {
+    void svgText;
+    const out: typeof temps = [], seen = new Set<number>();
+    if (tempMode === 'room' && !editing) {
+      for (const r of floorRooms) {
+        if (r.roomId === null || seen.has(r.roomId)) continue;
+        const list = roomThermostats(data, r.roomId).filter((t) => t.currentTemp !== null);
+        const t = list.find((x) => x.online) ?? list[0];
+        const spot = t && tempSpot(r);
+        if (!t || !spot) continue;
+        seen.add(r.roomId);
+        out.push({ key: String(r.index), ...spot, text: fmtTemp(t.currentTemp, t.units), offline: !t.online });
+      }
+    }
+    temps = out;
   });
   $effect(() => {
     void svgText; void selectedShape; void editing;
@@ -201,10 +255,17 @@
     }
     const dev = devOf(e.target);
     tap = { x: p.x, y: p.y, t: Date.now(), target: e.target as Element, dev, moved: false, long: false };
+    grab = null;
     if (dev !== null) {
       if (editing) {
         const d = devices.find((x) => x.index === dev);
-        if (d) dragging = { index: dev, x: d.map.x, y: d.map.y };
+        if (d && isStripDevice(d.map)) {
+          const v = (e.target as Element).closest?.('[data-dev-pt]')?.getAttribute('data-dev-pt');
+          const pt = v ? Number(v.split(':')[1]) : undefined;
+          const at = pt === undefined ? { x: d.map.x, y: d.map.y } : { x: stripPoints(d.map)[pt][0], y: stripPoints(d.map)[pt][1] };
+          grab = { from: svgPoint(e), at };
+          dragging = { index: dev, ...at, pt };
+        } else if (d) dragging = { index: dev, x: d.map.x, y: d.map.y };
       } else {
         longTimer = setTimeout(() => { longTimer = null; if (tap && !tap.moved) { tap.long = true; onlong?.(dev); } }, 500);
       }
@@ -227,7 +288,11 @@
     if (!tap) return;
     if (!tap.moved && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; clearLong(); }
     if (!tap.moved) return;
-    if (dragging) { const q = svgPoint(e); dragging = { index: dragging.index, x: q.x, y: q.y }; return; }
+    if (dragging) {
+      let q = svgPoint(e);
+      if (grab) q = { x: grab.at.x + q.x - grab.from.x, y: grab.at.y + q.y - grab.from.y };
+      dragging = { ...dragging, x: q.x, y: q.y }; return;
+    }
     if (onswipe && !multi && tap.dev === null && view.s <= SWIPE.fitScale) {
       const s = { start: { x: tap.x, y: tap.y }, end: p, scale: view.s, touches: 1, onDevice: false };
       if (swiping || swipeCandidate(s)) {
@@ -248,7 +313,13 @@
     if (pts.size > 0 || !tap) return;
     const t = tap; tap = null;
     const wasSwiping = swiping; swiping = false;
-    if (dragging) { const d = dragging; dragging = null; if (t.moved) onmove?.(d.index, d.x, d.y); else ondevice?.(d.index); return; }
+    if (dragging) {
+      const d = dragging; dragging = null;
+      if (!t.moved) ondevice?.(d.index);
+      else if (d.pt !== undefined) onmovepoint?.(d.index, d.pt, d.x, d.y);
+      else onmove?.(d.index, d.x, d.y);
+      return;
+    }
     if (t.moved && !multi && onswipe && e.type !== 'pointercancel') {
       const dir = classifySwipe({ start: { x: t.x, y: t.y }, end: local(e), ms: Date.now() - t.t, scale: view.s, touches: 1, onDevice: t.dev !== null });
       if (dir && canGo[dir]) { onswipe(dir); return; }   // keep the offset: this floor slides on from where the finger left it
@@ -335,7 +406,33 @@
           {#if b.playing}<circle cx="12" cy="-12" r="5" class="playing" />{/if}
         </g>
       {/each}
-      {#each floorDevices as d (d.index)}
+      {#each temps as t (t.key)}
+        <text class="room-temp" class:offline={t.offline} data-testid="room-temp" x={t.x} y={t.y} text-anchor={t.anchor}>{t.text}</text>
+      {/each}
+      <!-- strips are drawn in plan units (not counter scaled) so they stay on their walls at every zoom -->
+      {#each strips as d (d.index)}
+        {@const light = d.id === null ? undefined : data.lights.find((l) => l.id === d.id)}
+        {@const glow = lightGlow(light)}
+        {@const line = linePoints(d)}
+        {@const str = line.map((p) => p.join(',')).join(' ')}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (role="button" whenever it has a tabindex) -->
+        <g class="dev strip" class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
+          tabindex={interactive ? 0 : undefined} role={interactive ? 'button' : undefined} aria-label={interactive ? planDeviceLabel(d, data) : undefined}>
+          {#if interactive}<polyline class="strip-hit" points={str} stroke-width={Math.max(26, hitR * 1.1)} />{/if}
+          {#if glow > 0}<polyline class="strip-glow" points={str} style="opacity: {glow}" />{/if}
+          <polyline class="strip-line" class:lit={glow > 0} points={str} />
+          {#if glow > 0}<polyline class="strip-dots" points={str} />{/if}
+          {#if editing}
+            {#each line as p, pi (pi)}
+              <g data-dev-pt="{d.index}:{pi}">
+                <circle class="pt-hit" cx={p[0]} cy={p[1]} r={ptR} />
+                <circle class="pt" cx={p[0]} cy={p[1]} r={ptR * 0.45} />
+              </g>
+            {/each}
+          {/if}
+        </g>
+      {/each}
+      {#each markers as d (d.index)}
         {@const pos = dragging?.index === d.index ? dragging : d.map}
         {@const k = d.map.kind}
         {@const light = k === 'light' && d.id !== null ? data.lights.find((l) => l.id === d.id) : undefined}
@@ -352,6 +449,7 @@
           tabindex={interactive ? 0 : undefined} role={interactive ? 'button' : undefined} aria-label={interactive ? planDeviceLabel(d, data) : undefined}
           transform="translate({pos.x} {pos.y}) scale({counter})">
           {#if interactive}<circle class="hit" r={hitR} />{/if}
+          {#if k !== 'scene'}<circle class="ring" r={12 * icScale + 10} />{/if}
           {#if k === 'scene'}
             {@const w = chipWidth(d.map.name)}
             <rect class="chip" class:active={scene?.active} x={-w / 2} y="-18" width={w} height="36" rx="18" />
@@ -359,11 +457,10 @@
           {:else}
             {#if k === 'light'}<circle class="glow" r="44" style="opacity: {glow}" />{/if}
             {#if fglow > 0}<circle class="glow" r="44" style="opacity: {fglow}" />{/if}
-            <circle class="bg" class:lit={glow > 0 || fglow > 0} class:on={(mi !== 'off' && k === 'media') || fanOn} r="22" />
             {#if k === 'light'}
-              <g class="ic" class:lit={glow > 0} transform="translate(-12 -12)"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z" /></g>
+              <g class="ic" class:lit={glow > 0} transform="scale({icScale}) translate(-12 -12)"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z" /></g>
             {:else if k === 'fan'}
-              <g class="ic fan-ic" class:lit={fglow > 0 && !fanOn} class:on={fanOn} transform="translate(-12 -12)">
+              <g class="ic fan-ic" class:lit={fglow > 0 && !fanOn} class:on={fanOn} transform="scale({icScale}) translate(-12 -12)">
                 <g class="blades" class:spin={fanOn}>
                   <circle class="pivot" cx="12" cy="12" r="10" />
                   <path d="M11 10.2C9 8 9 3 12 3s3 5 1 7.2M14.06 12.03C16.96 11.4 21.29 13.9 19.79 16.5S13.96 16.6 13.06 13.77M9.94 12.03C7.04 11.4 2.71 13.9 4.21 16.5S10.04 16.6 10.94 13.77" />
@@ -371,19 +468,19 @@
                 <circle cx="12" cy="12" r="2" />
               </g>
             {:else if k === 'media'}
-              <g class="ic" class:on={mi !== 'off'} transform="translate(-12 -12)"><path d="M4 9v6h4l5 4V5L8 9H4zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11" /></g>
+              <g class="ic" class:on={mi !== 'off'} transform="scale({icScale}) translate(-12 -12)"><path d="M4 9v6h4l5 4V5L8 9H4zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11" /></g>
               {#if mi === 'playing'}<circle class="playing" cx="15" cy="-15" r="6" />{/if}
             {:else if k === 'lock'}
-              <g class="ic" transform="translate(-12 -12)"><path d="M6 11h12v9H6zM8 11V8a4 4 0 018 0v3" /></g>
+              <g class="ic" transform="scale({icScale}) translate(-12 -12)"><path d="M6 11h12v9H6zM8 11V8a4 4 0 018 0v3" /></g>
             {:else if k === 'thermostat'}
-              <g class="ic" transform="translate(-12 -12)"><path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z" /></g>
+              <g class="ic" transform="scale({icScale}) translate(-12 -12)"><path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z" /></g>
               {#if th}
                 {@const tw = Math.max(44, fmtTemp(th.currentTemp, th.units).length * 9 + 14)}
-                <rect class="tbadge" class:offline={!th.online} x={-tw / 2} y="18" width={tw} height="24" rx="12" />
-                <text class="tbadge-t" y="35" text-anchor="middle">{fmtTemp(th.currentTemp, th.units)}</text>
+                <rect class="tbadge" class:offline={!th.online} x={-tw / 2} y={12 * icScale + 4} width={tw} height="24" rx="12" />
+                <text class="tbadge-t" y={12 * icScale + 21} text-anchor="middle">{fmtTemp(th.currentTemp, th.units)}</text>
               {/if}
             {:else}
-              <g class="ic" transform="translate(-12 -12)"><path d="M4 4h16M6 4v10h12V4M12 14v6M10 20h4" /></g>
+              <g class="ic" transform="scale({icScale}) translate(-12 -12)"><path d="M4 4h16M6 4v10h12V4M12 14v6M10 20h4" /></g>
             {/if}
           {/if}
         </g>
@@ -444,11 +541,21 @@
   .dev.missing { opacity: .4; }
   .dev .hit { fill: transparent; }
   .glow { fill: url(#hpglow); }
-  .bg { fill: var(--fp-mark); stroke: var(--fp-mark-line); stroke-width: 2; }
-  .bg.lit { stroke: var(--fp-glow); stroke-opacity: .7; stroke-width: 2.5; }
-  .bg.on { stroke: var(--accent); }
-  .picked .bg, .picked .chip { stroke: var(--accent); stroke-width: 4; }
-  .ic { fill: none; stroke: var(--fp-ic); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .picked .chip { stroke: var(--accent); stroke-width: 4; }
+  .ring { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; display: none; pointer-events: none; }
+  .picked .ring, .dev:focus-visible .ring { display: inline; }
+  .room-temp { fill: var(--fp-label); font-family: var(--font); font-size: 20px; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .room-temp.offline { opacity: .5; }
+  .strip polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .strip .strip-hit { stroke: transparent; pointer-events: stroke; }
+  .strip.picked .strip-hit, .strip:focus-visible .strip-hit { stroke: var(--accent-soft); }
+  .strip-glow { stroke: var(--fp-glow); stroke-width: 24; stroke-opacity: .35; }
+  .strip-line { stroke: var(--fp-ic); stroke-width: 4; stroke-dasharray: 10 8; }
+  .strip-line.lit { stroke: var(--fp-glow); stroke-width: 7; stroke-dasharray: none; }
+  .strip-dots { stroke: #fff6dc; stroke-width: 3; stroke-dasharray: 0 14; }
+  .pt-hit { fill: transparent; }
+  .pt { fill: #fff; stroke: var(--accent); stroke-width: 3; }
+  .ic { fill: none; stroke: var(--fp-ic); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .ic.lit { stroke: var(--fp-glow); }
   .ic.on { stroke: var(--glow); }
   .fan-ic .pivot { stroke: none; }
@@ -468,6 +575,6 @@
   .badge .ic { stroke: var(--glow); }
   /* keyboard focus on the plan: a thick accent ring on the shape itself */
   .plan :global([data-kb]:focus-visible), .poly:focus-visible { outline: none; stroke: var(--accent) !important; stroke-width: 9 !important; }
-  .dev:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .dev:focus-visible .bg, .dev:focus-visible .chip { stroke: var(--accent); stroke-width: 5; stroke-opacity: 1; }
+  .dev:focus-visible { outline: none; }
+  .dev:focus-visible .chip { stroke: var(--accent); stroke-width: 5; stroke-opacity: 1; }
 </style>

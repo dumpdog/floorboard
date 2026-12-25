@@ -4,6 +4,12 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Floor plan polish, horizontal light cards, strip lighting, and media-off cleanup** (no bus change)
+- **Horizontal light cards:** room and light popups now stack full-width horizontal cards (name, state, amber toggle switch, and a thick horizontal pill brightness slider for dimmable lights) instead of narrow vertical columns.
+- **Borderless floor-plan icons & strip lights:** device markers on the floor plan drop their circular border to show clean bare icons; lights can now be switched in edit mode to a draggable **Strip line** (`icon: "strip"` with `x2`/`y2` or multi-corner `points` in `floorplan.json`).
+- **Floor-plan temperatures & cleaner chrome:** Status / Settings -> **Floor plan** adds a **Temperature on floor plan** mode (**Off**, **In room name** [default], or **Icons**) and moves **Edit floor plan** into Settings; the plan-fit / floor button is hidden when there is only one floor.
+- **Media power-off fix:** when all configured TV/box `appEntities` are off, `TvOverlay` now reports `stopped` / `tvIdle` instead of surfacing lingering Plex/Jellyfin playback on a speaker still on `TV` input; `MediaRoomCard` hides playback controls and timers while powered off, `mediaPower(false)` stops the linked player optimistically, and AV rooms return to **Watch / Listen** when quiet.
+
 **Fan popup matches the light popup** (no bus change)
 - The fan popup now has the form of the light popup: a tall speed slider (notched for fans with fixed speeds), state and round button, with the linked light beside it and presets, oscillation and direction below. Fixes the grey square-cornered box behind the controls in the Studio look, and gives the tall on/off switch of non-dimmable lights the same corners as the sliders there.
 

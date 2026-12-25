@@ -5,6 +5,15 @@
   import { native } from '../lib/native.svelte';
   import FavouritesEditor from '../components/FavouritesEditor.svelte';
   import { favourites } from '../lib/favourites.svelte';
+  import { floorplan } from '../lib/floorplan/floorplan.svelte';
+  import type { FloorplanTempMode } from '../lib/ui.svelte';
+  const TEMPS: [FloorplanTempMode, string][] = [['off', 'Off'], ['room', 'In room name'], ['icons', 'Icons']];
+  function editPlan() {
+    floorplan.editing = true;
+    if (ui.homeView === 'rooms') ui.setHomeView('plan');
+    ui.close();
+    store.go({ page: 'home' });
+  }
   import type { SidePanelMode, TabletLayout } from '../lib/layout';
   import type { ColorTheme, StyleTheme } from '../lib/style';
   const LAYOUTS: [TabletLayout, string][] = [['sidebar', 'Sidebar'], ['top', 'Top bar'], ['bottom', 'Bottom bar']];
@@ -99,6 +108,15 @@
   </div>
 </section>
 {/if}
+
+<section class="card" data-testid="floorplan-card">
+  <div class="card-title">Floor plan</div>
+  <div class="hint small">Temperature on floor plan. Kept on this device.</div>
+  <div class="seg" role="group" aria-label="Temperature on floor plan">
+    {#each TEMPS as [v, label] (v)}<button class="chip" data-testid="fp-temp-{v}" class:active={ui.fpTemp === v} aria-pressed={ui.fpTemp === v} onclick={() => ui.setFpTemp(v)}>{label}</button>{/each}
+  </div>
+  <div class="seg"><button class="btn" data-testid="status-edit-floorplan" onclick={editPlan}><Icon name="edit" />Edit floor plan</button></div>
+</section>
 
 <section class="card" data-testid="favourites-card">
   <div class="card-title">Favourites</div>

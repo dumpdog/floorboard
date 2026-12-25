@@ -5,6 +5,11 @@ import { isIosBrowser } from './platform';
 import { parseSetting, resolveLowPower, type LowPowerSetting } from './lowpower';
 import { STYLE_KEY, parseHomeMode, parseStyle, resolveStyle, type HomeMode, type StyleTheme } from './style';
 
+/** Temperature on the floor plan: hidden, under the room's name, or on the thermostat markers. */
+export type FloorplanTempMode = 'off' | 'room' | 'icons';
+export const FP_TEMP_KEY = 'fb_fp_temp';
+export const parseFpTemp = (v: string | null | undefined): FloorplanTempMode => (v === 'off' || v === 'icons' ? v : 'room');
+
 export type Popup =
   | { t: 'room'; roomId: number }
   | { t: 'light'; id: number }
@@ -23,6 +28,12 @@ export type Popup =
 /** UI state that is not part of the house model: the open popup and the low-power setting. */
 class Ui {
   popup = $state<Popup>(null);
+  /** Per device (`fb_fp_temp`). */
+  fpTemp = $state<FloorplanTempMode>('room');
+  setFpTemp(m: FloorplanTempMode): void {
+    this.fpTemp = m;
+    try { localStorage.setItem(FP_TEMP_KEY, m); } catch { /* ignore */ }
+  }
   lowPowerSetting = $state<LowPowerSetting>('auto');
   /** Layout class from the viewport size (lib/formfactor.ts); `?form=phone` forces one for testing. */
   form = $state<FormFactor>('tablet');
@@ -107,6 +118,7 @@ class Ui {
         storedHv = localStorage.getItem(HOME_VIEW_KEY);
         storedTab = localStorage.getItem(TABLET_KEY);
       } catch { /* storage may be blocked */ }
+      try { this.fpTemp = parseFpTemp(localStorage.getItem(FP_TEMP_KEY)); } catch { /* storage may be blocked */ }
       this.lowPowerSetting = parseSetting(q ?? storedLp);
       this.storedStyle = parseStyle(storedStyle);
       this.homeViews = parseHomeViews(storedHv);

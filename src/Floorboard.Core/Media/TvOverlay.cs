@@ -11,7 +11,7 @@ namespace Floorboard.Core.Media
     /// <summary>Resolved now-playing overlay produced from TV companion entities (active app + Plex / Plezy / Jellyfin / Cast rich media).</summary>
     public sealed class TvOverlayResult
     {
-        /// <summary>"playing", "paused", or null to preserve the primary speaker's playback state.</summary>
+        /// <summary>"playing", "paused", "stopped" (the streaming box is off), or null to preserve the primary speaker's playback state.</summary>
         public string State;
         public string Title = "";
         public string Artist = "";
@@ -33,7 +33,7 @@ namespace Floorboard.Core.Media
 
     /// <summary>
     /// Pure resolution of Android TV / Shield TV companion now-playing overlays for a Home Assistant speaker.
-    /// Priority when TV mode is active: (1) active rich media entity (Plex, Plezy, Jellyfin), (2) active app entity
+    /// When TV mode is active but every matched app entity is off, standby or unavailable, the result is stopped and idle. Otherwise the priority is: (1) active rich media entity (Plex, Plezy, Jellyfin), (2) active app entity
     /// (Cast rich metadata, else active app ID / name / current_activity), (3) fallback to the primary speaker's own fields.
     /// </summary>
     public static class TvOverlay
@@ -79,6 +79,12 @@ namespace Floorboard.Core.Media
             if (!IsTvActive(tv, primaryState) || companionStates == null || companionStates.Count == 0) return null;
 
             var appMatches = MatchPatterns(tv.AppEntities, companionStates);
+
+            // Every app entity (streaming box, remote) that exists is off, standby or unavailable: the box is off. A media server session (Plex, Jellyfin)
+            // or the speaker's TV input can linger in "playing" for a minute, which must not keep the transport and the elapsed timer running.
+            if (appMatches.Count > 0 && !appMatches.Any(kv => IsAwake(kv.Value)))
+                return new TvOverlayResult { State = "stopped", Idle = true };
+
             var activeApp = FindActiveApp(appMatches);
 
             // 1. Active rich media entity (Plex, Plezy, Jellyfin, Emby): prefer playing/buffering over paused, then pattern order.

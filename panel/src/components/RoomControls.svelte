@@ -23,6 +23,14 @@
   const av = $derived(isAvRoom(d, roomId));
   const chooser = $derived(showAvChooser(d, roomId, picked));
   const choices = $derived(avChoices(d, roomId));
+  // the room went quiet (everything switched off or stopped): back to Watch / Listen, not a switched off card. A TV that is on stays (its remote).
+  const inUse = $derived(roomInUse(d, roomId));
+  let wasInUse = false, wasRoom: number | null = null;
+  $effect(() => {
+    const u = inUse, r = roomId;
+    if (wasRoom === r && wasInUse && !u) untrack(() => { const p = media.find((x) => x.id === picked); if (!(p?.deviceClass === 'tv' && p.power === 'on')) picked = null; });
+    wasInUse = u; wasRoom = r;
+  });
   let wasChooser = false;
   $effect(() => {   // playback started on its own: open on the device that plays
     const c = chooser;
@@ -94,10 +102,11 @@
   .bt { font-size: 20px; font-weight: 500; }
   .bh { color: var(--muted); font-size: 14px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tsel, .msel { justify-content: center; max-width: 100%; }
-  .right { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); max-width: min(520px, 100%); }
+  .right { flex: 1 1 0; min-width: min(320px, 100%); display: flex; flex-direction: column; gap: var(--s4); max-width: min(520px, 100%); }
+  .rp.two .right { flex-basis: auto; width: 380px; }   /* a popup shrinks to its content: keep room for the light cards beside the media */
   .climate { display: flex; flex-direction: column; gap: var(--s3); align-items: center; min-width: 0; }
   .rp:not(.two) .left, .rp:not(.two) .right { min-width: min(440px, 100%); }
-  .lights { display: flex; gap: var(--s3); flex-wrap: wrap; justify-content: center; }
+  .lights { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; width: 100%; }
   .fans { display: flex; flex-direction: column; gap: var(--s3); min-width: min(300px, 100%); }
   .scenes { justify-content: center; }
   /* narrow screens: the columns go under each other and never wider than the screen */
@@ -107,8 +116,7 @@
   /* in a narrow side panel everything is one column */
   .rp.stacked { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--s4); }
   .rp.stacked .left, .rp.stacked .right { min-width: 0; max-width: 100%; width: 100%; flex: none; }
-  .rp.stacked .lights { justify-content: flex-start; }
   .rp.stacked .scenes { justify-content: flex-start; }
   /* the phone popup is one column too, but has the whole width: centred */
-  :global(.popup) .rp.stacked .lights, :global(.popup) .rp.stacked .scenes { justify-content: center; }
+  :global(.popup) .rp.stacked .scenes { justify-content: center; }
 </style>

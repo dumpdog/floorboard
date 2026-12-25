@@ -1,8 +1,8 @@
 import { BusClient } from './bus-client';
 import { BrowseController, type BrowseState } from './browse';
 import type { ZoneOp } from './zones';
-import { emptyModel, lightsOnIds, type ModelData } from './model';
-import type { CommandInput, HostState, TvKey } from './protocol';
+import { emptyModel, linkedPlayerId, lightsOnIds, sourceName, type ModelData } from './model';
+import type { CommandInput, HostState, MediaRoom, Player, TvKey } from './protocol';
 import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
 import type { Transport } from './transport';
@@ -199,7 +199,26 @@ class Store {
     this.send({ cmd: 'climate.mode', id, mode });
   }
   recallScene(id: number): void { this.used(this.data.scenes.find((x) => x.id === id)); this.send({ cmd: 'scene.recall', id }); }
-  mediaPower(id: number, on: boolean): void { const m = this.data.media.find((x) => x.id === id); if (m) m.power = on ? 'on' : 'off'; this.used(m); this.send({ cmd: 'media.power', id, on }); }
+  mediaPower(id: number, on: boolean): void {
+    const m = this.data.media.find((x) => x.id === id);
+    if (m) { m.power = on ? 'on' : 'off'; if (!on) this.stopPlayersOf(m); }
+    this.used(m); this.send({ cmd: 'media.power', id, on });
+  }
+  /** Optimistic: a device that was switched off shows nothing playing (and no running timer) before the host says so. */
+  private stopPlayersOf(m: MediaRoom): void {
+    const player = (r: MediaRoom) => { const pid = linkedPlayerId(r); return pid ? this.data.players.find((p) => p.id === pid) : undefined; };
+    const own = player(m);
+    // a player that other rooms still play (multi-room zones) goes on
+    if (own && !this.data.media.some((r) => r.id !== m.id && r.power === 'on' && r.canPower !== false && linkedPlayerId(r) === own.id)) this.stopped(own);
+    // the speaker that carries the TV's sound, unless another TV of the room is still on
+    if (m.deviceClass !== 'tv' || this.data.media.some((r) => r.id !== m.id && r.roomId === m.roomId && r.deviceClass === 'tv' && r.power === 'on')) return;
+    for (const r of this.data.media) {
+      if (r.id === m.id || r.roomId !== m.roomId) continue;
+      const sp = player(r);
+      if (sp && (sourceName(r).toLowerCase() === 'tv' || !!(sp.appId?.trim() || sp.appName?.trim()))) this.stopped(sp);
+    }
+  }
+  private stopped(p: Player): void { p.state = 'stopped'; p.positionMs = 0; p.positionAt = Date.now(); }
   mediaSource(id: number, sourceId: number): void { const m = this.data.media.find((x) => x.id === id); if (m) m.sourceId = sourceId; this.send({ cmd: 'media.source', id, sourceId }); }
   /** Join room `id` to the group of room `targetId` (host: same source, room powered on). */
   mediaJoin(id: number, targetId: number): void {
@@ -227,6 +246,8 @@ class Store {
   /** Relative volume (volumeControl "relative"): the level is not known, so nothing changes optimistically. */
   mediaVolumeStep(id: number, dir: 'up' | 'down'): void { this.used(this.data.media.find((x) => x.id === id)); this.send({ cmd: 'media.volumeStep', id, dir }); }
   playerTransport(player: string, action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek', positionMs?: number): void {
+    const p = action === 'stop' ? this.data.players.find((x) => x.id === player) : undefined;
+    if (p) this.stopped(p);
     this.send({ cmd: 'player.transport', player, action, ...(positionMs === undefined ? {} : { positionMs }) });
   }
   /** v1.15: a key on the player's Android TV remote. */

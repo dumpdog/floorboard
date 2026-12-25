@@ -120,7 +120,7 @@
   />
 {:else if ui.studioShell}
   <div class="app studio-shell" class:native={nav}>
-    <StudioHeader isPlan={plan} />
+    <StudioHeader />
     {#if !store.online}
       <div class="banner" role="status">Waiting for the host. Controls are paused until it is back.</div>
     {/if}

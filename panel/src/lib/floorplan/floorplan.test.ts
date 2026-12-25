@@ -4,7 +4,7 @@ import { emptyModel, type ModelData } from '../model';
 import { matchAll, matchDevice, matchRoom, unplaced } from './match';
 import { lightGlow, mediaIndicator, roomTint } from './style';
 import { clampView, contentToSvg, HOME, MAX_SCALE, pinch, toContent, zoomAt } from './panzoom';
-import { addDevice, assignRoom, deleteDevice, loadLocal, moveDevice, parseDoc, saveLocal, serializeDoc, STORAGE_KEY } from './edit';
+import { addDevice, addStripPoint, assignRoom, deleteDevice, isStripDevice, loadLocal, moveDevice, moveDevicePoint, parseDoc, removeStripPoint, setDeviceIcon, stripPoints, saveLocal, serializeDoc, STORAGE_KEY } from './edit';
 import type { FloorPlanDoc } from './types';
 
 function model(): ModelData {
@@ -204,5 +204,48 @@ describe('fans on the plan', () => {
   it('labels the fan and its light', () => {
     expect(planDeviceLabel({ id: 30, map: { ...d, name: 'Ceiling Fan' } }, m)).toBe('Ceiling Fan, fan off, light on');
     expect(planDeviceLabel({ id: 31, map: { ...d, name: 'Desk Fan' } }, m)).toBe('Desk Fan, fan Medium');
+  });
+});
+
+describe('strip lights', () => {
+  const one = (extra: object = {}): FloorPlanDoc => ({ ...doc(), devices: [{ kind: 'light', name: 'Cove', x: 100, y: 50, floorId: 'f1', ...extra }] });
+  const dev = (d: FloorPlanDoc) => d.devices[0];
+
+  it('keeps the strip fields through parseDoc and drops bad ones', () => {
+    const good = { icon: 'strip', x2: 200, y2: 60, points: [[100, 50], [200, 50], [200, 90]] };
+    expect(dev(parseDoc(one(good)))).toMatchObject(good);
+    const bad = dev(parseDoc(one({ icon: 'neon', x2: 5, points: [[1, 2], [3, 'a']] })));
+    expect(Object.keys(bad).sort()).toEqual(['floorId', 'kind', 'name', 'x', 'y']);
+    expect(dev(parseDoc(one({ points: [[1, 2]] }))).points).toBeUndefined();
+  });
+  it('knows a strip and its points', () => {
+    expect(isStripDevice(dev(one()))).toBe(false);
+    expect(isStripDevice(dev(one({ x2: 1, y2: 2 })))).toBe(true);
+    expect(isStripDevice(dev(one({ kind: 'fan', icon: 'strip' })))).toBe(false);
+    expect(stripPoints(dev(one({ icon: 'strip' })))).toEqual([[100, 50], [190, 50]]);
+    expect(stripPoints(dev(one({ x2: 120, y2: 80 })))).toEqual([[100, 50], [120, 80]]);
+  });
+  it('switches between a bulb and a strip', () => {
+    const s = setDeviceIcon(one(), 0, 'strip');
+    expect(dev(s)).toMatchObject({ icon: 'strip', x: 100, y: 50, points: [[55, 50], [145, 50]] });
+    expect(dev(setDeviceIcon(s, 0, 'bulb'))).toEqual(dev(one()));
+  });
+  it('moves the whole strip with its anchor', () => {
+    expect(dev(moveDevice(one({ points: [[100, 50], [200, 50]] }), 0, 110.4, 70))).toMatchObject({ x: 110, y: 70, points: [[110, 70], [210, 70]] });
+    expect(dev(moveDevice(one({ x2: 200, y2: 50 }), 0, 90, 40))).toMatchObject({ x: 90, y: 40, x2: 190, y2: 40 });
+  });
+  it('moves one vertex and keeps the anchor on the first', () => {
+    const s = moveDevicePoint(one({ x2: 200, y2: 50 }), 0, 0, 80.6, 40);
+    expect(dev(s)).toMatchObject({ x: 81, y: 40, points: [[81, 40], [200, 50]] });
+    expect(dev(s).x2).toBeUndefined();
+    expect(dev(moveDevicePoint(s, 0, 9, 1, 1))).toEqual(dev(s));
+  });
+  it('adds and removes corners, never below two points', () => {
+    const two = one({ points: [[100, 50], [200, 50]] });
+    const three = addStripPoint(two, 0);
+    expect(dev(three).points).toEqual([[100, 50], [150, 50], [200, 50]]);
+    expect(dev(removeStripPoint(three, 0)).points).toEqual([[100, 50], [200, 50]]);
+    expect(dev(removeStripPoint(three, 0, 0))).toMatchObject({ x: 150, points: [[150, 50], [200, 50]] });
+    expect(removeStripPoint(two, 0).devices).toEqual(two.devices);
   });
 });

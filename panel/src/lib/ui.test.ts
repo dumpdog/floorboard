@@ -1,4 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { FP_TEMP_KEY, parseFpTemp, ui } from './ui.svelte';
 import { parseSetting, resolveLowPower } from './lowpower';
 import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from './dial';
 import { fractionHorizontal, fractionVertical, snapFraction } from './slider-math';
@@ -57,5 +59,18 @@ describe('slider math and routes', () => {
   it('new pages parse, the old plan link is Home', () => {
     expect(parseHash('#/devices')).toEqual({ page: 'devices' }); expect(parseHash('#/climate')).toEqual({ page: 'climate' });
     expect(parseHash('#/floorplan')).toEqual({ page: 'home' });
+  });
+});
+
+describe('floor plan temperature setting', () => {
+  it('parses the stored value, showing it in the room name by default', () => {
+    expect([null, 'x', 'off', 'room', 'icons'].map(parseFpTemp)).toEqual(['room', 'room', 'off', 'room', 'icons']);
+  });
+  it('is kept on this device and read back on start', () => {
+    ui.setFpTemp('off');
+    expect(localStorage.getItem(FP_TEMP_KEY)).toBe('off');
+    localStorage.setItem(FP_TEMP_KEY, 'icons');
+    ui.init();
+    expect(ui.fpTemp).toBe('icons');
   });
 });
