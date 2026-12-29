@@ -90,6 +90,8 @@ export interface PlayerTvConfig {
   mediaEntities?: string[];
   sources?: string[];
   when?: 'tv' | 'always';
+  /** App shortcuts of the TV remote; edited in players.json, kept as they are here. */
+  apps?: { name: string; app: string }[];
 }
 export type Player = { id: string; name?: string; kind?: string; tv?: PlayerTvConfig; [k: string]: unknown };
 
@@ -162,6 +164,7 @@ export function setPlayerTv(
   if (mediaEntities.length > 0) tv.mediaEntities = mediaEntities;
   if (sources.length > 0) tv.sources = sources;
   if (when === 'tv' || when === 'always') tv.when = when;
+  if (p.tv?.apps) tv.apps = p.tv.apps;
   next.tv = tv;
   return next;
 }

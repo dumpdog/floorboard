@@ -11,6 +11,7 @@
   import { groupMembers, otherSourceName, planGroup, zonesFor, zoneState, type Zone } from '../lib/zones';
   import { PAGE, groupResults, headerKey, isSearchPath, shuffleable } from '../lib/browse';
   import type { BrowseItem } from '../lib/protocol';
+  import { hasSound } from '../lib/player-audio';
   import { mediaIcon } from '../lib/media-icons';
   import { native, foldBox } from '../lib/native.svelte';
   import type { FoldTracks } from '../lib/native-core';
@@ -243,13 +244,16 @@
       </div>
     </section>
 
+    {#snippet sound(id: string)}<button class="mini sound" data-testid="sound-open" onclick={() => ui.open({ t: 'sound', player: id })}><Icon name="sliders" size="sm" />Sound</button>{/snippet}
     <section class="side2 glass-flat" bind:clientHeight={s2H}>
       {#if p.volume !== null && p.volume !== undefined}
         <div class="vol">
           <Icon name={p.volume === 0 ? 'mute' : 'speaker'} />{#if members.length > 1 && !peer}<span class="gv">Group</span>{/if}
           <Slider value={p.volume} label="{p.name} volume" disabled={!store.online} onchange={(v, fin) => store.playerVolume(p.id, v, fin)} />
           <span class="pct">{Math.round(p.volume * 100)}%</span>
+          {#if hasSound(p)}{@render sound(p.id)}{/if}
         </div>
+      {:else if hasSound(p)}<div class="vol">{@render sound(p.id)}</div>
       {/if}
       {#if zones.length > 0}
         <div class="zones" role="group" aria-label="Audio zones" data-testid="zones">
@@ -400,6 +404,7 @@
   .zl { color: var(--muted); font-size: 14px; flex: 1; }
   .zh { width: 100%; display: flex; align-items: center; gap: 6px; }
   .mini { min-height: 44px; padding: 0 12px; border-radius: 22px; border: 0; background: var(--glass-2); color: var(--ink); font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .sound { flex: none; margin-left: 8px; }
   .mini:active { background: var(--glass-3); } .mini:disabled { opacity: .4; }
   .zchip { min-height: 48px; padding: 4px 16px; border-radius: 24px; border: 0; color: var(--ink); font: inherit; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; cursor: pointer; background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); transition: transform .2s var(--spring); }
   .zchip:active { transform: scale(.96); }

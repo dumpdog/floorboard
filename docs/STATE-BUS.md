@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.23 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.24 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -82,6 +82,10 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   `appId` and `appName` (v1.12) carry the active TV companion app package/id (e.g. `"com.netflix.ninja"`, `"org.jellyfin.androidtv"`) and clean display name (e.g. `"Netflix"`, `"Jellyfin"`) when a TV companion overlay is active; both are `""` otherwise.
   Companion transport (v1.14): while a TV overlay is active on an `ha` player, `player.transport` (`play`, `pause`, `playPause`, `stop`, `next`, `prev`, `seek`) goes to the companion `media_player.*` that is playing (Shield, Plex, Jellyfin, ...), and `canNext` / `canPrev` describe that companion. Volume and mute stay on the player's own entity; so does transport when no companion can take it.
   v1.15: `hasRemote` and `tvIdle` (both false unless an `ha` player has a TV companion, see Commands `player.tvKey` / `player.tvLaunch`).
+  v1.24: `tvApps` `[{name, app}]`, the app shortcuts of the TV remote from `tv.apps` in players.json. Absent = the panel uses its own list; an empty array = no shortcuts.
+  v1.24: `audio` `[{key, label, type "bool"|"number"|"select", value, min?, max?, step?, options?}]`, the sound settings of an `ha` speaker. Absent when there are none; a delta carries the whole array (`[]` when the last one went away).
+  `min` / `max` / `step` come with `number`, `options` with `select`. Keys: `bass`, `treble`, `balance`, `sub_gain`, `surround_level`, `music_surround_level`, `speech_enhancement`, `speech_enhancement_level`, `loudness`, `night_sound`, `subwoofer_enabled`, `surround_enabled`, `crossfade`; a panel shows whatever it gets by `type` and `label`.
+  The host finds them as the `number` / `switch` / `select` entities with the same `device_id` as the speaker in the HA entity registry (never by name) and offers only this list. A soundbar with both a speech switch and a speech level has both `speech_enhancement` and `speech_enhancement_level`.
   `sourceId` and `sourceIcon` (v1.16) are `""` unless the player is playing a line-in source (below); then `title` is the source's name (`"Turntable"`), `artist`, `album` and `artUrl` are `""`, there is no duration, and `canNext` / `canPrev` are false.
   `artUrl` is a host-served URL (never a Plex URL with a token): `/api/art/<playerId>/<hash>`, relative to the host origin. `hash` is 20 lowercase hex.
   `Cache-Control: public, max-age=86400`, 404 for anything unknown, no login. A panel that is not served from the host (dev mode, a locally loaded project) must prefix the host origin; the URL itself never contains a host.
@@ -121,8 +125,9 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `climate.mode` | `id, mode` (one of the thermostat's `availableModes`) (v1.3) |
 | `climate.fanMode` / `climate.preset` / `climate.swing` | `id, mode` (one of the thermostat's `fanModes` / `presetModes` / `swingModes`) (v1.20). HA `climate.set_fan_mode` / `set_preset_mode` / `set_swing_mode`; an `error` for a source without them. |
 | `player.transport` | `player, action "play"|"pause"|"playPause"|"stop"|"next"|"prev"|"seek"`, `positionMs` for seek (the panel sends it on release of the seek bar) |
-| `player.tvKey` | v1.15. `player, key` (`DPAD_UP|DPAD_DOWN|DPAD_LEFT|DPAD_RIGHT|DPAD_CENTER|BACK|HOME|MEDIA_PLAY_PAUSE`). Sent to the `remote.*` entity of the player's `tv.appEntities` (HA `remote.send_command`). `error` for another key or when the player has no remote. |
+| `player.tvKey` | v1.15. `player, key` (`DPAD_UP|DPAD_DOWN|DPAD_LEFT|DPAD_RIGHT|DPAD_CENTER|BACK|HOME|MEDIA_PLAY_PAUSE`, and since v1.24 `VOLUME_UP|VOLUME_DOWN|MUTE|POWER|MENU|INFO|CHANNEL_UP|CHANNEL_DOWN|CAPTIONS|MEDIA_REWIND|MEDIA_FAST_FORWARD`). `MUTE` mutes the sound (sent to Android as `VOLUME_MUTE`). Sent to the `remote.*` entity of the player's `tv.appEntities` (HA `remote.send_command`). `error` for another key or when the player has no remote. |
 | `player.tvLaunch` | v1.15. `player, app` (package id such as `com.netflix.ninja`, or an https / market link). HA `remote.turn_on` with `activity`. |
+| `player.audio` | v1.24. `player, key, value` (one of the player's `audio` settings; a boolean, a number within `min`..`max`, or one of `options`). HA `switch.turn_on` / `turn_off`, `number.set_value`, `select.select_option`. `error` for an unknown key or a bad value. |
 | `player.mode` | `player, shuffle?, repeat?` |
 | `player.browse` | `player, reqId, path ("" = root), start, count` |
 | `player.search` | `player, reqId, query (1..100 chars, trimmed), count? (per section, default 12, max 50)` (v1.5). Free-text search in the player's music library (Plex `/hubs/search`). Answered with a `browse` message (`path` = `"search:<query>"`, `title` = `"Search: <query>"`, `start` 0, `total` = number of items) whose items are ordered by section: artists, albums, tracks, playlists (told apart by `kind`; artist/album/playlist items carry `path` and `itemKey`, tracks only `itemKey`). Art URLs go through the usual art route, the Plex token never leaves the host. An empty query or a missing token answers an `error` with the `reqId`. |
@@ -177,3 +182,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.21: scripts and buttons as quick actions. Additive `scene` props `confirm` and `running`; `type` of Home Assistant scenes is now `"scene"`, with `"script"` and `"button"` for the entities chosen in `ha.actions`; `scene.recall` takes `confirm` and `pin`. Older panels show the actions as scenes, and get an `error` for the ones that need confirmation.
 - v1.22: group actions. New command `group.run` and message `groupResult` (whole house or a list of rooms). Works with every source; shades and locks need a source that has them, else `error`.
 - v1.23: light colour. Additive `light` props `colorModes`, `kelvin`, `kelvinMin`, `kelvinMax`, `hs`, `effect`, `effects`; new command `light.color`. Older panels ignore the new props; a source without colour answers `light.color` with an `error`.
+- v1.24: full TV remote, app shortcuts and speaker sound settings. Additive `player` props `tvApps` and `audio`; new command `player.audio`; eleven more keys for `player.tvKey`. Older panels ignore the new props; an older host answers the new keys with an `error`.

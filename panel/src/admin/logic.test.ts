@@ -149,6 +149,8 @@ describe('speakers', () => {
       sources: '',
     });
     expect(withWhen.tv).toEqual({ appEntities: ['media_player.shield'], when: 'always' });
+    const apps = [{ name: 'Radio', app: 'com.example.radio' }];
+    expect(setPlayerTv({ ...linked, tv: { ...linked.tv, apps } }, { appEntities: 'media_player.shield' }).tv?.apps).toEqual(apps);
     const cleared = setPlayerTv(withWhen, { appEntities: ' , ', mediaEntities: '\n', sources: 'TV' });
     expect(hasPlayerTv(cleared)).toBe(false);
     expect('tv' in cleared).toBe(false);

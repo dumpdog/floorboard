@@ -46,6 +46,7 @@ namespace Floorboard.Core.Media
         // TV overlay transport companion ("" = transport goes to the primary speaker)
         private string _transportEntityId = ""; private int _transportFeatures;
         private string _remoteEntityId = "";
+        private readonly HaSpeakerAudio _audio;
 
         public event Action<IReadOnlyList<PlayerDelta>> Changed;
         public event Action<JObject> Message;
@@ -61,7 +62,8 @@ namespace Floorboard.Core.Media
         {
             _cfg = cfg; _link = link; _log = log ?? (s => { });
             _now = nowMs ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            _s = new PlayerState { Id = cfg.Id, Name = cfg.Name, Kind = "ha" };
+            _s = new PlayerState { Id = cfg.Id, Name = cfg.Name, Kind = "ha", TvApps = cfg.Tv == null ? null : cfg.Tv.Apps };
+            _audio = new HaSpeakerAudio(link, cfg.EntityId, OnAudioChanged, Log);
             _plexServerId = string.IsNullOrEmpty(cfg.PlexServerId) ? null : cfg.PlexServerId;
         }
 
@@ -76,12 +78,12 @@ namespace Floorboard.Core.Media
         public void Start()
         {
             lock (_gate) { if (_started) return; _started = true; }
-            _link.Disconnected += OnDisconnected;
+            _link.Disconnected += OnDisconnected; _link.Connected += OnLinkConnected;
             _watch = _link.Watch(_cfg.EntityId, OnState);
             var cat = Sources;
             if (cat != null && cat.Any)
             {
-                cat.Resolved += OnSourcesResolved; _link.Connected += OnLinkConnected;
+                cat.Resolved += OnSourcesResolved;
                 if (_link.IsUp) cat.ResolveInBackground(_link);
             }
             var tv = _cfg.Tv;
@@ -91,6 +93,7 @@ namespace Floorboard.Core.Media
                 foreach (var p in tv.AppEntities) if (!string.IsNullOrWhiteSpace(p) && seen.Add(p.Trim())) AddCompanionWatch(p.Trim());
                 foreach (var p in tv.MediaEntities) if (!string.IsNullOrWhiteSpace(p) && seen.Add(p.Trim())) AddCompanionWatch(p.Trim());
             }
+            if (_link.IsUp) _audio.Discover();
         }
 
         private void AddCompanionWatch(string pattern)
@@ -116,20 +119,24 @@ namespace Floorboard.Core.Media
                 _primaryState = null;
                 ClearTransportLocked();
             }
-            _link.Disconnected -= OnDisconnected;
-            var cat = Sources; if (cat != null) { cat.Resolved -= OnSourcesResolved; _link.Connected -= OnLinkConnected; }
+            _link.Disconnected -= OnDisconnected; _link.Connected -= OnLinkConnected;
+            _audio.Clear();
+            var cat = Sources; if (cat != null) cat.Resolved -= OnSourcesResolved;
             var w = _watch; _watch = null; if (w != null) w.Dispose();
             foreach (var c in cw) { try { c.Dispose(); } catch (Exception) { } }
         }
 
         public void Dispose() { Stop(); }
 
-        private void OnLinkConnected() { var cat = Sources; if (cat != null) cat.ResolveInBackground(_link); }
+        private void OnLinkConnected() { var cat = Sources; if (cat != null && cat.Any) cat.ResolveInBackground(_link); _audio.Discover(); }
+
+        private void OnAudioChanged() { lock (_gate) { if (_started && _primaryState != null) RecomputeLocked(); } }
 
         private void OnSourcesResolved() { lock (_gate) { if (_started && _primaryState != null) RecomputeLocked(); } }
 
         private void OnDisconnected()
         {
+            _audio.Clear();
             lock (_gate)
             {
                 _havePos = false;
@@ -145,7 +152,7 @@ namespace Floorboard.Core.Media
         {
             ClearTransportLocked();
             if (!_s.Online && _s.State == "stopped" && _s.Title == "" && _s.AppId == "" && _s.AppName == "") return;
-            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = n.SourceId = n.SourceIcon = ""; n.DurationMs = 0; n.TvIdle = n.HasRemote = false;
+            var n = _s.Clone(); n.Online = false; n.State = "stopped"; n.CanNext = n.CanPrev = false; n.Title = n.Artist = n.Album = n.ArtUrl = n.AppId = n.AppName = n.SourceId = n.SourceIcon = ""; n.DurationMs = 0; n.TvIdle = n.HasRemote = false; n.Audio = null;
             Publish(n, false);
         }
 
@@ -185,6 +192,7 @@ namespace Floorboard.Core.Media
             string hs = Str(st["state"]); var old = _s; var n = old.Clone();
             int f; _features = f = a["supported_features"] != null && a["supported_features"].Type == JTokenType.Integer ? (int)a["supported_features"] : 0;
             n.Online = hs != "unavailable";
+            n.Audio = n.Online ? _audio.Current() : null;
             n.State = hs == "playing" || hs == "buffering" ? "playing" : hs == "paused" ? "paused" : "stopped";
             bool media = n.Online && hs != "off" && hs != "standby";
             n.Title = media ? Str(a["media_title"]) : ""; n.Artist = media ? Str(a["media_artist"]) : ""; n.Album = media ? Str(a["media_album_name"]) : "";
@@ -265,7 +273,8 @@ namespace Floorboard.Core.Media
             var old = _s; _s = n;
             var d = new List<PlayerDelta>();
             var op = old.Props(); var np = n.Props();
-            foreach (var kv in np) if (!HomeModel.SameValue(op[kv.Key], kv.Value)) d.Add(new PlayerDelta { Id = _cfg.Id, Prop = kv.Key, Value = kv.Value });
+            foreach (var kv in np) { object was; if (!op.TryGetValue(kv.Key, out was) || !HomeModel.SameValue(was, kv.Value)) d.Add(new PlayerDelta { Id = _cfg.Id, Prop = kv.Key, Value = kv.Value }); }
+            if (op.ContainsKey("audio") && !np.ContainsKey("audio")) d.Add(new PlayerDelta { Id = _cfg.Id, Prop = "audio", Value = new JArray() });   // left out of the props when empty
             if (withPos && (old.PositionMs != n.PositionMs || old.PositionAt != n.PositionAt))
             {
                 d.Add(new PlayerDelta { Id = _cfg.Id, Prop = "positionMs", Value = n.PositionMs });
@@ -332,6 +341,7 @@ namespace Floorboard.Core.Media
                     case "player.playSource": await PlaySourceAsync((string)cmd["sourceId"], ct).ConfigureAwait(false); break;
                     case "player.tvKey": await TvKeyAsync((string)cmd["key"], ct).ConfigureAwait(false); break;
                     case "player.tvLaunch": await TvLaunchAsync((string)cmd["app"], ct).ConfigureAwait(false); break;
+                    case "player.audio": await _audio.SetAsync((string)cmd["key"], cmd["value"], ct).ConfigureAwait(false); break;
                     case "player.play": await PlayAsync((string)cmd["itemKey"], cmd["shuffle"] != null && (bool)cmd["shuffle"], ct).ConfigureAwait(false); break;
                     default: throw new MediaException("unknown player command " + name);
                 }
@@ -373,7 +383,11 @@ namespace Floorboard.Core.Media
         }
 
         /// <summary>Keys of the Android TV Remote integration that player.tvKey may send (HA remote.send_command).</summary>
-        public static readonly string[] TvKeys = { "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "BACK", "HOME", "MEDIA_PLAY_PAUSE" };
+        public static readonly string[] TvKeys =
+        {
+            "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "BACK", "HOME", "MEDIA_PLAY_PAUSE",
+            "VOLUME_UP", "VOLUME_DOWN", "MUTE", "POWER", "MENU", "INFO", "CHANNEL_UP", "CHANNEL_DOWN", "CAPTIONS", "MEDIA_REWIND", "MEDIA_FAST_FORWARD"
+        };
 
         private string RemoteOrThrow()
         {
@@ -391,7 +405,8 @@ namespace Floorboard.Core.Media
         {
             key = (key ?? "").Trim().ToUpperInvariant();
             if (Array.IndexOf(TvKeys, key) < 0) throw new MediaException("unknown TV key " + key);
-            return RemoteCall("send_command", new JObject { ["command"] = key }, ct);
+            // Android's MUTE key mutes the microphone; the sound is VOLUME_MUTE
+            return RemoteCall("send_command", new JObject { ["command"] = key == "MUTE" ? "VOLUME_MUTE" : key }, ct);
         }
 
         private static readonly Regex AppPackage = new Regex(@"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$", RegexOptions.Compiled);

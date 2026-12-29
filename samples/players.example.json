@@ -25,7 +25,11 @@
           "media_player.*jellyfin*living_room*"
         ],
         "sources": [ "TV" ],
-        "when": "tv"
+        "when": "tv",
+        "apps": [
+          { "name": "YouTube", "app": "com.google.android.youtube.tv" },
+          { "name": "Plex", "app": "com.plexapp.android" }
+        ]
       }
     },
     {

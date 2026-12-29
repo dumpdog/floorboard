@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
@@ -65,17 +66,30 @@ namespace Floorboard.Core.Media
         public bool CanNext, CanPrev;
         public double? Volume;
 
-        public PlayerState Clone() { return (PlayerState)MemberwiseClone(); }
+        /// <summary>v1.24: app shortcuts of the TV remote (null = the panel's own list, empty = none) and the speaker's sound settings (null = none).</summary>
+        public List<TvAppConfig> TvApps;
+        public List<PlayerAudioSetting> Audio;
 
-        /// <summary>Everything except positionMs / positionAt, which have their own send rule (seek, track change, every 10 s).</summary>
+        public PlayerState Clone()
+        {
+            var c = (PlayerState)MemberwiseClone();
+            if (TvApps != null) c.TvApps = TvApps.Select(a => new TvAppConfig { Name = a.Name, App = a.App }).ToList();
+            if (Audio != null) c.Audio = Audio.Select(a => a.Clone()).ToList();
+            return c;
+        }
+
+        /// <summary>Everything except positionMs / positionAt, which have their own send rule (seek, track change, every 10 s). tvApps is only there when configured, audio only when there is a setting.</summary>
         public IDictionary<string, object> Props()
         {
-            return new Dictionary<string, object>
+            var d = new Dictionary<string, object>
             {
                 { "name", TextClean.Name(Name) }, { "kind", Kind }, { "online", Online }, { "state", State }, { "title", TextClean.Name(Title) }, { "artist", TextClean.Name(Artist) }, { "album", TextClean.Name(Album) },
                 { "artUrl", ArtUrl }, { "appId", AppId ?? "" }, { "appName", TextClean.Name(AppName) }, { "sourceId", SourceId ?? "" }, { "sourceIcon", SourceIcon ?? "" }, { "durationMs", DurationMs }, { "shuffle", Shuffle }, { "repeat", Repeat }, { "canNext", CanNext }, { "canPrev", CanPrev },
                 { "volume", Volume }, { "tvIdle", TvIdle }, { "hasRemote", HasRemote }
             };
+            if (TvApps != null) d["tvApps"] = new JArray(TvApps.Select(a => new JObject { ["name"] = TextClean.Name(a.Name), ["app"] = a.App }));
+            if (Audio != null && Audio.Count > 0) d["audio"] = new JArray(Audio.Select(a => a.ToJson()));
+            return d;
         }
 
         public JObject ToJson()

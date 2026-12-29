@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Full TV remote, your own app shortcuts and speaker sound settings** (STATE-BUS 1.24)
+- The TV remote has power, mute, menu, info, volume, channel, rewind, fast forward and captions. Volume and mute go to the speaker that makes the room's sound when Floorboard knows it, else to the TV box.
+- Choose the app shortcuts per TV with `tv.apps` in `players.json`. Hold a shortcut (or press Shift+F10) to hide it on one device; **Restore hidden apps** brings it back.
+- A **Sound** button on Home Assistant speakers that have sound settings: bass, treble, balance, sub and surround levels, loudness, night sound, speech enhancement, subwoofer, surround and crossfade. They are matched by Home Assistant device, so entity names do not matter.
+
 **Wall display mode** (panel only, per device, off by default)
 - **Clock screensaver:** after 1 to 15 idle minutes a dark clock with the date, and optionally the weather and what is playing, covers the panel and drifts a little against burn-in. The first touch or key only wakes the screen. It never covers an alarm that is triggered, arming or in its entry delay, nor an open keypad, lock or shade / garage door popup.
 - **Night dim:** a dark layer between two times you choose, lighter while the panel is in use and gone during an alarm. A browser cannot change the backlight itself.

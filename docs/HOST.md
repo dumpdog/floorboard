@@ -91,6 +91,16 @@ A missing file is created with the defaults on first start; missing keys keep th
 
 Home Assistant is also used for Home Assistant speakers (`kind: "ha"` in `players.json`) when the token file exists, even with source `crestron`.
 
+### TV app shortcuts (`players.json`)
+A `kind: "ha"` player with a `tv` block may list the app shortcuts of its remote:
+
+```json
+"tv": { "appEntities": ["remote.living_room_shield"],
+        "apps": [ { "name": "YouTube", "app": "com.google.android.youtube.tv" }, { "name": "Radio", "app": "com.example.radio" } ] }
+```
+
+`app` is an Android package id, or an `http(s)://`, `market://`, `plex://` or `vnd.youtube://` link. Without `apps` the panel shows its own list (YouTube, Netflix, Plex, Jellyfin, Disney+, Prime Video); `"apps": []` shows none. The admin page keeps the list when it saves and accepts up to 32 entries with names of up to 40 characters. The other keys of `tv` are in [MEDIA-HA.md](MEDIA-HA.md).
+
 ## Status
 
 `GET /status` is plain text for people and scripts:

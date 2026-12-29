@@ -21,6 +21,7 @@ export type Popup =
   | { t: 'scenes' }
   | { t: 'albums'; player: string }
   | { t: 'zones'; player: string }
+  | { t: 'sound'; player: string }
   | { t: 'keypad'; alarmId: number; action: 'arm' | 'disarm'; mode?: string }
   | { t: 'camera'; id: number }
   | { t: 'weather' }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { resolveTvApp } from './tv-apps';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadHiddenApps, parseHiddenApps, resolveTvApp, saveHiddenApps, TV_LAUNCHERS, tvLaunchers, tvVolumeTarget } from './tv-apps';
+import type { MediaRoom } from './protocol';
 
 describe('resolveTvApp', () => {
   it('returns null when both appId and appName are empty or whitespace', () => {
@@ -78,5 +79,40 @@ describe('resolveTvApp', () => {
   it('does not false-match unrelated package ids containing max or prime substrings', () => {
     expect(resolveTvApp('com.cinema.imaxplayer', 'IMAX')).toMatchObject({ key: 'tv' });
     expect(resolveTvApp('com.example.primetime', 'Primetime')).toMatchObject({ key: 'tv' });
+  });
+});
+
+describe('app shortcuts', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('uses the host list when there is one, even an empty one', () => {
+    expect(tvLaunchers(undefined)).toBe(TV_LAUNCHERS); expect(tvLaunchers({})).toBe(TV_LAUNCHERS);
+    expect(tvLaunchers({ tvApps: [] })).toEqual([]);
+    expect(tvLaunchers({ tvApps: [{ name: 'Radio', app: 'com.example.radio' }, { name: 'Radio again', app: 'com.example.radio' }] })).toEqual([{ label: 'Radio', app: 'com.example.radio' }]);
+  });
+  it('remembers hidden apps per player and survives bad data', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    saveHiddenApps('a', ['com.example.radio']);
+    expect(loadHiddenApps('a')).toEqual(['com.example.radio']); expect(loadHiddenApps('b')).toEqual([]);
+    expect(localStorage.getItem('fb_hidden_tv_apps:a')).toBe('["com.example.radio"]');
+    saveHiddenApps('a', []); expect(localStorage.getItem('fb_hidden_tv_apps:a')).toBeNull();
+    expect(parseHiddenApps('{oops')).toEqual([]); expect(parseHiddenApps('{"a":1}')).toEqual([]); expect(parseHiddenApps('["x",2,"x"]')).toEqual(['x']);
+  });
+});
+
+describe('tvVolumeTarget', () => {
+  const room = (o: Partial<MediaRoom>) => ({ id: 7, playerId: 'tv', volume: 0.5, muted: false, canMute: true, volumeControl: 'discrete', sources: [], ...o }) as MediaRoom;
+  it('goes to the room of the player', () => {
+    expect(tvVolumeTarget([room({ canVolumeStep: true })], 'tv', 'up')).toEqual({ to: 'step', id: 7, dir: 'up' });
+    expect(tvVolumeTarget([room({ volumeControl: 'relative' })], 'tv', 'down')).toEqual({ to: 'step', id: 7, dir: 'down' });
+    expect(tvVolumeTarget([room({})], 'tv', 'up')).toEqual({ to: 'level', id: 7, volume: 0.53 });
+    expect(tvVolumeTarget([room({ volume: 0.01 })], 'tv', 'down')).toEqual({ to: 'level', id: 7, volume: 0 });
+    expect(tvVolumeTarget([room({ muted: true })], 'tv', 'mute')).toEqual({ to: 'mute', id: 7, muted: false });
+  });
+  it('falls back to the keys of the TV box', () => {
+    expect(tvVolumeTarget([], 'tv', 'up')).toEqual({ to: 'key', key: 'VOLUME_UP' });
+    expect(tvVolumeTarget([room({ playerId: 'other' })], 'tv', 'down')).toEqual({ to: 'key', key: 'VOLUME_DOWN' });
+    expect(tvVolumeTarget([room({ volumeControl: 'none' })], 'tv', 'mute')).toEqual({ to: 'key', key: 'MUTE' });
+    expect(tvVolumeTarget([room({ canMute: false })], 'tv', 'mute')).toEqual({ to: 'key', key: 'MUTE' });
   });
 });
