@@ -376,18 +376,6 @@ namespace Floorboard.Core.Ha
             foreach (var fan in _states.Keys.Where(k => Domain(k) == "fan" && DeviceOf(k) == dev).ToList()) Refresh(fan);
         }
 
-        private Entity BuildThermostat(int id, string eid, JObject st, string name, string state)
-        {
-            var t = new Floorboard.Core.Climate.Thermostat { Id = id, Name = name, RoomId = RoomOf(eid), Units = _tempUnit, Online = state != "unavailable" };
-            t.CurrentTemp = Dbl(Attr(st, "current_temperature"));
-            var lo = Dbl(Attr(st, "target_temp_low")); var hi = Dbl(Attr(st, "target_temp_high"));
-            if (lo.HasValue && hi.HasValue) { t.SetpointHeat = lo; t.SetpointCool = hi; } else t.Setpoint = Dbl(Attr(st, "temperature"));
-            t.Step = Dbl(Attr(st, "target_temp_step")) ?? (_tempUnit == "C" ? 0.5 : 1);
-            var modes = Attr(st, "hvac_modes") as JArray; if (modes != null) t.AvailableModes = modes.Select(m => Str(m)).Where(m => m != "").ToList();
-            t.Mode = state == "unavailable" || state == "unknown" ? "" : state;
-            return t;
-        }
-
         private static double? R1(double? v) { return v.HasValue ? Math.Round(v.Value, 1) : (double?)null; }
 
         private static IDictionary<string, object> ForecastItem(JObject f, bool daily)

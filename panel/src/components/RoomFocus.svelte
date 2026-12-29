@@ -51,9 +51,9 @@
     {#if thermo && thermo.setpoint !== null}
       {@const off = !thermo.online || !store.online}
       <div class="sp"><span class="sl">Set to</span>
-        <button class="round" aria-label="{thermo.name} lower" disabled={off} onclick={() => store.setThermostatSetpoint(thermo.id, 'single', stepSetpoint(thermo.setpoint, -1, thermo.step, thermo.units))}><Icon name="minus" size="sm" /></button>
+        <button class="round" aria-label="{thermo.name} lower" disabled={off} onclick={() => store.setThermostatSetpoint(thermo.id, 'single', stepSetpoint(thermo.setpoint, -1, thermo.step, thermo.units, thermo.minTemp, thermo.maxTemp))}><Icon name="minus" size="sm" /></button>
         <span class="sv">{fmtTemp(thermo.setpoint, thermo.units)}</span>
-        <button class="round" aria-label="{thermo.name} raise" disabled={off} onclick={() => store.setThermostatSetpoint(thermo.id, 'single', stepSetpoint(thermo.setpoint, 1, thermo.step, thermo.units))}><Icon name="plus" size="sm" /></button>
+        <button class="round" aria-label="{thermo.name} raise" disabled={off} onclick={() => store.setThermostatSetpoint(thermo.id, 'single', stepSetpoint(thermo.setpoint, 1, thermo.step, thermo.units, thermo.minTemp, thermo.maxTemp))}><Icon name="plus" size="sm" /></button>
       </div>
     {/if}
     {#if scenes.length > 0}<div class="seg">{#each scenes as s (s.id)}<button class="chip" class:active={s.active} disabled={!store.online} onclick={() => store.recallScene(s.id)}>{s.name}</button>{/each}</div>{/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { store } from '../lib/store.svelte';
-  import { alarmNavLabel, fmtTemp } from '../lib/model';
+  import { alarmNavLabel, climateActiveKind, fmtTemp } from '../lib/model';
   import { securityLevel } from '../lib/security';
   import { navItems } from '../lib/nav';
   import WeatherChip from './WeatherChip.svelte';
@@ -40,7 +40,8 @@
   {#if temps.length > 0}
     <div class="side-info">
       {#each temps as t (t.id)}
-        <div class="line"><span class="k">{t.name}</span><span class="v">{fmtTemp(t.currentTemp, t.units)}</span></div>
+        {@const run = t.action ? climateActiveKind(t) : 'idle'}
+        <div class="line"><span class="k">{t.name}</span>{#if run === 'heating' || run === 'cooling'}<span class="run {run}" role="img" aria-label={run === 'heating' ? 'Heating' : 'Cooling'}><Icon name={run === 'heating' ? 'flame' : 'snowflake'} size="sm" /></span>{/if}<span class="v">{fmtTemp(t.currentTemp, t.units)}</span></div>
       {/each}
     </div>
   {/if}
@@ -51,3 +52,9 @@
       <path d="M0 70 C100 52 200 52 300 70 S500 88 600 70 S800 52 900 70 S1100 88 1200 70" fill="none" stroke="url(#wg1)" stroke-width="2.5" /></svg>
   </div>
 </aside>
+<style>
+  .run { flex: none; align-self: center; display: inline-flex; }
+  .run :global(.icon) { width: 14px; height: 14px; }
+  .run.heating { color: #ffab40; }
+  .run.cooling { color: #4fc3f7; }
+</style>

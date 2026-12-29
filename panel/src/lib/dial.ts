@@ -5,7 +5,11 @@ export const SWEEP = 270;
 export interface Pt { x: number; y: number }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function dialRange(units: 'F' | 'C'): { min: number; max: number } { return units === 'F' ? { min: 50, max: 90 } : { min: 10, max: 32 }; }
+/** The thermostat's own limits when it reports both, else a usual range for the units. */
+export function dialRange(units: 'F' | 'C', min?: number | null, max?: number | null): { min: number; max: number } {
+  if (typeof min === 'number' && typeof max === 'number' && min < max) return { min, max };
+  return units === 'F' ? { min: 50, max: 90 } : { min: 10, max: 32 };
+}
 
 export function valueToAngle(v: number, min: number, max: number): number { return START + SWEEP * clamp((v - min) / (max - min), 0, 1); }
 

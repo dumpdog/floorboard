@@ -163,7 +163,7 @@ namespace Floorboard.Core.Bus
                     case "climate.setpoint":
                         {
                             if (_climate == null) throw new BusException("climate is not available");
-                            var t = Thermo(Id(o)); double v = Num(o, "value", -50, 150); string which = Str(o["which"]);
+                            var t = Thermo(Id(o)); double v = Num(o, "value", t.MinTemp ?? -50, t.MaxTemp ?? 150); string which = Str(o["which"]);
                             if (which != "" && which != "single" && which != "heat" && which != "cool") throw new BusException("which must be single, heat or cool");
                             await _climate.SetSetpointAsync(t.Id, which, v, ct).ConfigureAwait(false); break;
                         }
@@ -174,6 +174,8 @@ namespace Floorboard.Core.Bus
                             if (!t.AvailableModes.Contains(mode)) throw new BusException("mode " + mode + " is not available on thermostat " + t.Id);
                             await _climate.SetModeAsync(t.Id, mode, ct).ConfigureAwait(false); break;
                         }
+                    case "climate.fanMode": case "climate.preset": case "climate.swing":
+                        await DispatchClimateExtraAsync(r.Cmd, o, ct).ConfigureAwait(false); break;
                     case "player.transport": case "player.mode": case "player.browse": case "player.search": case "player.play": case "player.volume":
                     case "player.tvKey": case "player.tvLaunch":
                         if (_players == null) throw new BusException("no media players are available");

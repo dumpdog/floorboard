@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.17 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.20 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -43,6 +43,8 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
   Temperatures are in `units`; `step` is the setpoint increment (F 1, C 0.5). A thermostat has EITHER one `setpoint` (heat or cool only, or a single target) OR a
   `setpointHeat`/`setpointCool` pair; the unused ones are `null`. `mode` and `availableModes` are lower case (`off`, `heat`, `cool`, `auto`, `heat_cool`, ...); `currentTemp` is null when unknown.
   The source keeps its own limits and the heat/cool deadband, so the value shown after a command can differ from the one sent.
+  v1.20 adds `action` (what the equipment does now: `heating`, `cooling`, `drying`, `fan`, `preheating`, `defrosting`, `idle`, `off`; `""` when not reported), `humidity` (percent, or null), `fanMode`/`fanModes`, `presetMode`/`presetModes`,
+  `swingMode`/`swingModes` (`""` and `[]` when the thermostat has none) and `minTemp`/`maxTemp` (setpoint limits, both or neither, else null).
 - camera (v1.8) `{id, name, roomId, online, state "idle"|"recording"|"streaming"|"unavailable", stream, snapshotUrl, streamUrl}`
   From Home Assistant `camera.*` (e.g. UniFi Protect). `stream` is true when the entity supports streaming; `online` is false only for `unavailable`.
   `snapshotUrl` / `streamUrl` are host routes (`/api/camera/<id>/snapshot`, `/api/camera/<id>/mjpeg`), relative to the host origin; see Camera routes below.
@@ -98,6 +100,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `media.groupVolume` | `groupId, volume 0..1` (v1.6). Volume of a whole group. |
 | `climate.setpoint` | `id, value` (number, in the thermostat's units), `which "heat"|"cool"` (required for a heat/cool pair; omit or `"single"` for a single setpoint) (v1.3) |
 | `climate.mode` | `id, mode` (one of the thermostat's `availableModes`) (v1.3) |
+| `climate.fanMode` / `climate.preset` / `climate.swing` | `id, mode` (one of the thermostat's `fanModes` / `presetModes` / `swingModes`) (v1.20). HA `climate.set_fan_mode` / `set_preset_mode` / `set_swing_mode`; an `error` for a source without them. |
 | `player.transport` | `player, action "play"|"pause"|"playPause"|"stop"|"next"|"prev"|"seek"`, `positionMs` for seek (the panel sends it on release of the seek bar) |
 | `player.tvKey` | v1.15. `player, key` (`DPAD_UP|DPAD_DOWN|DPAD_LEFT|DPAD_RIGHT|DPAD_CENTER|BACK|HOME|MEDIA_PLAY_PAUSE`). Sent to the `remote.*` entity of the player's `tv.appEntities` (HA `remote.send_command`). `error` for another key or when the player has no remote. |
 | `player.tvLaunch` | v1.15. `player, app` (package id such as `com.netflix.ninja`, or an https / market link). HA `remote.turn_on` with `activity`. |
@@ -115,7 +118,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 Every command may carry `reqId`; the host answers failures with an `error` message carrying it. Success shows up as deltas.
 
-Validation the host applies before it talks to the source (a violation is an `error`): `id` is a whole number naming a known entity of the right kind; `level` and `volume` are numbers from 0 to 1; `fan.*` commands need a source with fans (Home Assistant) and follow the rules in the command table; `climate.setpoint` `value` is a number from -50 to 150 and `which` is `single`, `heat` or `cool`; `climate.mode` is one of the thermostat's `availableModes`; an alarm `code` is a string or number of at most 32 characters; `media.source` needs a `sourceId` the room has; `media.join`, `media.leave` and `media.groupVolume` need a source with audio groups (Home Assistant). A command that is not valid JSON, or has no `cmd`, is rejected.
+Validation the host applies before it talks to the source (a violation is an `error`): `id` is a whole number naming a known entity of the right kind; `level` and `volume` are numbers from 0 to 1; `fan.*` commands need a source with fans (Home Assistant) and follow the rules in the command table; `climate.setpoint` `value` is a number from the thermostat's `minTemp` to its `maxTemp` (-50 to 150 when it reports none) and `which` is `single`, `heat` or `cool`; `climate.mode` is one of the thermostat's `availableModes`; an alarm `code` is a string or number of at most 32 characters; `media.source` needs a `sourceId` the room has; `media.join`, `media.leave` and `media.groupVolume` need a source with audio groups (Home Assistant). A command that is not valid JSON, or has no `cmd`, is rejected.
 
 ### Floor plan files (v1.2)
 The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs and `rev.txt`. It is seeded from the sample embedded in the host when `floorplan.json` is missing. Route (anonymous, GET only):
@@ -149,3 +152,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.15: Shield remote and idle TV. Additive `player` props `hasRemote` (an Android TV `remote.*` entity in the player's `tv.appEntities` is reachable) and `tvIdle` (the TV's foreground app is a screensaver or the launcher: nothing is watched; `state` is then `stopped`). New commands `player.tvKey` (`player`, `key` one of `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `DPAD_CENTER`, `BACK`, `HOME`, `MEDIA_PLAY_PAUSE` -> HA `remote.send_command`) and `player.tvLaunch` (`player`, `app` a package id, turned into `market://launch?id=<package>`, or an http(s) / market / plex link -> HA `remote.turn_on` with `activity`). Anything else answers an `error`. A paused Cast session no longer overrides the foreground app when the Shield reports a different one. Older panels ignore the new props.
 - v1.16: line-in sources. Additive: snapshot `sources` `[{id, name, kind "lineIn", icon}]` (a Sonos Port or Connect with a turntable on its line-in, declared in players.json with `kind: "sonosLineIn"`; it is NOT in `players` and has no media room); `player` props `sourceId`, `sourceIcon`; command `player.playSource {player, sourceId}`; browse items may have `kind: "source"` (with `icon` and `itemKey: "source:<id>"`, playable with `player.play`) at the top of a Sonos player's root. The host plays a source on speaker S as `media_player.play_media` `{media_content_type: "music", media_content_id: "x-rincon-stream:<RINCON uid of the Port>"}` (uid = `unique_id` of the Port's entity in the registry), else joins S to the Port and selects "Line-in" on the Port. Older panels ignore all of it.
 - v1.17: fans. Additive: snapshot field `fans` (always present, may be empty), delta kind `fan`; `light` prop `dimmable`; commands `fan.power`, `fan.speed`, `fan.preset`, `fan.oscillate`, `fan.direction`. `floorplan.json` devices may have `kind` `fan` and an optional `light` (docs/FLOORPLAN.md). Older panels ignore the new data.
+- v1.20: complete climate. Additive `thermostat` props `action`, `humidity`, `fanMode`, `fanModes`, `presetMode`, `presetModes`, `swingMode`, `swingModes`, `minTemp`, `maxTemp`; commands `climate.fanMode`, `climate.preset`, `climate.swing`; `climate.setpoint` is now limited to `minTemp`..`maxTemp` when known. Older panels ignore the new props.

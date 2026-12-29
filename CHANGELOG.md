@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Complete climate** (STATE-BUS 1.20)
+- Thermostats show what they really do (heating, cooling, idle, off) in words and colour, current humidity, and their own temperature range; the sidebar marks active ones with a flame or snowflake.
+- Fan, preset and swing modes can be changed from the Climate page (slider button on the card) and the thermostat popup, for thermostats that have them.
+- **Fix:** a setpoint outside the thermostat's own limits is now refused by the host.
+
 **Floor plan polish, horizontal light cards, strip lighting, and media-off cleanup** (no bus change)
 - **Horizontal light cards:** room and light popups now stack full-width horizontal cards (name, state, amber toggle switch, and a thick horizontal pill brightness slider for dimmable lights) instead of narrow vertical columns.
 - **Borderless floor-plan icons & strip lights:** device markers on the floor plan drop their circular border to show clean bare icons; lights can now be switched in edit mode to a draggable **Strip line** (`icon: "strip"` with `x2`/`y2` or multi-corner `points` in `floorplan.json`).

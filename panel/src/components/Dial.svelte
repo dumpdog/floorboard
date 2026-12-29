@@ -4,14 +4,14 @@
   import Icon from './Icon.svelte';
   import ModePicker from './ModePicker.svelte';
   import { store } from '../lib/store.svelte';
-  import { fmtTemp, modeLabel, stepSetpoint } from '../lib/model';
+  import { climateActionLabel, climateActiveKind, climateStatus, fmtHumidity, stepSetpoint } from '../lib/model';
   import { arcPath, dialRange, pointToValue, polar, splitTemp, valueToAngle } from '../lib/dial';
   import type { Thermostat } from '../lib/protocol';
 
   let { t, compact = false, uniform = false, small = false }: { t: Thermostat; compact?: boolean; uniform?: boolean; small?: boolean } = $props();
   type Which = 'single' | 'heat' | 'cool';
   const off = $derived(!t.online || !store.online);
-  const range = $derived(dialRange(t.units));
+  const range = $derived(dialRange(t.units, t.minTemp, t.maxTemp));
   const R = 118, C = 150;
   const pair = $derived(t.setpointHeat !== null || t.setpointCool !== null);
   const handles = $derived<{ which: Which; label: string; value: number | null }[]>(
@@ -25,7 +25,8 @@
     const v = t.setpoint ?? t.setpointHeat ?? t.setpointCool;
     return v === null ? '' : arcPath(C, C, R, 135, Math.max(136, ang(v)));
   });
-  const tone = $derived(!t.online || t.mode === '' || t.mode === 'off' ? 'var(--muted)' : t.mode === 'cool' ? '#4fc3f7' : t.mode === 'heat' ? '#ffab40' : 'var(--accent)');
+  const kind = $derived(climateActiveKind(t));
+  const humidity = $derived(fmtHumidity(t.humidity));
 
   let svg: SVGSVGElement;
   let drag: Which | null = null;
@@ -50,15 +51,16 @@
     if (drag === 'cool' && t.setpointHeat !== null) x = Math.max(x, t.setpointHeat);
     store.setThermostatSetpoint(t.id, drag, x, final);
   }
-  const press = (which: Which, value: number | null, dir: 1 | -1) => store.setThermostatSetpoint(t.id, which, stepSetpoint(value, dir, t.step, t.units));
-  const status = $derived(!t.online ? 'Offline' : t.mode ? modeLabel(t.mode) : 'Off');
+  const press = (which: Which, value: number | null, dir: 1 | -1) => store.setThermostatSetpoint(t.id, which, stepSetpoint(value, dir, t.step, t.units, t.minTemp, t.maxTemp));
+  /** The small ring has room for the action only; its setpoint is right beside it. */
+  const status = $derived(small && t.online ? climateActionLabel(t) || 'Off' : climateStatus(t));
 </script>
 
-<div class="dial" class:compact class:uni={uniform} class:small>
+<div class="dial {kind}" class:compact class:uni={uniform} class:small>
   <div class="ring">
     <svg bind:this={svg} viewBox="0 18 300 244" role="group" aria-label="{t.name} dial">
       <path d={arcPath(C, C, R, 135, 405)} class="track" />
-      {#if lit}<path d={lit} class="lit" style="stroke: {tone}" />{/if}
+      {#if lit}<path d={lit} class="lit" />{/if}
       {#if tempAng !== null}{@const p = polar(C, C, R - 20, tempAng)}<circle class="cur" cx={p.x} cy={p.y} r="5" />{/if}
       {#each handles as h (h.which)}
         {#if h.value !== null}{@const p = polar(C, C, R, ang(h.value))}<circle class="handle" cx={p.x} cy={p.y} r="12" style="fill: {h.which === 'cool' ? '#4fc3f7' : h.which === 'heat' ? '#ffab40' : '#fff'}" />{/if}
@@ -71,6 +73,7 @@
     <div class="center">
       <div class="mode">{status}</div>
       <div class="big"><span class="w">{temp.whole}</span>{#if temp.whole !== '--'}<sup><span class="u">°{t.units}</span>{#if temp.frac}<span class="f">.{temp.frac}</span>{/if}</sup>{/if}</div>
+      {#if humidity}<div class="hum" aria-label="Humidity {humidity}"><Icon name="drop" size="sm" />{humidity}</div>{/if}
       <div class="name" title={t.name}>{t.name}</div>
     </div>
   </div>
@@ -92,6 +95,9 @@
   .dial { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
   /* The ring is sized by --dial-w (default 300px; Climate sets it from the card width with a container query unit); the type scales with it. */
   .dial { --w: var(--dial-w, 300px); }
+  .dial { --tone: var(--muted); }
+  .heating { --tone: #ffab40; }
+  .cooling { --tone: #4fc3f7; }
   .compact { --w: 230px; }
   .ring { position: relative; width: var(--w); height: calc(var(--w) * .8133); }
   .uni { height: 100%; }
@@ -103,15 +109,19 @@
   svg { width: 100%; height: 100%; }
   .grab { position: absolute; z-index: 1; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; touch-action: none; cursor: grab; }
   .track { fill: none; stroke: var(--border); stroke-width: 14; stroke-linecap: round; }
-  .lit { fill: none; stroke-width: 14; stroke-linecap: round; opacity: .9; }
+  .lit { fill: none; stroke: var(--tone); stroke-width: 14; stroke-linecap: round; opacity: .9; }
   .cur { fill: var(--ink); opacity: .85; }
   .handle { stroke: rgba(0,0,0,.35); stroke-width: 3; }
   .center { position: absolute; inset: 14px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; gap: 2px; }
-  .mode { font-size: calc(var(--w) * .05); font-weight: 500; }
+  .mode { font-size: calc(var(--w) * .05); font-weight: 500; white-space: nowrap; }
+  .heating .mode::before, .cooling .mode::before { content: ''; display: inline-block; width: .5em; height: .5em; margin-right: .4em; border-radius: 50%; background: var(--tone); vertical-align: .1em; }
+  .idle .mode, .off .mode { color: var(--muted); }
   .big { font-size: calc(var(--w) * .2133); font-weight: 300; line-height: 1; display: flex; align-items: flex-start; font-variant-numeric: tabular-nums; }
   sup { font-size: calc(var(--w) * .0733); font-weight: 400; display: flex; flex-direction: column; line-height: 1.1; padding-top: calc(var(--w) * .02); margin-left: 2px; vertical-align: top; }
   .f { color: var(--ink); }
   .u { color: var(--muted); }
+  .hum { display: flex; align-items: center; gap: 3px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hum :global(.icon) { width: 13px; height: 13px; }
   .name { font-size: 13px; color: var(--muted); max-width: calc(var(--w) * .5); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sps { display: flex; gap: var(--s4); justify-content: center; flex-wrap: wrap; }
   .sp { display: flex; align-items: center; gap: var(--s2); }

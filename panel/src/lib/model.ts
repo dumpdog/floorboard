@@ -128,9 +128,52 @@ export function setpointText(t: Thermostat): string {
   return t.setpoint !== null ? 'Setpoint ' + f(t.setpoint) : '';
 }
 export const modeLabel = (mode: string): string => (mode === '' ? '' : mode.charAt(0).toUpperCase() + mode.slice(1).replace(/_/g, ' '));
-/** The setpoint a +/- press moves, rounded to the step (a press on 69 with step 1 gives 70). Returns the clamped new value. */
-export function stepSetpoint(current: number | null, dir: 1 | -1, step: number, units: 'F' | 'C'): number {
-  const min = units === 'F' ? 40 : 4, max = units === 'F' ? 100 : 38;
+/** What the equipment does right now: "Heating", "Idle", "Off"...; the mode on hosts or thermostats that do not report an action. */
+export function climateActionLabel(t: Thermostat): string {
+  return t.mode === 'off' ? 'Off' : modeLabel(t.action || t.mode);
+}
+export type ClimateKind = 'heating' | 'cooling' | 'idle' | 'off';
+/** Colour family of a thermostat, from its real action. Without one the mode decides: heat and cool keep their colour. */
+export function climateActiveKind(t: Thermostat): ClimateKind {
+  if (!t.online || t.mode === 'off') return 'off';
+  switch (t.action || t.mode) {
+    case 'heating': case 'preheating': case 'defrosting': case 'heat': return 'heating';
+    case 'cooling': case 'drying': case 'cool': case 'dry': return 'cooling';
+    case 'off': case '': return 'off';
+    default: return 'idle';
+  }
+}
+/** "Heating to 21°", "Cooling to 22°", "Idle · 20–24°", "Off". */
+export function climateStatus(t: Thermostat): string {
+  if (!t.online) return 'Offline';
+  const label = climateActionLabel(t) || 'Off', kind = climateActiveKind(t);
+  if (kind === 'off') return label;
+  const f = (v: number) => (Math.round(v * 10) / 10).toString();
+  const heat = t.setpointHeat, cool = t.setpointCool;
+  if (t.action && kind !== 'idle') {
+    const to = (kind === 'heating' ? heat : cool) ?? t.setpoint;
+    return to === null ? label : label + ' to ' + f(to) + '°';
+  }
+  const at = heat !== null && cool !== null ? f(heat) + '–' + f(cool) : t.setpoint ?? heat ?? cool;
+  return at === null ? label : label + ' · ' + (typeof at === 'number' ? f(at) : at) + '°';
+}
+/** "42%"; "" when unknown (0 is what an unconfigured sensor reports). */
+export function fmtHumidity(v: number | null | undefined): string {
+  return v === null || v === undefined || !(v > 0) ? '' : Math.round(v) + '%';
+}
+export interface ClimateExtra { kind: 'fan' | 'preset' | 'swing'; label: string; mode: string; modes: string[] }
+/** The optional mode lists this thermostat has (STATE-BUS v1.20); empty when it has none or the host is older. */
+export function climateExtras(t: Thermostat): ClimateExtra[] {
+  const all: ClimateExtra[] = [
+    { kind: 'fan', label: 'Fan', mode: t.fanMode ?? '', modes: t.fanModes ?? [] },
+    { kind: 'preset', label: 'Preset', mode: t.presetMode ?? '', modes: t.presetModes ?? [] },
+    { kind: 'swing', label: 'Swing', mode: t.swingMode ?? '', modes: t.swingModes ?? [] },
+  ];
+  return all.filter((x) => x.modes.length > 0);
+}
+/** The setpoint a +/- press moves, rounded to the step (a press on 69 with step 1 gives 70). Clamped to the thermostat's own limits when known. */
+export function stepSetpoint(current: number | null, dir: 1 | -1, step: number, units: 'F' | 'C', minTemp?: number | null, maxTemp?: number | null): number {
+  const min = minTemp ?? (units === 'F' ? 40 : 4), max = maxTemp ?? (units === 'F' ? 100 : 38);
   const base = current ?? (units === 'F' ? 70 : 21);
   const next = Math.round((base + dir * step) / step) * step;
   return Math.min(max, Math.max(min, Math.round(next * 100) / 100));

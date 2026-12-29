@@ -122,7 +122,7 @@ The host reads states and the area, device and entity registries over the WebSoc
 | `switch.*` | light (on/off only) | only when the entity id or friendly name contains `light` or `bulb` (`dimmable: false`). Never when the id ends in `_led`, the name ends in ` led`, or the id or name contains `motion` or `cam` |
 | `fan.*` | fan | power, speed (`percentage` / `percentage_step`), optional preset modes, oscillation and direction; auto-links `lightId` to a mapped `light.*` on the same Home Assistant device |
 | `scene.*` | scene | recalled with `scene.turn_on`. `script.*` is not mapped. Scenes are never shown as active |
-| `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C) |
+| `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C). Also `hvac_action`, `current_humidity` (0 % counts as unknown), fan / preset / swing modes (names without a letter or digit are dropped) and `min_temp` / `max_temp` |
 | `media_player.*` | media room | **skipped when it has no area.** Volume needs VOLUME_SET, mute needs VOLUME_MUTE, sources need SELECT_SOURCE and a `source_list`; `group_members` with two or more members form an audio group |
 | `camera.*` | camera | the name loses a trailing stream channel such as "High resolution channel" (UniFi Protect) |
 | `alarm_control_panel.*` | alarm | [SECURITY-CONTRACT.md](SECURITY-CONTRACT.md) |

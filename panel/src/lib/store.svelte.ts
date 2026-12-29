@@ -198,6 +198,18 @@ class Store {
     this.used(t);
     this.send({ cmd: 'climate.mode', id, mode });
   }
+  setClimateFanMode(id: number, mode: string): void {
+    const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;
+    t.fanMode = mode; this.used(t); this.send({ cmd: 'climate.fanMode', id, mode });
+  }
+  setClimatePreset(id: number, mode: string): void {
+    const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;
+    t.presetMode = mode; this.used(t); this.send({ cmd: 'climate.preset', id, mode });
+  }
+  setClimateSwing(id: number, mode: string): void {
+    const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;
+    t.swingMode = mode; this.used(t); this.send({ cmd: 'climate.swing', id, mode });
+  }
   recallScene(id: number): void { this.used(this.data.scenes.find((x) => x.id === id)); this.send({ cmd: 'scene.recall', id }); }
   mediaPower(id: number, on: boolean): void {
     const m = this.data.media.find((x) => x.id === id);

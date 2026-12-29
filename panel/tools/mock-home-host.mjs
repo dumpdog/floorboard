@@ -111,6 +111,22 @@ function onText(sock, text) {
     Object.assign(f, set);
     return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries(set).map(([k, v]) => ch('fan', f.id, k, v)) });
   }
+  if (String(c.cmd).startsWith('climate.')) {
+    const t = thermostats.find((x) => x.id === c.id); if (!t) return;
+    const fail = (message) => wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message }));
+    const list = { 'climate.mode': t.availableModes, 'climate.fanMode': t.fanModes, 'climate.preset': t.presetModes, 'climate.swing': t.swingModes }[c.cmd];
+    if (list && !list.includes(c.mode)) return fail(c.mode + ' is not available on thermostat ' + t.id);
+    const set = {};
+    if (c.cmd === 'climate.setpoint') {
+      if (typeof c.value !== 'number' || c.value < t.minTemp || c.value > t.maxTemp) return fail('value must be ' + t.minTemp + '..' + t.maxTemp);
+      set[c.which === 'heat' ? 'setpointHeat' : c.which === 'cool' ? 'setpointCool' : 'setpoint'] = c.value;
+    } else if (list) set[{ 'climate.mode': 'mode', 'climate.fanMode': 'fanMode', 'climate.preset': 'presetMode', 'climate.swing': 'swingMode' }[c.cmd]] = c.mode;
+    else return;
+    Object.assign(t, set);
+    const heat = t.setpointHeat ?? t.setpoint, cool = t.setpointCool ?? t.setpoint, both = t.mode === 'auto';   // a simple thermostat: runs until the target is reached
+    set.action = t.action = t.mode === 'off' ? 'off' : t.mode === 'fan' ? 'fan' : t.mode === 'dry' ? 'drying' : (t.mode === 'heat' || both) && t.currentTemp < heat ? 'heating' : (t.mode === 'cool' || both) && t.currentTemp > cool ? 'cooling' : 'idle';
+    return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries(set).map(([k, v]) => ch('thermostat', t.id, k, v)) });
+  }
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);
   if (c.cmd === 'light.set') return setLight(c.id, c.level > 0, c.level);
