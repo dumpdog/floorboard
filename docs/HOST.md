@@ -54,7 +54,7 @@ secrets/admin.json     salted password hash of the admin page (created by the fi
 secrets/crestron.json  {"user":"...","password":"..."}  only for source "crestron"
 ```
 
-The admin page keeps the previous `config.json` and `players.json` as `.bak` files when it saves. Secrets are only read from files, kept in memory and never logged. Keep `secrets/` out of backups you share and out of version control (`.gitignore` and `.dockerignore` already do).
+The admin page keeps the previous `config.json` and `players.json` as `.bak` files when it saves, and can restore them ([ADMIN.md](ADMIN.md#backups)). Secrets are only read from files, kept in memory and never logged. Keep `secrets/` out of backups you share and out of version control (`.gitignore` and `.dockerignore` already do).
 
 ## config.json
 
@@ -79,6 +79,8 @@ A missing file is created with the defaults on first start; missing keys keep th
 | `ha.exclude` | `[]` | entity id patterns to leave out, `*` is a wildcard, case-insensitive: `light.test_*`, `camera.*_low`. Applies to every entity the host maps (lights, climate, cameras, sensors, weather...) |
 | `ha.actions` | `[]` | patterns of the `script.*`, `button.*` and `input_button.*` entities to show as quick actions next to the scenes. Without it none show. Config and diagnostic entities never do |
 | `ha.confirmActions` | `[]` | patterns of scenes, scripts and buttons that ask for a second tap |
+| `ha.switches` | `[]` | patterns of the `switch.*` and `input_boolean.*` entities to show as switches. Without it none show |
+| `ha.lightSwitches` | not set | exact ids (no wildcards) of the `switch.*` entities to show as lights. Not set: those with "light" or "bulb" in their id or name. `[]`: none |
 | `security.allowArm`, `security.allowDisarm` | `true` | when `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel ([SECURITY.md](SECURITY.md)) |
 | `security.allowUnlock` | `false` | when `true` the panel may unlock doors (`lock.unlock`), after a confirmation and the action PIN when one is set. Locking is always allowed |
 | `admin.enabled` | `true` | `false` removes `/admin` and `/api/admin` ([ADMIN.md](ADMIN.md)) |

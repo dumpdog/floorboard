@@ -6,14 +6,14 @@ Set up and change Floorboard from a browser instead of editing files over SSH. O
 
 | Tab | What you can do |
 |---|---|
-| Overview | version, uptime, source health, counts, **Run Setup Wizard**, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id) |
+| Overview | version, uptime, source health, counts, **Run Setup Wizard**, and a searchable list of every room, light, thermostat, media room, camera, alarm and sensor the panel shows (with the Home Assistant entity id and an **Open in HA** link) |
 | Panel | server-wide default panel style (`glass` or `studio`), color mode (`dark` or `light`), and home view (`plan` or `rooms`); applies live to `/admin` and open panels following the server default |
-| Home Assistant | source (Home Assistant or Crestron Home), address, access token (write-only), **Test connection**, `ha.exclude` rules with a live preview of what they hide, **Quick actions**: the scripts and buttons to show on the panel and which of them ask to confirm (`ha.actions`, `ha.confirmActions`) |
+| Home Assistant | source (Home Assistant or Crestron Home), address, access token (write-only), **Test connection**, `ha.exclude` rules with a live preview of what they hide, **Quick actions**: the scripts and buttons to show on the panel and which of them ask to confirm (`ha.actions`, `ha.confirmActions`), **Switches**: the switches to show, and which switches count as lights (`ha.switches`, `ha.lightSwitches`) |
 | Speakers | the `players.json` list: reorder, rename, remove, add from the Home Assistant media players found, add Plexamp, Plex token (write-only), automatic players |
 | Floor plan | floors (name, level, short label; add a floor from an SVG, with the viewBox read from the file; delete a floor with its rooms and devices), file list, upload an SVG (sanitised), edit `floorplan.json` with validation errors shown, download, delete unused SVGs. Panels reload at once. Placing devices is done in the panel's own edit mode (pencil button, or long-press the level indicator). **Doors and windows** are edited here: see below |
 | Security | allow arming / disarming from the panel |
 | Logs | recent host log lines |
-| Admin | change the password, sign out |
+| Admin | change the password, sign out, restore a [backup](#backups) |
 
 The page is a second Vite entry of the panel build (`panel/admin/index.html`, source `panel/src/admin/`), served from `<www>/admin/`. It shares the panel's look and follows the configured `panel.style` and `panel.theme` live (including on the setup and sign-in screens).
 
@@ -21,7 +21,7 @@ The page is a second Vite entry of the panel build (`panel/admin/index.html`, so
 
 On a fresh install (when no Home Assistant or Crestron credentials are configured yet and `admin.setupCompleted` is `false`), signing in or setting the initial admin password automatically opens the 6-step **Setup Wizard** at `/admin/#/setup`. You can re-run it anytime from **Overview → Run Setup Wizard**, or exit back to the normal dashboard via **Exit to Admin Dashboard**.
 
-1. **Connect Home Assistant**: enter your Home Assistant URL (with a live Docker `localhost` warning) and long-lived access token; **Test & Connect** validates the connection, saves it, reloads the host live in-process, and shows discovered floor, room, and device counts.
+1. **Connect Home Assistant**: enter your Home Assistant URL (with a live Docker `localhost` warning) and long-lived access token; **Test & Connect** validates the connection, saves it, reloads the host live in-process, and shows discovered floor, room, and device counts, including locks, shades and covers, switches, and scripts and actions when there are any.
 2. **Rooms & Filter Devices**: groups discovered Home Assistant areas by floor, highlights unassigned entities, and provides click-to-exclude toggles alongside collapsible wildcard exclude patterns (`ha.exclude`, applied live).
 3. **Speakers & TV Now Playing**: lists discovered speakers with one-click checkboxes, automatically suggests same-room TV / Shield / Plex Now Playing links (`tv.appEntities` / `tv.mediaEntities`), and offers an optional Plexamp / Plex token drawer (`players.json`, applied live).
 4. **Floor Plan**: generate a single or multi-floor architectural starter floor plan from Home Assistant in one click (`POST /api/admin/floorplans/starter`), upload one or more custom SVGs with automatic room matching (`POST /api/admin/floorplans/match-svg`), or switch to **Rooms view** (`panel.homeMode: "rooms"`).
@@ -34,14 +34,34 @@ On a fresh install (when no Home Assistant or Crestron credentials are configure
 |---|---|
 | Overview | **Host**: version, uptime, source, source health, counts, speakers, floor plan revision, **Run Setup Wizard**, **Restart host**. **What the source maps**: searchable lists of rooms, lights, scenes, thermostats, media, cameras, alarms and sensors, with entity ids |
 | Panel | **Default theme & home screen**: Style (Glass or Studio), Color mode (Dark or Light), Home screen default (Floor plan or Rooms list), **Save defaults** (updates `/admin` and panels following the server default immediately) |
-| Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save address and token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings** |
+| Home Assistant | **Source** (Home Assistant or Crestron Home; the Crestron box has Controller address, Setup user, Password, **Save credentials**). **Home Assistant connection**: Address, Long-lived access token (**Save address and token**), **Test connection** (shows the Home Assistant version and counts). **Exclude entities**: one pattern per line (letters, digits, `_` `.` `-` and `*`), **Load entities from Home Assistant** shows which entities each pattern hides, **Save settings**. **Quick actions** and **Switches**: load, tick, save (see [below](#switches)) |
 | Speakers | **Speakers on the panel**: reorder, rename (up to 80 characters), remove. **Add from Home Assistant** (**Find media players in Home Assistant**). **Plexamp**: Name, Plexamp address, Plex server address, library, **Add Plexamp**; **Plex token** (**Save Plex token**). **Automatic players**: platforms, patterns never to add. **Save speakers** writes `players.json` |
-| Floor plan | **Floors**, **Doors and windows**, **Add a floor**, **Files**, **Upload an SVG**, **floorplan.json** (Validate, Save floorplan.json, Revert to stored, Download), and a note on placing devices in the panel |
+| Floor plan | **Floors**, **Doors and windows**, **Add a floor**, **Files**, **Backups** (floor plan files only), **Upload an SVG**, **floorplan.json** (Validate, Save floorplan.json, Revert to stored, Download), and a note on placing devices in the panel |
 | Security | **Alarm control from the panel**: Allow arming, Allow disarming, **Save** |
 | Logs | **Host log**: Refresh, Follow |
-| Admin | **Change the admin password**, **Session** (Sign out) |
+| Admin | **Change the admin password**, **Session** (Sign out), **Backups** |
 
 **Floors** edits `floors[]` of the plan: name, level and short label per floor (**Save floors** validates and saves), and **Delete**, which asks first, removes the floor with its rooms, devices and openings, and saves at once (the last floor cannot be deleted; the SVG file stays until you delete it under Files). **Add a floor** uploads an SVG (sanitised, the `viewBox` is read from the file), names it, gives it a level and a short label, and adds it to the plan. Placing devices and linking rooms is done in the panel's edit mode ([FLOORPLAN.md](FLOORPLAN.md#edit-mode)).
+
+### Switches
+
+The **Switches** card on the Home Assistant tab lists `switch.*` and `input_boolean.*` entities. None is on the panel until you tick **Show** (`ha.switches`) and press **Save switches**. Configuration and diagnostic entities (status LEDs and the like), and disabled, hidden or excluded ones, are not listed. A box ticked by a wildcard pattern in `config.json` cannot be unticked on its own.
+
+- **Warnings**: "May power network or camera gear" or "May power a fridge or freezer" appears when the entity id or name suggests it (camera, router, modem, network, switch, UPS, server, NAS, hub, bridge, fridge, freezer...). It is a guess from the name: it does not block anything, and a switch without a warning is not proven safe.
+- **Switches treated as lights** (`ha.lightSwitches`): by default a `switch.*` with "light" or "bulb" in its id or name is a light, except LEDs and motion or camera switches. **Choose them myself instead of by name** starts from that same list and lets you tick each switch. Turning it off goes back to the name rule.
+
+### Links to Home Assistant
+
+**Open in HA** opens Home Assistant's entity list, searched for that entity, in a new tab: rename it or set its area there. The link uses the saved `ha.url`, so it only works when your browser can reach that address too (an internal Docker name does not). Nothing is linked when the address is not plain `http://` or `https://`, or contains a user name.
+
+### Backups
+
+Every save keeps the previous file next to it as `.bak`. The **Backups** card (Admin tab: all of them; Floor plan tab: the plan and its SVGs) lists them with size and date and restores one with **Restore**, after a confirmation.
+
+- A restore **swaps** the two files: the backup becomes the live file and the current file becomes the backup. Restore again to undo. There is one backup per file, so a new save replaces it.
+- The backup is checked first with the rules of a normal save. A damaged one is refused and the live file stays as it is. A `config.json` backup that turns the admin page off is refused too, because it could not be undone from there.
+- It applies live. Only a different `port` or `floorplansDir` needs a restart.
+- Only `config.json`, `players.json`, `floorplan.json` and the plan SVGs can be listed or restored, never secrets or the admin password. `players.json` is left out when `playersFile` points somewhere other than the data folder.
 
 ### Doors and windows editor
 
@@ -78,7 +98,7 @@ The panel itself has no login; the admin page does.
 - **Brute force**: 5 failed sign-ins per minute per client address, then HTTP 429 with `Retry-After`. Behind a reverse proxy all clients share the proxy's address, so the limit is then shared.
 - **CSRF**: every call other than GET needs the header `X-Floorboard-Admin: 1`, and an `Origin` header, when the browser sends one, must match the `Host`. Responses are `no-store`; the page is served with a strict Content-Security-Policy and `frame-ancestors 'none'`.
 - **Secrets are write-only**: `PUT secret/ha-token`, `secret/plex-token`, `secret/crestron`. `GET secrets` returns only `{name, present, updated}`. Values are written atomically to the files named in `config.json` (HA token file, Plex token file, Crestron credentials file), never returned, and known secret values are replaced by `<secret>` in the log before it is printed or kept.
-- **Writes** of `config.json`, `players.json` and `floorplan.json` are atomic (temp file, then swap) and keep the previous file as `.bak`. Port and paths are shown but cannot be changed here.
+- **Writes** of `config.json`, `players.json` and `floorplan.json` are atomic (temp file, then swap) and keep the previous file as `.bak`. Restoring one works from a fixed list of file names ([Backups](#backups)), so no request can reach `secrets/` or another path. Port and paths are shown but cannot be changed here.
 - **Transport**: the host speaks plain http. Anyone on the network path could read the password, so keep the page on a trusted LAN, or put it behind a reverse proxy with https.
 - **Disable it**: `"admin": { "enabled": false }` in `config.json` (then `/admin` and `/api/admin` answer 404).
 - **Reset a forgotten password**: stop the host, delete `secrets/admin.json` in the data folder, start it. The next visit to `/admin` sets a new password.
@@ -90,14 +110,16 @@ All under `/api/admin/`, JSON, behind the session unless noted. Errors are `{"ok
 | Route | |
 |---|---|
 | `GET session` (no login), `POST setup`, `POST login` (no session needed), `POST logout`, `POST password {current,new}` | auth; `GET session` also returns `configured`, `setupNeeded`, and `panel: { style, theme, homeMode }` so `/admin` matches the configured theme before and after sign-in and auto-launches `#/setup` on first run |
-| `POST setup/connect-ha {url, token?}` | tests Home Assistant live, saves `source: "ha"`, `ha.url`, and `ha-token`, triggers an in-process live reload, and returns `{ok, reloaded, version, location, floors, areas, lights, mediaPlayers, cameras, climate, scenes, alarms, sensors}` |
+| `POST setup/connect-ha {url, token?}` | tests Home Assistant live, saves `source: "ha"`, `ha.url`, and `ha-token`, triggers an in-process live reload, and returns `{ok, reloaded, version, location, floors, areas, lights, mediaPlayers, cameras, climate, scenes, alarms, sensors, locks, covers, switches, scripts}` (`switches`: `switch` and `input_boolean`; `scripts`: `script`, `button` and `input_button`; both without config and diagnostic entities) |
 | `POST setup/complete` | marks `admin.setupCompleted = true` in `config.json` |
-| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude`, `ha.actions`, `ha.confirmActions` (up to 500 patterns each), `security.allowArm/allowDisarm`, `crestron.host`, `admin.setupCompleted`, `panel.style` (`"glass"` or `"studio"`), `panel.theme` (`"dark"` or `"light"`), `panel.homeMode` (`"plan"` or `"rooms"`) (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. Updates apply live in-process (`reloaded: true`, `restartNeeded: false`) and broadcast `panelDefaults` / fresh snapshots to connected panels. Invalid input is 422 with `errors` |
+| `GET/PUT config` | editable settings: `source`, `ha.url`, `ha.exclude`, `ha.actions`, `ha.confirmActions`, `ha.switches`, `ha.lightSwitches` (`null` = by name) (up to 500 entries each), `security.allowArm/allowDisarm`, `crestron.host`, `admin.setupCompleted`, `panel.style` (`"glass"` or `"studio"`), `panel.theme` (`"dark"` or `"light"`), `panel.homeMode` (`"plan"` or `"rooms"`) (partial bodies allowed; `crestron.host` is required when the source is `crestron`); port and paths are read-only. Updates apply live in-process (`reloaded: true`, `restartNeeded: false`) and broadcast `panelDefaults` / fresh snapshots to connected panels. Invalid input is 422 with `errors`. The answer also has `haUrl`, the saved Home Assistant address for links (no trailing slash, `""` when it is not a plain http(s) address) |
 | `GET secrets`, `PUT secret/ha-token {value}`, `PUT secret/plex-token {value}`, `PUT secret/crestron {user,password}` | write-only secrets (reloads live in-process) |
 | `POST test/ha {url, token?}` | connects, authenticates, returns HA version and counts (the stored token is used when `token` is omitted) |
-| `GET/PUT players`, `GET discover/media-players`, `GET discover/setup?refresh=1` | speakers (`{players, haAutoPlayers}`; up to 64 players and 256 KB; secret-like keys refused; `PUT players` reloads live in-process). `discover/setup` returns full wizard discovery data (`floors`, `areas` with per-domain counts, `unassignedCount`, mapped `entities` with `excluded`, classified `speakers` with `suggestedTv`, `hasAlarm`, and `isSamplePlan`). Home Assistant snapshots are cached for 15 s (bypassed with `?refresh=1`); a failure is 502 |
-| `GET entities`, `GET ha/entities?domain=` | what the source maps; raw Home Assistant entity list with an `excluded` flag and the registry `category` (`config`, `diagnostic` or empty) |
+| `GET/PUT players`, `GET discover/media-players`, `GET discover/setup?refresh=1` | speakers (`{players, haAutoPlayers}`; up to 64 players and 256 KB; secret-like keys refused; `PUT players` reloads live in-process). `discover/setup` returns full wizard discovery data (`floors`, `areas` with per-domain counts, `locks`, `covers`, `switches` and `scripts` for the whole home and per area without excluded entities, `unassignedCount`, mapped `entities` with `excluded`, classified `speakers` with `suggestedTv`, `hasAlarm`, and `isSamplePlan`). Home Assistant snapshots are cached for 15 s (bypassed with `?refresh=1`); a failure is 502 |
+| `GET entities`, `GET ha/entities?domain=` | what the source maps; raw Home Assistant entity list with an `excluded` flag and the registry `category` (`config`, `diagnostic` or empty). Both also return `haUrl` |
 | `GET floorplans` (`{rev, files:[{name, size, modified, referenced, kind}], maxSvgKb, maxJsonKb}`), `GET floorplans/<file>` (download), `PUT floorplans/floorplan.json` (raw body), `POST floorplans/validate` (raw body), `POST floorplans/svg {name,svg}`, `POST floorplans/starter {replaceSample?}`, `POST floorplans/match-svg {name,svg,floorId?,floorName?,level?,shortLabel?,replaceSample?}`, `DELETE floorplans/<name>.svg` | floor plans; `starter` generates single or multi-floor starter SVGs and initial device placements from Home Assistant floors & areas; `match-svg` sanitizes an uploaded SVG and auto-matches room shapes to Home Assistant areas (the SVG that `floorplan.json` uses cannot be deleted) |
+| `GET backups` | `{ok, backups:[{id, name, size, modifiedUtc}]}`; `id` is `config.json`, `players.json`, `floorplan.json` or `floorplans/<name>.svg` |
+| `POST backups/restore {id}` | checks the backup, swaps it with the live file and applies it: `{ok, id, reloaded, restartNeeded, rev?, backups}` (`rev` for floor plan files). 400 unknown id, 404 no backup, 422 backup not valid |
 | `GET security/sensors` | the security sensors the source maps, live: `{id, name, entityId, class, room, online, on, changed}` (used by the doors and windows editor) |
 | `GET status`, `GET logs?lines=200` (1 to 2000), `POST restart` | host: `status` returns version, uptime, source, health, counts, players, floor plan revision and `restartNeeded`; `restart` answers, then the host exits with code 75 about 0.4 s later |
 

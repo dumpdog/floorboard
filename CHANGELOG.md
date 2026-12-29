@@ -4,6 +4,12 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Admin: restore backups, choose switches, links into Home Assistant**
+- **Backups** (Admin and Floor plan tabs): restore the previous `config.json`, `players.json`, `floorplan.json` or plan SVG with one click. The two versions swap, so restoring again undoes it, and a damaged backup is refused before anything changes.
+- **Switches** (Home Assistant tab): choose the switches and on/off helpers to show (`ha.switches`), with a warning on ones that look like they power network gear, cameras or a fridge, and choose which switches count as lights (`ha.lightSwitches`).
+- **Open in HA** links next to entities lead to Home Assistant's entity settings.
+- The Setup Wizard and **Test connection** also count locks, shades and covers, switches, and scripts and actions. Locks and covers can be excluded in the wizard.
+
 **Full TV remote, your own app shortcuts and speaker sound settings** (STATE-BUS 1.24)
 - The TV remote has power, mute, menu, info, volume, channel, rewind, fast forward and captions. Volume and mute go to the speaker that makes the room's sound when Floorboard knows it, else to the TV box.
 - Choose the app shortcuts per TV with `tv.apps` in `players.json`. Hold a shortcut (or press Shift+F10) to hide it on one device; **Restore hidden apps** brings it back.

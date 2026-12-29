@@ -41,7 +41,7 @@ export function parsePatterns(text: string): { patterns: string[]; errors: strin
 export interface EntityRow { entityId: string; name: string; domain: string; area: string; disabled?: boolean; hidden?: boolean; }
 
 /** The domains Floorboard turns into something on the panel (anything else is never shown, so excluding it is pointless). */
-export const MAPPED_DOMAINS = ['light', 'switch', 'scene', 'script', 'media_player', 'climate', 'camera', 'alarm_control_panel', 'binary_sensor'];
+export const MAPPED_DOMAINS = ['light', 'switch', 'input_boolean', 'fan', 'lock', 'cover', 'scene', 'script', 'button', 'input_button', 'media_player', 'climate', 'camera', 'alarm_control_panel', 'binary_sensor'];
 
 /** Scripts and buttons the owner can put on the panel as quick actions: not disabled, hidden or excluded, and not a config or diagnostic entity (the host never shows those). */
 export function actionCandidates<T extends EntityRow & { category?: string; excluded?: boolean }>(entities: T[]): T[] {
@@ -53,6 +53,80 @@ export function patternCover(patterns: string[], entityId: string): 'exact' | 'w
   if (patterns.some(p => p.trim().toLowerCase() === entityId.toLowerCase())) return matchesAny(patterns.filter(p => p.trim().toLowerCase() !== entityId.toLowerCase()), entityId) ? 'wildcard' : 'exact';
   return matchesAny(patterns, entityId) ? 'wildcard' : '';
 }
+
+
+// ---- switches: ha.switches (shown as switches) and ha.lightSwitches (shown as lights) ----
+
+/** Switches and helpers the owner can put on the panel: not disabled, hidden or excluded, and not a config or diagnostic entity (LED and "do not disturb" toggles of other devices). */
+export function switchCandidates<T extends EntityRow & { category?: string; excluded?: boolean }>(entities: T[]): T[] {
+  return entities.filter(e => ['switch', 'input_boolean'].includes(e.domain) && !e.disabled && !e.hidden && !e.excluded && !e.category)
+    .sort((a, b) => (a.name || a.entityId).localeCompare(b.name || b.entityId));
+}
+
+const COLD = /fridge|refrigerat|freezer/;
+const NETWORK = /camera|webcam|doorcam|router|modem|network|ethernet|firewall|unifi|server/;
+/** Short words only count on their own ("ups" is not in "cups" or "upstairs"); a number may follow ("cam2"). */
+const NETWORK_WORD = /(^|[^a-z])(cam|switch|ups|nas|nvr|poe|hub|bridge|gateway)s?(?![a-z])/;
+/** Why turning this switch off could hurt, judged by its entity id and name; '' when nothing looks risky. A guess, so it warns and never blocks. */
+export function switchWarning(entityId: string, name: string): string {
+  const objectId = entityId.slice(entityId.indexOf('.') + 1);   // the domain itself says "switch"
+  const texts = [objectId, name || ''].map(t => t.toLowerCase());
+  if (texts.some(t => NETWORK.test(t) || NETWORK_WORD.test(t))) return 'May power network or camera gear';
+  return texts.some(t => COLD.test(t)) ? 'May power a fridge or freezer' : '';
+}
+export function isRiskySwitch(entityId: string, name: string): boolean { return switchWarning(entityId, name) !== ''; }
+
+const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** The host's rule when ha.lightSwitches is not set (HaSource.IsLightSwitch): "light" or "bulb" in the id or name, but no LEDs, motion or camera switches. */
+export function isLightByName(entityId: string, name: string): boolean {
+  const id = entityId.toLowerCase(), n = (name || '').toLowerCase();
+  if (id.endsWith('_led') || n.endsWith(' led')) return false;
+  if ([id, n].some(t => t.includes('motion') || t.includes('cam'))) return false;
+  return [id, n].some(t => t.includes('light') || t.includes('bulb'));
+}
+/** Is this switch shown as a light? `list` is ha.lightSwitches: exact entity ids (no wildcards), or null for the name rule. Only switch.* can be a light. */
+export function treatedAsLight(list: string[] | null, e: { entityId: string; name: string }): boolean {
+  if (!e.entityId.toLowerCase().startsWith('switch.')) return false;
+  return list ? list.some(x => sameId(x, e.entityId)) : isLightByName(e.entityId, e.name);
+}
+/** Add or remove one exact entity id. */
+export function toggleListed(list: string[], entityId: string, on: boolean): string[] {
+  const rest = list.filter(x => !sameId(x, entityId));
+  return on ? [...rest, entityId] : rest;
+}
+/** Turn the owner's own light list on (starting from what the name rule picks, so nothing changes until they edit it) or off (null = name rule). */
+export function setLightOverride(on: boolean, candidates: { entityId: string; name: string }[]): string[] | null {
+  return on ? candidates.filter(e => treatedAsLight(null, e)).map(e => e.entityId) : null;
+}
+
+// ---- links into Home Assistant ----
+
+/** The Home Assistant address as a link base, or null when it is not a plain http(s) address (never javascript: and the like). */
+function haBase(haUrl: string | null | undefined): string | null {
+  const u = (haUrl ?? '').trim(); return validateUrl(u) === null ? u.replace(/\/+$/, '') : null;
+}
+/** Home Assistant's entity settings list, searched for one entity (rename it or set its area there). */
+export function haEntitySettingsUrl(haUrl: string | null | undefined, entityId: string | null | undefined): string | null {
+  const base = haBase(haUrl), id = (entityId ?? '').trim();
+  return base && id ? `${base}/config/entities?search=${encodeURIComponent(id)}` : null;
+}
+/** Home Assistant's areas page. */
+export function haAreasUrl(haUrl: string | null | undefined): string | null { const base = haBase(haUrl); return base && base + '/config/areas/dashboard'; }
+
+// ---- backups ----
+
+export interface Backup { id: string; name: string; size: number; modifiedUtc: string; }
+export const isFloorplanBackup = (b: Pick<Backup, 'id'>): boolean => b.id === 'floorplan.json' || b.id.startsWith('floorplans/');
+/** What a backup holds, in words. */
+export function backupKind(b: Pick<Backup, 'id'>): string {
+  return b.id === 'config.json' ? 'Settings' : b.id === 'players.json' ? 'Speakers' : b.id === 'floorplan.json' ? 'Floor plan' : 'Floor drawing';
+}
+/** "Settings  -  1.2 KB  -  version of 5/1/2026, 12:00:00 PM" */
+export function backupDetail(b: Backup, formatDate: (d: Date) => string = d => d.toLocaleString()): string {
+  const d = new Date(b.modifiedUtc);
+  return [backupKind(b), formatBytes(b.size), Number.isNaN(d.getTime()) ? '' : 'version of ' + formatDate(d)].filter(Boolean).join('  -  ');
+}
+export function restoreQuestion(name: string): string { return `Restore ${name} from its previous backup? The current file will become the new backup so you can undo.`; }
 
 /** Live preview of an exclude list: what the draft patterns would hide. */
 export function previewExcludes<T extends EntityRow>(entities: T[], patterns: string[], domain = ''): { excluded: T[]; kept: T[] } {
@@ -404,6 +478,10 @@ export interface SetupArea {
   scenes: number;
   cameras: number;
   sensors: number;
+  locks?: number;
+  covers?: number;
+  switches?: number;
+  scripts?: number;
 }
 
 export interface DiscoveredSpeaker {
@@ -481,6 +559,13 @@ export function arePatternListsEqual(a: string[], b: string[]): boolean {
   const na = norm(a), nb = norm(b);
   if (na.length !== nb.length) return false;
   return na.every((v, i) => v === nb[i]);
+}
+
+/** The counts of locks, shades and covers, switches, and scripts and buttons, as [count, label]; zero (or an older host) is left out. */
+export function extraCounts(o: { locks?: number; covers?: number; switches?: number; scripts?: number }): [number, string][] {
+  const word = (n: number | undefined, one: string, many: string): [number, string] => [n ?? 0, n === 1 ? one : many];
+  return [word(o.locks, 'lock', 'locks'), word(o.covers, 'shade / cover', 'shades & covers'), word(o.switches, 'switch', 'switches'), word(o.scripts, 'script / action', 'scripts & actions')]
+    .filter((x): x is [number, string] => x[0] as number > 0);
 }
 
 /** Group Home Assistant areas by HA floor (sorted by level, then name), with a fallback group for unassigned areas. */

@@ -11,6 +11,7 @@ import {
   compileMatcher,
   healthLevel,
   parseLevel,
+  extraCounts,
   parsePatterns,
   safeSvgName,
   toggleEntityExclude,
@@ -51,6 +52,10 @@ interface ConnectSummary {
   scenes: number;
   alarms: number;
   sensors: number;
+  locks?: number;
+  covers?: number;
+  switches?: number;
+  scripts?: number;
 }
 
 interface DiscoverSetupResponse {
@@ -291,6 +296,8 @@ export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: st
             stat(info.scenes, 'scenes'),
             stat(info.cameras, 'cameras'),
             stat(info.sensors, 'sensors'),
+            info.alarms ? stat(info.alarms, info.alarms === 1 ? 'alarm panel' : 'alarm panels') : null,
+            ...extraCounts(info).map(([n, label]) => stat(n, label)),
           ),
         ),
       );
@@ -336,6 +343,10 @@ export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: st
             scenes: r.scenes ?? 0,
             alarms: r.alarms ?? 0,
             sensors: r.sensors ?? 0,
+            locks: r.locks ?? 0,
+            covers: r.covers ?? 0,
+            switches: r.switches ?? 0,
+            scripts: r.scripts ?? 0,
           };
           connected = true;
           continueBtn.disabled = false;
@@ -433,6 +444,7 @@ export function setupWizard(root: HTMLElement, shell: Shell, setTitle: (view: st
           a.scenes ? `${a.scenes} scene${a.scenes === 1 ? '' : 's'}` : '',
           a.cameras ? `${a.cameras} cam` : '',
           a.sensors ? `${a.sensors} sensor${a.sensors === 1 ? '' : 's'}` : '',
+          ...extraCounts(a).map(([n, label]) => `${n} ${label}`),
         ].filter(Boolean);
         grid.append(
           h('div', { class: 'wiz-room-chip' },

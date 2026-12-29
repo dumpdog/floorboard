@@ -160,6 +160,10 @@ namespace Floorboard.Host.Admin
                 if (m == "DELETE") return DeleteFloorplan(name);
             }
 
+            // ---- backups
+            if (route == "backups" && m == "GET") return Ok(new JObject { ["backups"] = Backups() });
+            if (route == "backups/restore" && m == "POST") return await RestoreBackup(r).ConfigureAwait(false);
+
             // ---- status, logs, restart
             if (route == "status" && m == "GET") return Status();
             if (route == "logs" && m == "GET")
@@ -264,7 +268,7 @@ namespace Floorboard.Host.Admin
             Config saved; try { saved = Saved(); } catch (Exception ex) { return Err(500, "config.json is not readable: " + ex.Message); }
             var j = ConfigEditor.View(saved); j["port"] = _c.Cfg.Port; j["playersFile"] = _c.Cfg.PlayersFile; j["floorplansDir"] = _c.Cfg.FloorplansDir;
             var running = ConfigEditor.View(_c.Cfg);
-            var res = new JObject { ["config"] = j, ["restartNeeded"] = _restartNeeded, ["running"] = new JObject { ["source"] = running["source"], ["haUrl"] = _c.Cfg.HaUrl } };
+            var res = new JObject { ["config"] = j, ["restartNeeded"] = _restartNeeded, ["running"] = new JObject { ["source"] = running["source"], ["haUrl"] = _c.Cfg.HaUrl }, ["haUrl"] = LinkUrl(saved.HaUrl) };
             if (reloaded.HasValue) res["reloaded"] = reloaded.Value;
             return Ok(res);
         }
@@ -398,7 +402,7 @@ namespace Floorboard.Host.Admin
             else _restartNeeded = true;
 
             _c.Log("INFO admin: Home Assistant connected and saved via setup wizard (" + snap.Areas.Count + " areas, " + snap.Floors.Count + " floors)");
-            return Ok(new JObject
+            var res = new JObject
             {
                 ["reloaded"] = reloaded,
                 ["restartNeeded"] = _restartNeeded,
@@ -414,7 +418,9 @@ namespace Floorboard.Host.Admin
                 ["scenes"] = snap.Count("scene"),
                 ["alarms"] = snap.Count("alarm_control_panel"),
                 ["sensors"] = snap.Count("binary_sensor"),
-            });
+            };
+            AddCounts(res, snap.Entities);
+            return Ok(res);
         }
 
         private AdminResponse PostSetupComplete()
@@ -444,15 +450,32 @@ namespace Floorboard.Host.Admin
             try
             {
                 var snap = await _c.HaFetch(new HaOptions { Url = url, Token = token, CallTimeout = TimeSpan.FromSeconds(10) }, HaTimeout).ConfigureAwait(false);
-                return Ok(new JObject
+                var res = new JObject
                 {
                     ["version"] = snap.Version, ["location"] = snap.LocationName,
                     ["areas"] = snap.Areas.Count, ["lights"] = snap.Count("light"), ["fans"] = snap.Count("fan"), ["mediaPlayers"] = snap.Count("media_player"), ["cameras"] = snap.Count("camera"),
                     ["climate"] = snap.Count("climate"), ["scenes"] = snap.Count("scene"), ["alarms"] = snap.Count("alarm_control_panel"), ["entities"] = snap.Entities.Count,
-                });
+                };
+                AddCounts(res, snap.Entities);
+                return Ok(res);
             }
             catch (Exception ex) { return Json(200, new JObject { ["ok"] = false, ["error"] = Redactor.Apply(HaError(ex)) }); }
         }
+
+        private static readonly string[] SwitchDomains = { "switch", "input_boolean" }, ScriptDomains = { "script", "button", "input_button" };
+
+        /// <summary>Add locks, covers, switches and scripts. Switches and scripts leave out config and diagnostic entities (LED toggles, restart and identify buttons): the admin page does not offer those.</summary>
+        private static void AddCounts(JObject o, IEnumerable<HaEntityInfo> entities)
+        {
+            var on = entities.Where(e => !e.Disabled).ToList();
+            o["locks"] = on.Count(e => e.Domain == "lock");
+            o["covers"] = on.Count(e => e.Domain == "cover");
+            o["switches"] = on.Count(e => SwitchDomains.Contains(e.Domain) && string.IsNullOrEmpty(e.Category));
+            o["scripts"] = on.Count(e => ScriptDomains.Contains(e.Domain) && string.IsNullOrEmpty(e.Category));
+        }
+
+        /// <summary>The Home Assistant address for links in the admin page: no trailing slash, "" when it is not a plain http(s) address.</summary>
+        private static string LinkUrl(string url) { url = (url ?? "").Trim(); return ConfigEditor.CheckUrl(url) == null ? url.TrimEnd('/') : ""; }
 
         private static string HaError(Exception ex)
         {
@@ -490,7 +513,7 @@ namespace Floorboard.Host.Admin
                 ["disabled"] = e.Disabled, ["hidden"] = e.Hidden, ["category"] = e.Category, ["excluded"] = GlobRules.Matches(exclude, e.EntityId),
             }));
             var domains = new JArray(s.Entities.Select(e => e.Domain).Distinct().OrderBy(x => x, StringComparer.Ordinal));
-            return Ok(new JObject { ["entities"] = arr, ["domains"] = domains, ["areas"] = new JArray(s.Areas) });
+            return Ok(new JObject { ["entities"] = arr, ["domains"] = domains, ["areas"] = new JArray(s.Areas), ["haUrl"] = LinkUrl(SavedHaUrl()) });
         }
 
         private async Task<AdminResponse> DiscoverMedia()
@@ -532,10 +555,12 @@ namespace Floorboard.Host.Admin
             var mappedNonDisabled = s.Entities.Where(e => !e.Disabled && FloorplanStarter.MappedDomains.Contains(e.Domain)).ToList();
             var included = mappedNonDisabled.Where(e => !GlobRules.Matches(exclude, e.EntityId)).ToList();
 
+            var countable = s.Entities.Where(e => !GlobRules.Matches(exclude, e.EntityId)).ToList();
+
             var areas = new JArray(areaDetails.Select(a =>
             {
                 var inArea = included.Where(e => string.Equals(e.Area, a.Name, StringComparison.OrdinalIgnoreCase)).ToList();
-                return new JObject
+                var area = new JObject
                 {
                     ["id"] = a.AreaId,
                     ["name"] = a.Name,
@@ -548,6 +573,8 @@ namespace Floorboard.Host.Admin
                     ["cameras"] = inArea.Count(e => e.Domain == "camera"),
                     ["sensors"] = inArea.Count(e => e.Domain == "binary_sensor"),
                 };
+                AddCounts(area, countable.Where(e => string.Equals(e.Area, a.Name, StringComparison.OrdinalIgnoreCase)));
+                return area;
             }));
 
             int unassignedCount = included.Count(e => string.IsNullOrEmpty(e.Area));
@@ -634,7 +661,7 @@ namespace Floorboard.Host.Admin
                 speakers.Add(item);
             }
 
-            return Ok(new JObject
+            var res = new JObject
             {
                 ["version"] = s.Version,
                 ["location"] = s.LocationName,
@@ -645,7 +672,9 @@ namespace Floorboard.Host.Admin
                 ["speakers"] = speakers,
                 ["hasAlarm"] = s.Count("alarm_control_panel") > 0,
                 ["isSamplePlan"] = IsSamplePlanNow(),
-            });
+            };
+            AddCounts(res, countable);
+            return Ok(res);
         }
 
         // ------------------------------------------------------------------ what the source maps
@@ -668,6 +697,7 @@ namespace Floorboard.Host.Admin
             var o = new JObject
             {
                 ["source"] = _c.SourceName(),
+                ["haUrl"] = _c.SourceName() == "ha" ? LinkUrl(SavedHaUrl()) : "",
                 ["rooms"] = new JArray(model.Rooms.Select(x => new JObject { ["id"] = x.Id, ["name"] = x.Name })),
                 ["lights"] = new JArray(model.Lights.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["fans"] = new JArray(model.Fans.Select(x => row(x.Id, x.Name, x.RoomId))),
@@ -822,6 +852,32 @@ namespace Floorboard.Host.Admin
             var res = _c.Floorplans.DeleteSvg(name);
             if (!res.Ok) return Err(res.Error == "no such file" ? 404 : 409, res.Error);
             _c.FloorplanChanged(res.Rev); return Ok(new JObject { ["rev"] = res.Rev });
+        }
+
+        // ------------------------------------------------------------------ backups
+        private JArray Backups() { return AdminBackups.List(_c.Cfg, _c.Floorplans.Dir); }
+
+        private async Task<AdminResponse> RestoreBackup(AdminRequest r)
+        {
+            var b = Body(r) as JObject; if (b == null) return Err(400, "body must be a JSON object {id}");
+            string id = Str(b, "id");
+            Config before = null; try { before = Saved(); } catch (Exception) { }   // an unreadable config.json is a good reason to restore
+            var res = AdminBackups.Restore(_c.Cfg, _c.Floorplans, id);
+            if (!res.Ok) return Err(res.Status, res.Error);
+            bool reloaded = false;
+            if (res.IsFloorplan) _c.FloorplanChanged(res.Rev);
+            else
+            {
+                Invalidate();
+                if (_c.Reload != null) { await _c.Reload().ConfigureAwait(false); reloaded = true; }
+                else _restartNeeded = true;
+                // the port and the floor plan folder are only read at start
+                if (id == "config.json") { var now = Saved(); if (before == null || before.Port != now.Port || before.FloorplansDir != now.FloorplansDir) _restartNeeded = true; }
+            }
+            _c.Log("INFO admin: restored " + id + " from backup");
+            var o = new JObject { ["id"] = id, ["reloaded"] = reloaded, ["restartNeeded"] = _restartNeeded, ["backups"] = Backups() };
+            if (res.IsFloorplan) o["rev"] = res.Rev;
+            return Ok(o);
         }
 
         // ------------------------------------------------------------------ status

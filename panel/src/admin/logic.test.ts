@@ -3,6 +3,7 @@ import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
 import {
   actionCandidates, patternCover,
+  backupDetail, extraCounts, haAreasUrl, haEntitySettingsUrl, isFloorplanBackup, isLightByName, isRiskySwitch, restoreQuestion, setLightOverride, switchCandidates, switchWarning, toggleListed, treatedAsLight,
   addFloor, addHaPlayer, addPlexamp, arePatternListsEqual, buildWizardPlayersPayload, defaultShortLabelForLevel, deleteFloor, floorContents, floorId,
   groupAreasByFloor, hasPlayerTv, initialSpeakerSelections, isLineInSource, setPlayerSource, isLocalhostUrl, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv,
   shouldAutoEnterSetup, svgViewBox, toggleEntityExclude, updateFloor, type DiscoveredSpeaker, type PlanDoc, formatBytes, formatUptime, globToRegExp,
@@ -472,5 +473,73 @@ describe('quick actions', () => {
     expect(patternCover(['script.*'], 'script.night')).toBe('wildcard');
     expect(patternCover(['script.*', 'script.night'], 'script.night')).toBe('wildcard');
     expect(patternCover(['button.*'], 'script.night')).toBe('');
+  });
+});
+
+describe('switches', () => {
+  const row = (entityId: string, name = entityId, x = {}) => ({ entityId, name, domain: entityId.split('.')[0], area: '', ...x });
+  it('offers switches and helpers, not configuration or diagnostic ones', () => {
+    const r = switchCandidates([row('switch.b'), row('input_boolean.a'), row('light.c'), row('switch.led', 'LED', { category: 'config' }), row('switch.diag', 'Diag', { category: 'diagnostic' }),
+      row('switch.x', 'x', { disabled: true }), row('switch.y', 'y', { hidden: true }), row('switch.z', 'z', { excluded: true })]);
+    expect(r.map(e => e.entityId)).toEqual(['input_boolean.a', 'switch.b']);
+  });
+  it('warns about switches that may power something that must stay on', () => {
+    for (const [id, name] of [['switch.front_camera', ''], ['switch.cam2', ''], ['switch.plug_3', 'Router'], ['switch.modem', ''], ['switch.network_rack', ''], ['switch.unifi_ap', ''],
+      ['switch.office_switch', ''], ['switch.ups_outlet_1', ''], ['switch.homeserver', ''], ['switch.plug_4', 'NAS'], ['switch.hue_bridge', ''], ['switch.zigbee_hub', ''], ['switch.fridge', ''], ['switch.plug_5', 'Garage Freezer']])
+      expect(isRiskySwitch(id, name), id + ' ' + name).toBe(true);
+    for (const [id, name] of [['switch.coffee_maker', 'Coffee maker'], ['switch.desk_lamp', 'Desk lamp'], ['switch.fan', 'Fan'], ['switch.upstairs_heater', 'Upstairs heater'], ['switch.cups', ''], ['input_boolean.guest_mode', 'Guest mode']])
+      expect(isRiskySwitch(id, name), id).toBe(false);
+    expect(switchWarning('switch.router', 'Router')).toBe('May power network or camera gear');
+    expect(switchWarning('switch.fridge', 'Fridge')).toBe('May power a fridge or freezer');
+  });
+  it('follows the name rule of the host until the owner lists the lights', () => {
+    expect(isLightByName('switch.porch_light', 'Porch')).toBe(true);
+    expect(isLightByName('switch.plug', 'Bulb outlet')).toBe(true);
+    expect(isLightByName('switch.light_led', 'Light')).toBe(false);
+    expect(isLightByName('switch.motion_light', 'Light')).toBe(false);
+    expect(treatedAsLight(null, row('switch.porch_light'))).toBe(true);
+    expect(treatedAsLight(null, row('input_boolean.porch_light'))).toBe(false);
+    expect(treatedAsLight([], row('switch.porch_light'))).toBe(false);
+    expect(treatedAsLight(['Switch.Pump'], row('switch.pump'))).toBe(true);
+    expect(treatedAsLight(['switch.*'], row('switch.pump'))).toBe(false);   // the host compares whole ids here
+  });
+  it('starts the own list from the name rule and toggles exact ids', () => {
+    const all = [row('switch.porch_light'), row('switch.pump'), row('input_boolean.light_scene')];
+    const own = setLightOverride(true, all);
+    expect(own).toEqual(['switch.porch_light']);
+    expect(setLightOverride(false, all)).toBeNull();
+    expect(toggleListed(own!, 'switch.pump', true)).toEqual(['switch.porch_light', 'switch.pump']);
+    expect(toggleListed(['Switch.Pump', 'switch.a'], 'switch.pump', false)).toEqual(['switch.a']);
+    expect(toggleListed(['switch.pump'], 'switch.pump', true)).toEqual(['switch.pump']);
+  });
+});
+describe('links into Home Assistant', () => {
+  it('builds entity and area links on http(s) addresses', () => {
+    expect(haEntitySettingsUrl('http://ha.example:8123/', 'light.kitchen')).toBe('http://ha.example:8123/config/entities?search=light.kitchen');
+    expect(haEntitySettingsUrl('https://ha.example', 'light.a&b c')).toBe('https://ha.example/config/entities?search=light.a%26b%20c');
+    expect(haAreasUrl('https://ha.example/')).toBe('https://ha.example/config/areas/dashboard');
+  });
+  it('gives no link for anything else', () => {
+    for (const u of ['', null, undefined, 'javascript:alert(1)', 'data:text/html,x', 'ftp://ha.example', 'ha.example:8123', 'http://user:pw@ha.example']) {
+      expect(haEntitySettingsUrl(u, 'light.kitchen')).toBeNull();
+      expect(haAreasUrl(u)).toBeNull();
+    }
+    expect(haEntitySettingsUrl('http://ha.example', '')).toBeNull();
+    expect(haEntitySettingsUrl('http://ha.example', null)).toBeNull();
+  });
+});
+describe('backups and counts', () => {
+  const b = (id: string, x = {}) => ({ id, name: id.replace('floorplans/', ''), size: 2048, modifiedUtc: '2026-05-01T12:00:00.0000000Z', ...x });
+  it('describes a backup', () => {
+    const iso = (d: Date) => d.toISOString();
+    expect(backupDetail(b('config.json'), iso)).toBe('Settings  -  2.0 KB  -  version of 2026-05-01T12:00:00.000Z');
+    expect(backupDetail(b('floorplans/ground.svg', { modifiedUtc: 'nonsense' }), iso)).toBe('Floor drawing  -  2.0 KB');
+    expect(['config.json', 'players.json', 'floorplan.json', 'floorplans/ground.svg'].map(id => isFloorplanBackup({ id }))).toEqual([false, false, true, true]);
+    expect(restoreQuestion('config.json')).toBe('Restore config.json from its previous backup? The current file will become the new backup so you can undo.');
+  });
+  it('lists only the counts above zero', () => {
+    expect(extraCounts({ locks: 1, covers: 2, switches: 0 })).toEqual([[1, 'lock'], [2, 'shades & covers']]);
+    expect(extraCounts({ switches: 1, scripts: 3 })).toEqual([[1, 'switch'], [3, 'scripts & actions']]);
+    expect(extraCounts({})).toEqual([]);
   });
 });

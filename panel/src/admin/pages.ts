@@ -4,6 +4,7 @@ import { busyButton, clear, errorBox, field, focusKey, form, h, keepFocus, loadE
 import {
   actionCandidates, addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, isLineInSource, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, patternCover, playerProblems,
   previewExcludes, removePlayer, safeSvgName, setPlayerSource, setPlayerTv, toggleEntityExclude, validatePassword, validateUrl, type EntityRow, type Player,
+  backupDetail, extraCounts, haAreasUrl, haEntitySettingsUrl, isFloorplanBackup, restoreQuestion, setLightOverride, switchCandidates, switchWarning, toggleListed, treatedAsLight, type Backup,
   addFloor, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc,
 } from './logic';
 
@@ -15,12 +16,46 @@ const btn = (label: string, onclick: () => void | Promise<void>, cls = '', attrs
   busyButton(label, onclick, { class: ('btn ' + cls).trim(), ...attrs });
 const draftPill = () => h('span', { class: 'pill warn tight', hidden: true, role: 'status' }, 'Draft: click Save to apply');
 
+/** A quiet link to a page of Home Assistant in a new tab; nothing when there is no usable address. */
+const haLink = (href: string | null, what: string): HTMLElement | null =>
+  href ? h('a', { class: 'ha-link small', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open ${what} in Home Assistant (new tab)` }, 'Open in HA') : null;
+
 export interface Shell {
   restartNeeded(): void; restart(): Promise<void>; signOut(): Promise<void>; setPanelTheme(style: string, theme: string): void;
   /** Run when this view is replaced (stop timers, remove window listeners). */
   onLeave(fn: () => void): void;
   /** True while this view holds edits that are not saved; leaving then asks first. */
   trackDirty(fn: () => boolean): void;
+}
+
+/** The .bak files the host keeps, each with a Restore button. `restored` runs after a restore so the page can show the new contents. */
+function backupsCard(shell: Shell, o: { hint: string; show?: (b: Backup) => boolean; unsaved?: () => boolean; restored?: (id: string) => Promise<void> }): { el: HTMLElement; refresh: () => Promise<void> } {
+  const list = h('div', { class: 'stack', 'data-testid': 'backup-list' }), st = statusLine();
+  function render(all: Backup[]): void {
+    const rows = all.filter(b => !o.show || o.show(b)); clear(list);
+    if (rows.length === 0) { list.append(h('p', { class: 'hint' }, 'No backups yet \u2014 Floorboard automatically keeps a ', h('code', {}, '.bak'), ' copy whenever you save settings or a floor plan.')); return; }
+    for (const b of rows) {
+      list.append(h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', { class: 'mono' }, b.name), h('div', { class: 'small muted' }, backupDetail(b))),
+        btn('Restore', () => restore(b), '', { 'aria-label': 'Restore ' + b.name, 'data-k': 'restore-' + b.id })));
+    }
+  }
+  async function restore(b: Backup): Promise<void> {
+    if (!confirm(restoreQuestion(b.name) + (o.unsaved?.() ? ' Unsaved changes on this page are lost.' : ''))) return;
+    st.set('Restoring...');
+    try {
+      const r = await api('POST', 'backups/restore', { id: b.id });
+      render(r.backups); focusKey(list, 'restore-' + b.id);
+      if (r.restartNeeded) shell.restartNeeded();
+      if (b.id === 'config.json') { const p = (await api('GET', 'config')).config.panel; shell.setPanelTheme(p.style, p.theme); }
+      await o.restored?.(b.id);
+      st.set(`Restored ${b.name}. ${r.restartNeeded ? 'Restart to apply everything.' : 'Applied live.'} Restore it again to undo.`, 'ok');
+    } catch (e) { st.set(err(e), 'bad'); }
+  }
+  async function refresh(): Promise<void> {
+    try { const all = (await api('GET', 'backups')).backups; keepFocus(list, () => render(all)); }
+    catch (e) { clear(list); list.append(loadError('Could not load the backups: ' + err(e), () => { void refresh(); })); }
+  }
+  return { el: card('Backups', h('p', { class: 'hint small' }, o.hint), list, h('div', { class: 'row wrap' }, st.el)), refresh };
 }
 
 // ------------------------------------------------------------------------------------------ Overview
@@ -46,13 +81,14 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
     clear(detail);
     try {
     const e = await api('GET', 'entities');
-    const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['fans', 'Fans'], ['locks', 'Locks'], ['covers', 'Shades & covers'], ['scenes', 'Scenes & actions'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
+    const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['fans', 'Fans'], ['locks', 'Locks'], ['covers', 'Shades & covers'], ['switches', 'Switches'], ['scenes', 'Scenes & actions'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
     const filter = h('input', { type: 'search', placeholder: 'Filter by name, room or entity id', class: 'grow', 'aria-label': 'Filter by name, room or entity id' });
     const sections: { d: HTMLDetailsElement; rows: { tr: HTMLElement; text: string }[]; count: HTMLElement; title: string }[] = [];
     detail.append(h('div', { class: 'row' }, filter));
     for (const [key, title] of kinds) {
       const list = (e[key] || []) as any[]; if (list.length === 0) continue;
-      const rows = list.map(x => ({ x, tr: h('tr', {}, h('td', {}, x.name), h('td', { class: 'muted' }, key === 'rooms' ? '' : x.room || ''), h('td', { class: 'mono small muted' }, x.entityId || (x.class ? x.class : ''))) }));
+      const rows = list.map(x => ({ x, tr: h('tr', {}, h('td', {}, x.name), h('td', { class: 'muted' }, key === 'rooms' ? '' : x.room || ''), h('td', { class: 'mono small muted' }, x.entityId || (x.class ? x.class : '')),
+        h('td', {}, key === 'rooms' ? haLink(haAreasUrl(e.haUrl), 'areas') : haLink(haEntitySettingsUrl(e.haUrl, x.entityId), x.name))) }));
       const count = h('span', { class: 'muted' }, ` (${list.length})`);
       const d = h('details', {}, h('summary', {}, title, count), h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, rows.map(r => r.tr)))));
       sections.push({ d, title, count, rows: rows.map(r => ({ tr: r.tr, text: `${r.x.name} ${r.x.room || ''} ${r.x.entityId || ''}`.toLowerCase() })) });
@@ -115,6 +151,8 @@ export async function panelPage(root: HTMLElement, shell: Shell): Promise<void> 
 export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<void> {
   const [cfgRes, sec] = await Promise.all([api('GET', 'config'), api('GET', 'secrets')]);
   const cfg = cfgRes.config; const secrets: Record<string, { present: boolean; updated: string | null }> = {};
+  let haUrl: string = cfgRes.haUrl ?? '';
+  const entLink = (e: EntityRow) => haLink(haEntitySettingsUrl(haUrl, e.entityId), e.name || e.entityId);
   for (const s of sec.secrets) secrets[s.name] = s;
 
   // ---- connection
@@ -170,7 +208,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       connSt.set(token.value.trim() ? 'Connected with the token you typed (not saved yet).' : 'Connected with the stored token.', 'ok');
       const stat = (n: number, l: string) => h('div', { class: 'stat' }, h('div', { class: 'num' }, String(n)), h('div', { class: 'lbl small' }, l));
       testOut.append(h('div', { class: 'row wrap' }, h('span', { class: 'pill ok' }, 'Home Assistant ' + r.version), r.location ? h('span', { class: 'pill' }, r.location) : null),
-        h('div', { class: 'stats' }, stat(r.areas, 'areas'), stat(r.lights, 'lights'), r.fans ? stat(r.fans, 'fans') : null, stat(r.mediaPlayers, 'media players'), stat(r.cameras, 'cameras'), stat(r.climate, 'thermostats'), stat(r.scenes, 'scenes'), stat(r.alarms, 'alarm panels')));
+        h('div', { class: 'stats' }, stat(r.areas, 'areas'), stat(r.lights, 'lights'), r.fans ? stat(r.fans, 'fans') : null, stat(r.mediaPlayers, 'media players'), stat(r.cameras, 'cameras'), stat(r.climate, 'thermostats'), stat(r.scenes, 'scenes'), stat(r.alarms, 'alarm panels'), ...extraCounts(r).map(([n, l]) => stat(n, l))));
     } catch (x) { connSt.set(err(x), 'bad'); }
   }, 'primary', { type: 'submit' });
 
@@ -183,8 +221,11 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   let actions = [...(cfg.ha.actions ?? [])] as string[], confirmActions = [...(cfg.ha.confirmActions ?? [])] as string[];
   const actionsKey = () => JSON.stringify([actions, confirmActions]);
   let actionsBase = actionsKey();
+  let switches = [...(cfg.ha.switches ?? [])] as string[], lightSwitches = (cfg.ha.lightSwitches ? [...cfg.ha.lightSwitches] : null) as string[] | null;
+  const switchesKey = () => JSON.stringify([switches, lightSwitches]);
+  let switchesBase = switchesKey();
   let base = { source: source.value, url: url.value.trim(), rules: rules.value, host: crHost.value };
-  shell.trackDirty(() => actionsKey() !== actionsBase || source.value !== base.source || url.value.trim() !== base.url || rules.value !== base.rules || crHost.value !== base.host || !!(token.value || crUser.value || crPass.value));
+  shell.trackDirty(() => actionsKey() !== actionsBase || switchesKey() !== switchesBase || source.value !== base.source || url.value.trim() !== base.url || rules.value !== base.rules || crHost.value !== base.host || !!(token.value || crUser.value || crPass.value));
   const countEl = h('span', { class: 'pill' }, 'Entities not loaded');
   const listEl = h('div', { class: 'ents' });
   let ents: (EntityRow & { excluded: boolean })[] = [];
@@ -203,7 +244,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
     countEl.textContent = `${pv.excluded.length} of ${pv.excluded.length + pv.kept.length} excluded by this draft`; countEl.className = 'pill ' + (pv.excluded.length ? 'warn' : '');
     for (const r of all.slice(0, 400)) {
       listEl.append(h('div', { class: 'ent ' + (r.ex ? 'ex' : '') }, h('span', { class: 'tag' }, r.ex ? 'excluded' : 'shown'),
-        h('span', { class: 'grow' }, h('div', {}, r.e.name || r.e.entityId), h('div', { class: 'mono small muted' }, r.e.entityId + (r.e.area ? '  -  ' + r.e.area : '')))));
+        h('span', { class: 'grow' }, h('div', {}, r.e.name || r.e.entityId), h('div', { class: 'mono small muted' }, r.e.entityId + (r.e.area ? '  -  ' + r.e.area : ''))), entLink(r.e)));
     }
     if (all.length > 400) listEl.append(h('p', { class: 'hint small' }, `Showing 400 of ${all.length}: narrow it with the search box or the type filter.`));
     if (all.length === 0) listEl.append(h('p', { class: 'hint' }, 'Nothing matches.'));
@@ -212,7 +253,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   const loadEnts = btn('Load entities from Home Assistant', async () => {
     exSt.set('Loading...');
     try {
-      const r = await api('GET', 'ha/entities'); ents = r.entities;
+      const r = await api('GET', 'ha/entities'); ents = r.entities; haUrl = r.haUrl ?? '';
       domainSel.disabled = false; clear(domainSel); domainSel.append(h('option', { value: '' }, 'All types'), ...(r.domains as string[]).filter(d => !mineBox.checked || MAPPED_DOMAINS.includes(d)).map(d => h('option', { value: d }, d)));
       exSt.set(`${ents.length} entities loaded.`, 'ok'); renderPreview();
     } catch (e) { exSt.set(''); clear(listEl); listEl.append(loadError('Could not load entities: ' + err(e), () => loadEnts.click())); }
@@ -239,7 +280,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       actList.append(h('div', { class: 'ent' },
         h('span', { class: 'grow' }, h('div', {}, e.name || e.entityId), h('div', { class: 'mono small muted' }, e.entityId + (e.area ? '  -  ' + e.area : ''))),
         box(e, 'Show', actions, true, n => { actions = n; }),
-        box(e, 'Confirm', confirmActions, patternCover(actions, e.entityId) !== '', n => { confirmActions = n; })));
+        box(e, 'Confirm', confirmActions, patternCover(actions, e.entityId) !== '', n => { confirmActions = n; }), entLink(e)));
     }
     if (rows.length > 400) actList.append(h('p', { class: 'hint small' }, `Showing 400 of ${rows.length}: narrow it with the search box.`));
     if (rows.length === 0) actList.append(h('p', { class: 'hint' }, actEnts.length === 0 ? 'Home Assistant has no scripts or buttons to show.' : 'Nothing matches.'));
@@ -248,7 +289,7 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   const loadActs = btn('Load scripts and buttons', async () => {
     actSt.set('Loading...');
     try {
-      const r = await api('GET', 'ha/entities'); actEnts = actionCandidates(r.entities as typeof actEnts); actLoaded = true;
+      const r = await api('GET', 'ha/entities'); actEnts = actionCandidates(r.entities as typeof actEnts); actLoaded = true; haUrl = r.haUrl ?? '';
       actQ.hidden = actEnts.length === 0; actSt.set(`${actEnts.length} found.`, 'ok'); renderActions();
     } catch (e) { actSt.set(''); clear(actList); actList.append(loadError('Could not load entities: ' + err(e), () => loadActs.click())); }
   });
@@ -261,6 +302,64 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       else { actSaveSt.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); }
     } catch (x) { actSaveSt.set(err(x), 'bad'); }
   }, 'primary');
+
+  // ---- switches: shown as switches (ha.switches) or as lights (ha.lightSwitches)
+  let swEnts: (EntityRow & { excluded: boolean; category?: string })[] = [], swLoaded = false;
+  const swSt = statusLine(), swSaveSt = statusLine(), swDraft = draftPill();
+  const swList = h('div', { class: 'ents', 'data-testid': 'switch-list' }), lightList = h('div', { class: 'ents', 'data-testid': 'light-switch-list' });
+  const swQ = h('input', { type: 'search', placeholder: 'Search switches', 'aria-label': 'Search switches', hidden: true });
+  const ownLights = h('input', { type: 'checkbox', checked: lightSwitches !== null, disabled: true, 'data-testid': 'light-switch-override' });
+  const lightCount = h('span', { class: 'muted' });
+  function renderSwitches() {
+    const top = swList.scrollTop, lightTop = lightList.scrollTop;
+    swDraft.hidden = switchesKey() === switchesBase; ownLights.checked = lightSwitches !== null; clear(swList); clear(lightList);
+    if (!swLoaded) return;
+    const text = swQ.value.trim().toLowerCase();
+    const rows = swEnts.filter(e => !text || `${e.entityId} ${e.name} ${e.area}`.toLowerCase().includes(text));
+    const label = (e: EntityRow, ...more: (Node | null)[]) => h('span', { class: 'grow' }, h('div', {}, e.name || e.entityId), h('div', { class: 'mono small muted' }, e.entityId + (e.area ? '  -  ' + e.area : '')), ...more);
+    const warnPill = (e: EntityRow) => { const w = switchWarning(e.entityId, e.name); return w ? h('span', { class: 'pill warn tight' }, w) : null; };
+    const tick = (e: EntityRow, word: string, on: boolean, disabled: boolean, title: string | null, set: (v: boolean) => void) => h('label', { class: 'check', title },
+      h('input', { type: 'checkbox', checked: on, disabled, 'aria-label': `${word} ${e.name || e.entityId}`, 'data-k': `${word}-${e.entityId}`, onchange: (ev: Event) => { set((ev.target as HTMLInputElement).checked); keepFocus(swBox, renderSwitches); } }), ' ' + word);
+    for (const e of rows.slice(0, 400)) {
+      const cover = patternCover(switches, e.entityId), light = treatedAsLight(lightSwitches, e);
+      swList.append(h('div', { class: 'ent' }, label(e, warnPill(e)),
+        light ? h('span', { class: 'pill tight' }, 'Shown as a light') : null,
+        tick(e, 'Show', cover !== '', cover === 'wildcard' || (light && cover === ''), cover === 'wildcard' ? 'Set by a wildcard pattern in config.json' : light ? 'Already on the panel as a light' : null,
+          v => { switches = toggleEntityExclude(switches, e.entityId, v).patterns; }), entLink(e)));
+    }
+    if (rows.length > 400) swList.append(h('p', { class: 'hint small' }, `Showing 400 of ${rows.length}: narrow it with the search box.`));
+    if (rows.length === 0) swList.append(h('p', { class: 'hint' }, swEnts.length === 0 ? 'Home Assistant has no switches to show.' : 'Nothing matches.'));
+    lightCount.textContent = ` (${swEnts.filter(e => treatedAsLight(lightSwitches, e)).length})`;
+    const own = lightSwitches;
+    const lights = rows.filter(e => own ? e.domain === 'switch' : treatedAsLight(null, e));
+    for (const e of lights.slice(0, 400)) {
+      lightList.append(h('div', { class: 'ent' }, label(e, warnPill(e)), own ? tick(e, 'Light', treatedAsLight(own, e), false, null, v => { lightSwitches = toggleListed(own, e.entityId, v); }) : null));
+    }
+    if (lights.length > 400) lightList.append(h('p', { class: 'hint small' }, `Showing 400 of ${lights.length}: narrow it with the search box.`));
+    if (lights.length === 0) lightList.append(h('p', { class: 'hint' }, text ? 'Nothing matches.' : 'No switch is shown as a light.'));
+    swList.scrollTop = top; lightList.scrollTop = lightTop;
+  }
+  ownLights.addEventListener('change', () => { lightSwitches = setLightOverride(ownLights.checked, swEnts); renderSwitches(); });
+  const loadSwitches = btn('Load switches', async () => {
+    swSt.set('Loading...');
+    try {
+      const r = await api('GET', 'ha/entities'); swEnts = switchCandidates(r.entities as typeof swEnts); swLoaded = true; haUrl = r.haUrl ?? '';
+      ownLights.disabled = false; swQ.hidden = swEnts.length === 0; swSt.set(`${swEnts.length} found.`, 'ok'); renderSwitches();
+    } catch (e) { swSt.set(''); clear(swList); swList.append(loadError('Could not load entities: ' + err(e), () => loadSwitches.click())); }
+  });
+  swQ.addEventListener('input', renderSwitches);
+  const saveSwitches = btn('Save switches', async () => {
+    try {
+      const r = await api('PUT', 'config', { ha: { switches, lightSwitches } });
+      switches = [...r.config.ha.switches]; lightSwitches = r.config.ha.lightSwitches ? [...r.config.ha.lightSwitches] : null; switchesBase = switchesKey(); renderSwitches();
+      if (r?.reloaded && !r?.restartNeeded) swSaveSt.set('Saved and applied live.', 'ok');
+      else { swSaveSt.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); }
+    } catch (x) { swSaveSt.set(err(x), 'bad'); }
+  }, 'primary');
+  const swBox = h('div', { class: 'stack' }, swQ, swList,
+    h('details', {}, h('summary', {}, 'Switches treated as lights', lightCount), h('div', { class: 'stack' },
+      h('p', { class: 'hint small' }, 'A wall switch or plug that runs a lamp can be shown as a light. By default Floorboard picks the switches with "light" or "bulb" in their name (no LED, motion or camera switches). Load the switches first to change that.'),
+      h('label', { class: 'check' }, ownLights, ' Choose them myself instead of by name'), lightList)));
 
   const saveSt = statusLine();
   const save = btn('Save settings', async () => {
@@ -292,6 +391,10 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       h('p', { class: 'hint small' }, 'Scripts and buttons are not on the panel until you tick Show. They then appear next to the scenes, in the room of their area. Tick Confirm for the ones that should ask for a second tap. Configuration and diagnostic buttons (restart, identify...) are not offered.'),
       h('div', { class: 'row wrap' }, loadActs, actSt.el), actQ, actList,
       h('div', { class: 'row wrap' }, saveActs, actDraft, actSaveSt.el)),
+    card('Switches',
+      h('p', { class: 'hint small' }, 'Switches, outlets and on/off helpers are not on the panel until you tick Show: one tap there turns them on or off. Leave out anything that must stay on. The warnings are guesses from the name, so check the others too. Configuration and diagnostic switches are not offered.'),
+      h('div', { class: 'row wrap' }, loadSwitches, swSt.el), swBox,
+      h('div', { class: 'row wrap' }, saveSwitches, swDraft, swSaveSt.el)),
     h('div', { class: 'row wrap savebar' }, save, saveSt.el),
   );
 }
@@ -462,6 +565,7 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
 
   async function loadJson() { loaded = await getText('floorplans/floorplan.json'); try { loaded = JSON.stringify(JSON.parse(loaded), null, 2); } catch { /* show as is */ } ta.value = loaded; errBox.set(''); }
   async function refresh() {
+    void backups.refresh();
     const r = await api('GET', 'floorplans'); rev = r.rev; info.textContent = `Revision ${rev}. Panels reload on their own after a save. SVG limit ${r.maxSvgKb} KB, floorplan.json limit ${r.maxJsonKb} KB.`;
     clear(filesEl);
     for (const f of r.files as any[]) {
@@ -471,6 +575,12 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
           f.kind === 'svg' ? btn('Delete', async () => { if (!confirm('Delete ' + f.name + '?')) return; try { await api('DELETE', 'floorplans/' + f.name); await refresh(); } catch (e) { upSt.set(err(e), 'bad'); } }, f.referenced ? 'danger' : '', { 'aria-label': 'Delete ' + f.name }) : null)));
     }
   }
+
+  const backups = backupsCard(shell, {
+    hint: 'The version before the last save of floorplan.json and of each SVG. Restoring swaps the two, so restoring again brings the current version back. Panels reload at once.',
+    show: isFloorplanBackup, unsaved: () => planDirty(),
+    restored: async () => { await Promise.all([loadFiles(), loadPlanFile()]); },
+  });
 
   // upload
   const file = h('input', { type: 'file', accept: '.svg,image/svg+xml' }); const nameIn = h('input', { type: 'text', placeholder: 'ground.svg' }); const upSt = statusLine();
@@ -609,6 +719,7 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
       form(field('SVG file', nfFile), field('Name', nfName), field('Level', nfLevel, '0 = ground, -1 = basement, 1 = first floor up. Optional.'), field('Short label', nfShort, 'Shown in the level indicator. Optional: G, B or the level number by default.'),
         h('div', { class: 'row wrap' }, addBtn, nfSt.el))),
     card('Files', info, filesEl),
+    backups.el,
     card('Upload an SVG', h('p', { class: 'hint small' }, 'Scripts, event handlers and external links are removed on upload. A floor in floorplan.json points at it with "svg": "floorplans/<name>".'),
       form(field('SVG file', file), field('Stored as', nameIn), h('div', { class: 'row wrap' }, upload, upSt.el))),
     card('floorplan.json', h('p', { class: 'hint small' }, 'Floors, rooms and device positions (docs/FLOORPLAN.md). The host validates it before it replaces the stored file and keeps floorplan.json.bak.'),
@@ -713,9 +824,12 @@ export async function adminPage(root: HTMLElement, shell: Shell): Promise<void> 
     const e = validatePassword(n1.value, n2.value); if (e) { st.set(e, 'bad'); return; }
     try { await api('POST', 'password', { current: cur.value, new: n1.value }); cur.value = n1.value = n2.value = ''; st.set('Password changed. Other sessions were signed out.', 'ok'); } catch (x) { st.set(err(x), 'bad'); }
   }, 'primary', { type: 'submit' });
+  const backups = backupsCard(shell, { hint: 'The version before the last save of the settings, the speakers and the floor plan. Restoring swaps the two, so restoring again brings the current version back. Passwords and tokens are not part of it.' });
   root.append(
     card('Change the admin password', form(field('Current password', cur), field('New password', n1, 'At least 8 characters.'), field('New password again', n2), h('div', { class: 'row wrap' }, change, st.el))),
     card('Session', h('p', { class: 'hint small' }, 'You stay signed in until the page has been idle for 12 hours. Forgotten the password? Stop the host, delete secrets/admin.json in the data folder and start it again: the next visit to /admin asks for a new one.'),
       h('div', { class: 'row' }, btn('Sign out', () => shell.signOut()))),
+    backups.el,
   );
+  await backups.refresh();
 }

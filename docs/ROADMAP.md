@@ -20,7 +20,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Security tab: alarm, cameras, sensors | Shows live data, distinct non-colour-only alarm shapes & VoiceOver/screen-reader state names. Arming and disarming not yet tested on a real alarm |
 | Door locks (`lock.*`, STATE-BUS 1.18) | Built and tested on the mock host: Security, room, Devices and phone Home; hold or two-step unlock, off by default. Not yet tested on a real lock |
 | Doors and windows on the plan | Built with interior/exterior/bifold/garage/window types, keyboard placement (**Add at center** + X/Y fields), and live sensor states; tested on mock and real servers |
-| Admin page & 6-step Setup Wizard | Working (`/admin/#/setup/1..6`, live theme sync, overwrite/revert confirmations, honest error + Retry states, dirty-state warnings, 401 edit preservation, `<form>` submit) |
+| Admin page & 6-step Setup Wizard | Working (`/admin/#/setup/1..6`, live theme sync, overwrite/revert confirmations, honest error + Retry states, dirty-state warnings, 401 edit preservation, `<form>` submit). Restoring `.bak` backups, the Switches card and links into Home Assistant are built and tested, not yet tried on a real home |
 | Home-screen install (web app) | Built (`user-scalable=no` removed for browser zoom), not checked on a real iPhone or iPad |
 | Android app (Floorboard Alpha) | Pre-release APK (0.1.0); source updated for Android 17 (`targetSdk 37` `ACCESS_LOCAL_NETWORK`), 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `floorboard://setup` deep link — needs a new APK release & real device check |
 | iPhone app, with iPhone Duo support | In use on an iPhone Duo; source updated for system Light/Dark startup, dynamic WCAG tint colors, cancellable host checks, partial LAN sweep reporting, and VoiceOver tab state announcements — needs reinstall and bent-pose check |
@@ -50,7 +50,6 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
 2. **Fold, remaining pages.** Bent like a book, some buttons on Devices, Security and Status sit on the fold (Home, Media, Climate and popups avoid it). Bent like a laptop, Climate, Devices, Security and Status scroll across it. Listed as `KNOWN` in `panel/tools/duo-check/layout.mjs`.
 3. **New Android APK release (`floorboard-alpha-0.1.1+`)**, shipping the Android 17 `ACCESS_LOCAL_NETWORK` permission flow, 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `allowNavigation` tightening.
-4. **Admin floorplan `.bak` restore UI.** The host already keeps `.bak` copies when replacing a floor plan or SVG, and the wizard warns before overwriting, but the Admin UI does not yet offer one-click restore.
 
 ## Ideas, not decided
 

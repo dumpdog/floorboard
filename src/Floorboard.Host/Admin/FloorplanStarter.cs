@@ -41,7 +41,7 @@ namespace Floorboard.Host.Admin
     {
         public static readonly HashSet<string> MappedDomains = new HashSet<string>(StringComparer.Ordinal)
         {
-            "light", "fan", "climate", "media_player", "scene", "camera", "alarm_control_panel", "binary_sensor"
+            "light", "fan", "lock", "cover", "climate", "media_player", "scene", "camera", "alarm_control_panel", "binary_sensor"
         };
 
         private static readonly HashSet<string> MediaAppPlatforms = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

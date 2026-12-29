@@ -466,6 +466,60 @@ namespace Floorboard.Host.Tests
             }
         }
 
+        static void Add(HaSnapshot s, string id, string area = "", string category = "", bool disabled = false)
+        {
+            s.Entities.Add(new HaEntityInfo { EntityId = id, Domain = id.Split('.')[0], Name = id, Area = area, Category = category, Disabled = disabled, State = "on" });
+        }
+
+        static HaSnapshot SnapWithSwitches()
+        {
+            var s = Snap();
+            Add(s, "lock.front", "Kitchen"); Add(s, "lock.old", "Kitchen", disabled: true);
+            Add(s, "cover.blind", "Kitchen"); Add(s, "cover.garage", "Den");
+            Add(s, "switch.pump", "Kitchen"); Add(s, "input_boolean.guest", "Den"); Add(s, "switch.plug_test", "Den"); Add(s, "switch.led", "Kitchen", "config"); Add(s, "switch.diag", "Kitchen", "diagnostic");
+            Add(s, "script.night", "Kitchen"); Add(s, "button.bell"); Add(s, "input_button.x", "Den"); Add(s, "button.restart", "Kitchen", "config");
+            return s;
+        }
+
+        static int[] Counts(JToken j) { return new[] { "locks", "covers", "switches", "scripts" }.Select(k => (int)j[k]).ToArray(); }
+
+        [Fact]
+        public void ConnectTestAndDiscoverCountLocksCoversSwitchesAndScripts()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                t.Snapshot = SnapWithSwitches();
+                Assert.Equal(new[] { 1, 2, 3, 3 }, Counts(t.Call("POST", "test/ha", new { url = "http://ha.example:8123", token = Rig.Sentinel }).Json));
+                Assert.Equal(new[] { 1, 2, 3, 3 }, Counts(t.Call("POST", "setup/connect-ha", new { url = "http://ha.example:8123", token = Rig.Sentinel }).Json));
+                t.Call("PUT", "config", new { ha = new { exclude = new[] { "switch.*_test" } } });
+                var d = t.Call("GET", "discover/setup").Json;
+                Assert.Equal(new[] { 1, 2, 2, 3 }, Counts(d));   // excluded entities do not count here
+                Assert.Equal(new[] { 1, 1, 1, 1 }, Counts(d["areas"].Single(a => (string)a["name"] == "Kitchen")));
+                Assert.Equal(new[] { 0, 1, 1, 1 }, Counts(d["areas"].Single(a => (string)a["name"] == "Den")));
+                var ids = d["entities"].Select(e => (string)e["entityId"]).ToList();
+                Assert.Contains("lock.front", ids); Assert.Contains("cover.blind", ids);
+                Assert.DoesNotContain("switch.pump", ids);   // opt-in, so there is nothing to exclude in the wizard
+            }
+        }
+
+        [Fact]
+        public void TheHomeAssistantAddressForLinksHasNoTrailingSlashAndNoCredentials()
+        {
+            using (var t = new Rig().SignIn())
+            {
+                t.Snapshot = Snap(); t.Call("PUT", "secret/ha-token", new { value = Rig.Sentinel });
+                string file = Path.Combine(t.Dir, "config.json");
+                File.WriteAllText(file, "{\"ha\":{\"url\":\"http://ha.example:8123/\"}}");
+                foreach (var route in new[] { "config", "entities", "ha/entities" }) Assert.Equal("http://ha.example:8123", (string)t.Call("GET", route).Json["haUrl"]);
+                foreach (var bad in new[] { "javascript:alert(1)", "http://user:pw@ha.example" })
+                {
+                    File.WriteAllText(file, new JObject { ["ha"] = new JObject { ["url"] = bad } }.ToString());
+                    Assert.Equal("", (string)t.Call("GET", "config").Json["haUrl"]);
+                    Assert.Equal("", (string)t.Call("GET", "entities").Json["haUrl"]);
+                }
+            }
+        }
+
         [Fact]
         public void TestConnectionUsesTheStoredTokenWhenNoneIsGiven()
         {
