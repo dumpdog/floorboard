@@ -42,14 +42,26 @@ Switch between **Glass** and **Studio**, and **Dark** or **Light** color mode, u
 
 ## Favourites
 
-Quick actions you pin: a **scene**, a **light** (tap toggles), a room's **all lights off**, or a **media room** (play / pause of its player, else its power). They show as chips in the top or bottom bar, in the Scenes popup (the round star button, titled "Scenes and favourites", with an **Edit favourites** button) and on the phone Home page under the weather card. Add them from the favourites list (Status page, or Edit favourites), by holding a scene (Devices page, Scenes popup) or from the light's slider popup (hold a light on Devices). The list has up and down buttons to reorder; at most 12. A favourite whose item no longer exists is hidden and stays in the list. The star button keeps opening the Scenes popup, so scenes stay reachable on every layout.
+Quick actions you pin:
+
+| Favourite | A tap |
+|---|---|
+| Scene, script or button | runs it (twice if it asks to confirm) |
+| Light, fan, switch | toggles it; a fan that is offline opens its popup |
+| A room's **all lights off** | switches off the lights of that room |
+| Media room | play / pause of its player, else its power |
+| Shade, garage door or gate; thermostat | opens its controls; the chip shows the position, or the temperature and what it is doing |
+| Lock | opens the lock popup and never unlocks by itself; the chip shows locked, unlocked or jammed |
+| **Whole house** | all lights off, all media off, lock all doors, open or close all shades (never garage doors, gates or doors). The chip shows the outcome, with the name of a device that failed |
+
+They show as chips in the top or bottom bar, in the Scenes popup (the round star button, titled "Scenes and favourites", with an **Edit favourites** button) and on the phone Home page under the weather card. Add them from the favourites list (Status page, or Edit favourites), by holding a scene (Devices page, Scenes popup) or from the light's slider popup (hold a light on Devices). The list offers only kinds the home has, and has up and down buttons to reorder; at most 12. A favourite whose item no longer exists is hidden and stays in the list. The star button keeps opening the Scenes popup, so scenes stay reachable on every layout.
 
 ## Pages
 
 | Page | Address | What it shows |
 |---|---|---|
 | Home | `#/home` | the floor plan, or on phones the Rooms list; see below |
-| Devices | `#/devices` | a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), fans (tap to open fan + linked light controls), door locks (tap to open), shades, garage doors and gates (tap to open), thermostats and media rooms (tap to open), scenes and actions (tap to recall) |
+| Devices | `#/devices` | filter chips with counts (**All**, Lights, Shades, Climate, Media, Locks, Fans, Switches, Actions; only what the home has, and none when it has a single kind), then a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), fans (tap to open fan + linked light controls), door locks (tap to open), shades, garage doors and gates (tap to open), thermostats and media rooms (tap to open), switches (tap to toggle), scenes and actions (tap to recall). The last filter is kept on this device; a link such as `#/devices?type=locks` (`all`, `lights`, `shades`, `climate`, `media`, `locks`, `fans`, `switches`, `actions`) wins over it, and a kind the home does not have shows everything |
 | Media | `#/media` | players, now playing, the music library: see [Media](#media) |
 | Climate | `#/climate` | one thermostat dial per thermostat. In the navigation only when the host reports a thermostat |
 | Security | `#/security` | alarm, door locks, cameras, the floor plan with doors and windows, sensors: [SECURITY.md](SECURITY.md) |
@@ -167,7 +179,8 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | `hp_lowpower` | `auto`, `on` or `off` |
 | `fb_home_view` | the Rooms or Plan choice per layout, for example `{"phone":"plan"}` |
 | `fb_tablet` | tablet layout and side panel choice: `{"layout":"top","sidePanel":"auto"}` |
-| `fb_favourites` | favourite quick actions in order: `[{"k":"scene","id":12},{"k":"light","id":7}]` (`k`: `scene`, `light`, `roomoff`, `media`) |
+| `fb_favourites` | favourite quick actions in order: `[{"k":"scene","id":12},{"k":"house","action":"lightsOff"}]` (`k`: `scene`, `light`, `roomoff`, `media`, `fan`, `cover`, `lock`, `thermostat`, `switch` with an `id`; `house` with an `action`: `lightsOff`, `mediaOff`, `lockAll`, `shadesOpen`, `shadesClose`). Items of an unknown kind are skipped, the rest is kept |
+| `fb_devices_filter` | the last filter picked on the Devices page, for example `locks` |
 | `fb_weather` | weather options: `{"entity":"<name>","show":"both"}` |
 | `fb_last_room` | id of the room last controlled from this device (Home shows it under the media) |
 | `fb_modes` | last mode used per thermostat, shown on its mode button while it is off |

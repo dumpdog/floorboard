@@ -35,7 +35,9 @@ export function actionState(s: Scene): string {
 export interface HouseStats { lightsOnCount: number; totalLights: number; mediaOnCount: number; unlockedCount: number; totalLocks: number; unguardedCoversCount: number; canLockAll: boolean }
 
 const lockable = (l: Lock): boolean => l.online && l.state !== 'locked' && l.state !== 'locking';
-const isShade = (c: Cover): boolean => c.online && !c.guarded && !['garage', 'gate', 'door'].includes(c.deviceClass);
+/** A cover the whole-house shade buttons move: never a garage door, gate or door. */
+export const houseWideShade = (c: Pick<Cover, 'guarded' | 'deviceClass'>): boolean => !c.guarded && !['garage', 'gate', 'door'].includes(c.deviceClass);
+const isShade = (c: Cover): boolean => c.online && houseWideShade(c);
 
 /** On, and worth switching off: a speaker without power control reports "on" all day, so it only counts while its player plays. */
 function mediaOn(m: ModelData, r: MediaRoom): boolean {

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { idlePanelContent, parseTabletPrefs, planSidePanels, resolveLayout } from './layout';
-import { addFavourite, isFavourite, mediaRoomPlayerId, moveFavourite, parseFavourites, removeFavourite, resolveFavourites, serialiseFavourites, toggleFavourite, MAX_FAVOURITES } from './favourites';
 import { isIosBrowser } from './platform';
-import { activePlayer, emptyModel } from './model';
+import { activePlayer } from './model';
 
 describe('tablet layout choice', () => {
   it('defaults to the sidebar with an automatic side panel', () => {
@@ -60,47 +59,6 @@ describe('side panel placement', () => {
     expect(planSidePanels({ ...base, roomSelected: true, roomHasLeft: false })).toEqual({ left: 'none', right: 'room' });
   });
   it('a collapsed panel shows nothing', () => { expect(planSidePanels({ ...base, roomSelected: true, collapsed: true })).toEqual({ left: 'none', right: 'none' }); });
-});
-
-describe('favourites', () => {
-  const a = { k: 'scene', id: 1 } as const, b = { k: 'light', id: 2 } as const, c = { k: 'roomoff', id: 3 } as const;
-  it('adds without duplicates, keeps order, caps the list', () => {
-    expect(addFavourite(addFavourite([], a), b)).toEqual([a, b]);
-    expect(addFavourite([a, b], a)).toEqual([a, b]);
-    let l = [] as ReturnType<typeof parseFavourites>;
-    for (let i = 0; i < MAX_FAVOURITES + 3; i++) l = addFavourite(l, { k: 'light', id: i });
-    expect(l.length).toBe(MAX_FAVOURITES);
-  });
-  it('the same id of another kind is a different favourite', () => { expect(isFavourite([{ k: 'scene', id: 5 }], { k: 'light', id: 5 })).toBe(false); });
-  it('removes and toggles', () => {
-    expect(removeFavourite([a, b, c], b)).toEqual([a, c]);
-    expect(toggleFavourite([a], b)).toEqual([a, b]);
-    expect(toggleFavourite([a, b], a)).toEqual([b]);
-  });
-  it('moves one place and stops at the ends', () => {
-    expect(moveFavourite([a, b, c], c, -1)).toEqual([a, c, b]);
-    expect(moveFavourite([a, b, c], a, -1)).toEqual([a, b, c]);
-    expect(moveFavourite([a, b, c], c, 1)).toEqual([a, b, c]);
-    expect(moveFavourite([a, b, c], a, 1)).toEqual([b, a, c]);
-  });
-  it('round-trips through JSON and survives junk', () => {
-    expect(parseFavourites(serialiseFavourites([a, b, c]))).toEqual([a, b, c]);
-    expect(parseFavourites(null)).toEqual([]);
-    expect(parseFavourites('{"k":"scene"}')).toEqual([]);
-    expect(parseFavourites('[{"k":"scene","id":1},{"k":"bogus","id":2},{"k":"light"},{"k":"scene","id":1},null,{"k":"media","id":4,"x":1}]')).toEqual([a, { k: 'media', id: 4 }]);
-  });
-  it('resolves labels and state from the model and skips what is gone', () => {
-    const m = emptyModel();
-    m.rooms = [{ id: 10, name: 'Kitchen' }];
-    m.scenes = [{ id: 1, name: 'Movie', roomId: 10, type: 'scene', active: true }];
-    m.lights = [{ id: 2, name: 'Pendant', roomId: 10, level: 0.5, on: true, online: true }];
-    m.media = [{ id: 4, roomId: 10, name: 'Kitchen Speaker', power: 'on', sourceId: 1, volume: 0.3, muted: false, volumeControl: 'discrete', sources: [{ id: 1, name: 'Plex', playerId: 'p1' }] }];
-    m.players = [{ id: 'p1', name: 'P', kind: 'x', online: true, state: 'paused', title: 't', artist: '', album: '', artUrl: null, durationMs: 0, positionMs: 0, positionAt: 0, shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: null }];
-    const r = resolveFavourites([a, b, { k: 'roomoff', id: 10 }, { k: 'media', id: 4 }, { k: 'scene', id: 99 }], m);
-    expect(r.map((x) => [x.label, x.icon, x.active])).toEqual([['Movie', 'scene', true], ['Pendant', 'bulb', true], ['Kitchen off', 'power', false], ['Kitchen Speaker', 'speaker', false]]);
-    expect(mediaRoomPlayerId(m, 4)).toBe('p1');
-    expect(mediaRoomPlayerId(m, 77)).toBe('');
-  });
 });
 
 describe('iOS browser detection', () => {

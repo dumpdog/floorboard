@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Device filters and more favourites** (panel only)
+- The Devices page has filter chips with counts for the kinds of device the home has. The choice is remembered per device, and `#/devices?type=locks` links straight to one kind. Switches show there too, one tap to toggle.
+- Favourites can now also be fans, switches, shades and garage doors, locks, thermostats, and whole-house actions (all lights off, all media off, lock all, open or close all shades). Chips show the live state; locks, covers and thermostats only open their controls, so a tap never unlocks or opens a door.
+
 **Quick actions and whole-house buttons** (STATE-BUS 1.21 and 1.22)
 - Home Assistant scripts and buttons can sit next to the scenes. Choose them in Admin, Home Assistant, **Quick actions**; none show until you do. A script shows a spinner while it runs, and actions marked **Confirm** ask for a second tap everywhere they appear.
 - Whole-house buttons at the top of the Rooms view and the Scenes popup: lights off, media off, lock all, open and close shades, with live counts. Garage doors, gates and doors never move with the shades, and there is no unlock-all. If a device fails, its name is shown.
