@@ -106,6 +106,7 @@ namespace Floorboard.Core.Bus
                             }
                             await _engine.RecallSceneAsync(id, ct).ConfigureAwait(false); break;
                         }
+                    case "group.run": r.ReplyJson = await GroupActions.RunAsync(_engine, o, ct).ConfigureAwait(false); break;
                     case "media.power": { var m = Media(Id(o)); await _engine.MediaPowerAsync(m.Id, Bool(o, "on"), ct).ConfigureAwait(false); break; }
                     case "media.source":
                         {

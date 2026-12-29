@@ -77,6 +77,8 @@ A missing file is created with the defaults on first start; missing keys keep th
 | `ha.url` | `http://homeassistant.local:8123` | Home Assistant base URL (`http://` or `https://`; the WebSocket address is derived from it) |
 | `ha.tokenFile` | `<data>/secrets/ha-token` | file holding a long-lived access token |
 | `ha.exclude` | `[]` | entity id patterns to leave out, `*` is a wildcard, case-insensitive: `light.test_*`, `camera.*_low`. Applies to every entity the host maps (lights, climate, cameras, sensors, weather...) |
+| `ha.actions` | `[]` | patterns of the `script.*`, `button.*` and `input_button.*` entities to show as quick actions next to the scenes. Without it none show. Config and diagnostic entities never do |
+| `ha.confirmActions` | `[]` | patterns of scenes, scripts and buttons that ask for a second tap |
 | `security.allowArm`, `security.allowDisarm` | `true` | when `false` the host refuses `alarm.arm` / `alarm.disarm` from the panel ([SECURITY.md](SECURITY.md)) |
 | `admin.enabled` | `true` | `false` removes `/admin` and `/api/admin` ([ADMIN.md](ADMIN.md)) |
 | `admin.setupCompleted` | `false` | set to `true` when finishing the guided Setup Wizard (`POST /api/admin/setup/complete`); suppresses automatic launch of `#/setup` on subsequent admin visits |
@@ -121,7 +123,8 @@ The host reads states and the area, device and entity registries over the WebSoc
 | `light.*` | light | level = `brightness` / 255, 1 when on without brightness; `dimmable` is `false` when `supported_color_modes` is only `["onoff"]` |
 | `switch.*` | light (on/off only) | only when the entity id or friendly name contains `light` or `bulb` (`dimmable: false`). Never when the id ends in `_led`, the name ends in ` led`, or the id or name contains `motion` or `cam` |
 | `fan.*` | fan | power, speed (`percentage` / `percentage_step`), optional preset modes, oscillation and direction; auto-links `lightId` to a mapped `light.*` on the same Home Assistant device |
-| `scene.*` | scene | recalled with `scene.turn_on`. `script.*` is not mapped. Scenes are never shown as active |
+| `scene.*` | scene | recalled with `scene.turn_on`. Scenes are never shown as active |
+| `script.*`, `button.*`, `input_button.*` | scene | only those matched by `ha.actions`; started with `script.turn_on`, pressed with `button.press` / `input_button.press`. A running script shows a spinner |
 | `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C) |
 | `media_player.*` | media room | **skipped when it has no area.** Volume needs VOLUME_SET, mute needs VOLUME_MUTE, sources need SELECT_SOURCE and a `source_list`; `group_members` with two or more members form an audio group |
 | `camera.*` | camera | the name loses a trailing stream channel such as "High resolution channel" (UniFi Protect) |

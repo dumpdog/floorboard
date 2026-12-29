@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Quick actions and whole-house buttons** (STATE-BUS 1.21 and 1.22)
+- Home Assistant scripts and buttons can sit next to the scenes. Choose them in Admin, Home Assistant, **Quick actions**; none show until you do. A script shows a spinner while it runs, and actions marked **Confirm** ask for a second tap everywhere they appear.
+- Whole-house buttons at the top of the Rooms view and the Scenes popup: lights off, media off, lock all, open and close shades, with live counts. Garage doors, gates and doors never move with the shades, and there is no unlock-all. If a device fails, its name is shown.
+- **Lights off** per floor in the Rooms view, and **All on** / **All off** in rooms with two or more lights.
+
 **Floor plan polish, horizontal light cards, strip lighting, and media-off cleanup** (no bus change)
 - **Horizontal light cards:** room and light popups now stack full-width horizontal cards (name, state, amber toggle switch, and a thick horizontal pill brightness slider for dimmable lights) instead of narrow vertical columns.
 - **Borderless floor-plan icons & strip lights:** device markers on the floor plan drop their circular border to show clean bare icons; lights can now be switched in edit mode to a draggable **Strip line** (`icon: "strip"` with `x2`/`y2` or multi-corner `points` in `floorplan.json`).

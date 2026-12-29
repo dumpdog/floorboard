@@ -1,6 +1,7 @@
 <script lang="ts">
   // The room last controlled, on Home: its lights and fans as compact toggle pills (tap = toggle, hold = dimmer or speed popup), a single setpoint and the scenes. The header opens the whole room.
   import Icon from './Icon.svelte';
+  import SceneChip from './SceneChip.svelte';
   import { longpress } from '../lib/longpress';
   import { ui } from '../lib/ui.svelte';
   import { store } from '../lib/store.svelte';
@@ -56,7 +57,7 @@
         <button class="round" aria-label="{thermo.name} raise" disabled={off} onclick={() => store.setThermostatSetpoint(thermo.id, 'single', stepSetpoint(thermo.setpoint, 1, thermo.step, thermo.units))}><Icon name="plus" size="sm" /></button>
       </div>
     {/if}
-    {#if scenes.length > 0}<div class="seg">{#each scenes as s (s.id)}<button class="chip" class:active={s.active} disabled={!store.online} onclick={() => store.recallScene(s.id)}>{s.name}</button>{/each}</div>{/if}
+    {#if scenes.length > 0}<div class="seg">{#each scenes as s (s.id)}<SceneChip {s} />{/each}</div>{/if}
   </section>
 {/if}
 <style>

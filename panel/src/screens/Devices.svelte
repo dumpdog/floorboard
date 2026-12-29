@@ -3,6 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import Tile from '../components/Tile.svelte';
   import { store } from '../lib/store.svelte';
+  import { actionState } from '../lib/actions';
   import { ui } from '../lib/ui.svelte';
   import { favourites } from '../lib/favourites.svelte';
   import { fanStateText, fmtTemp, modeLabel, sourceName } from '../lib/model';
@@ -43,7 +44,7 @@
             <Tile icon={m.deviceClass === 'tv' ? 'tv' : 'speaker'} name={m.name} state={m.power === 'on' ? sourceName(m) || 'On' : 'Off'} on={m.power === 'on'} onclick={() => ui.open({ t: 'media', id: m.id })} />
           {/each}
           {#each s.scenes as sc (sc.id)}
-            <Tile icon="scene" name={sc.name} state={sc.active ? 'Active' : 'Scene'} on={sc.active} disabled={!store.online} fav={favourites.has({ k: 'scene', id: sc.id })} onclick={() => store.recallScene(sc.id)} onlong={() => favourites.toggle({ k: 'scene', id: sc.id })} />
+            <Tile icon="scene" name={sc.name} state={store.armedScene === sc.id ? 'Tap again to confirm' : actionState(sc)} on={sc.active || !!sc.running} disabled={!store.online} fav={favourites.has({ k: 'scene', id: sc.id })} onclick={() => store.tapScene(sc.id)} onlong={() => favourites.toggle({ k: 'scene', id: sc.id })} />
           {/each}
         </div>
       </section>

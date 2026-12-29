@@ -2,6 +2,8 @@
   import Icon from './Icon.svelte';
   import Dial from './Dial.svelte';
   import FanControl from './FanControl.svelte';
+  import GroupNote from './GroupNote.svelte';
+  import SceneChip from './SceneChip.svelte';
   import MediaRoomCard from './MediaRoomCard.svelte';
   import LightPill from '../popups/LightPill.svelte';
   import { store } from '../lib/store.svelte';
@@ -11,6 +13,9 @@
   let { roomId, part = 'all', stacked = false }: { roomId: number; part?: 'all' | 'left' | 'right'; stacked?: boolean } = $props();
   const d = $derived(store.data);
   const lights = $derived(roomLights(d, roomId));
+  const live = $derived(lights.filter((l) => l.online));
+  const lit = $derived(live.filter((l) => l.on).length);
+  const all = (action: 'lightsOn' | 'lightsOff') => store.runGroup(action, { roomIds: [roomId] });
   const fans = $derived(roomFans(d, roomId));
   const scenes = $derived(roomScenes(d, roomId));
   const media = $derived(roomMedia(d, roomId));
@@ -80,10 +85,18 @@
   {/if}
   {#if showRight}
     <div class="right">
+      {#if lights.length > 1}
+        <div class="allrow" role="group" aria-label="All lights" data-testid="room-all-lights">
+          <span class="alln">{lit > 0 ? lit + ' of ' + lights.length + ' on' : 'Lights off'}</span>
+          <button class="chip" disabled={!store.online || store.group?.busy || lit === live.length} onclick={() => all('lightsOn')}>All on</button>
+          <button class="chip" disabled={!store.online || store.group?.busy || lit === 0} onclick={() => all('lightsOff')}>All off</button>
+        </div>
+        <GroupNote scope={{ roomIds: [roomId] }} />
+      {/if}
       {#if lights.length > 0}<div class="lights">{#each lights as l (l.id)}<LightPill {l} />{/each}</div>{/if}
       {#if fans.length > 0}<div class="fans">{#each fans as f (f.id)}<FanControl fan={f} />{/each}</div>{/if}
       {#if scenes.length > 0}
-        <div class="seg scenes">{#each scenes as s (s.id)}<button class="chip" class:active={s.active} disabled={!store.online} onclick={() => store.recallScene(s.id)}><Icon name="scene" size="sm" />{s.name}</button>{/each}</div>
+        <div class="seg scenes">{#each scenes as s (s.id)}<SceneChip {s} />{/each}</div>
       {/if}
       {#if part === 'all' && thermos.length > 0}{@render climate()}{/if}
     </div>
@@ -107,6 +120,8 @@
   .climate { display: flex; flex-direction: column; gap: var(--s3); align-items: center; min-width: 0; }
   .rp:not(.two) .left, .rp:not(.two) .right { min-width: min(440px, 100%); }
   .lights { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; width: 100%; }
+  .allrow { display: flex; align-items: center; gap: var(--s2); }
+  .alln { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; }
   .fans { display: flex; flex-direction: column; gap: var(--s3); min-width: min(300px, 100%); }
   .scenes { justify-content: center; }
   /* narrow screens: the columns go under each other and never wider than the screen */

@@ -30,7 +30,7 @@
     : p.t === 'camera' ? (d.cameras.find((c) => c.id === p.id)?.name ?? 'Camera')
     : p.t === 'weather' ? 'Weather'
     : p.t === 'favourites' ? 'Favourites'
-    : p.t === 'scenes' ? 'Scenes and favourites' : p.t === 'zones' ? 'Audio zones' : 'Library');
+    : p.t === 'scenes' ? 'Scenes and actions' : p.t === 'zones' ? 'Audio zones' : 'Library');
 
   // Modal behaviour: focus moves into the dialog, the rest of the shell is inert, Tab stays inside, and focus returns to the opener on close.
   let scrim = $state<HTMLDivElement>();

@@ -57,7 +57,7 @@ Quick actions you pin: a **scene**, a **light** (tap toggles), a room's **all li
 
 Other addresses: `#/room/<id>` opens that room's popup over Home (closing it returns to `#/home`); `#/home?floor=<id>` opens the plan on that floor; the old `#/floorplan` still works and means Home.
 
-The top right corner has two round buttons: **Scenes** (every scene, grouped by room; tap one to recall it) and **Status**. A red badge on Status means the host is not reachable; a banner then says that controls are paused until it is back.
+The top right corner has two round buttons: **Scenes** (whole-house buttons, your favourites, then every scene, script and button: the ones without a room under **House**, the others by room; tap one to run it, twice if it asks to confirm) and **Status**. A red badge on Status means the host is not reachable; a banner then says that controls are paused until it is back.
 
 The sidebar (tablet) also shows the time and date, a Now playing button when something is playing or paused, the weather chip and the current temperature of up to four thermostats. The Security item marks armed, arming and triggered states with distinct shapes as well as colour and announces the state to screen readers. Modal popups move and trap keyboard focus, restore it on close, and close on Escape or browser Back.
 
@@ -83,7 +83,7 @@ The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a
 
 ## Home: Rooms list
 
-On phones, and on a foldable when you pick **Rooms**, Home is a list: what is playing (with its buttons and volume), the room you last controlled from this device (its lights as compact pills: tap toggles, hold for the dimmer popup; then the setpoint and scenes), your favourites, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"). The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
+On phones, and on a foldable when you pick **Rooms**, Home is a list: the whole-house buttons (lights off, media off, lock all, open and close shades; only those with something to do, with live counts), what is playing (with its buttons and volume), the room you last controlled from this device (its lights as compact pills: tap toggles, hold for the dimmer popup; then the setpoint and scenes), your favourites, then one card per room with how many lights are on, the temperature, and what is playing. Tap a card for the room popup; the power button on a card turns all its lights off. With several floors the cards sit under floor headings (highest level first, rooms that are not on the plan under "Other"), each with a **Lights off** button while a light is on there. The **Rooms | Plan** switch in the header changes the view; the choice is remembered for that layout. The tablet layout has no switch and always shows the plan.
 
 ## Weather
 

@@ -1,6 +1,6 @@
 // Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
 // Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
-// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, scene.recall,
+// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, scene.recall, group.run,
 // player.transport, media.power and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2] || 8095);
 const fixture = path.resolve(process.argv[3] || path.join(here, 'fixtures', 'three-floors'));
 const names = ['Living Room', 'Kitchen', 'Office', 'Bedroom', 'Bathroom', 'Loft', 'Guest Room', 'Study', 'Rec Room', 'Laundry', 'Garden Shed'];
-const rooms = names.map((name, i) => ({ id: i + 1, name }));
+const rooms = names.map((name, i) => ({ id: i + 11, name }));   // not 1: that is the host's room for devices without an area
 const roomId = (n) => rooms.find((r) => r.name === n).id;
 const lightDefs = [['Living Room Lights', 'Living Room', 1], ['Kitchen Pendant', 'Kitchen', 0], ['Office Lamp', 'Office', 0], ['Bedroom Lamp', 'Bedroom', 0], ['Bathroom Light', 'Bathroom', 0],
   ['Loft Lamp', 'Loft', 1], ['Guest Room Light', 'Guest Room', 0], ['Study Lamp', 'Study', 0], ['Rec Room Lights', 'Rec Room', 0], ['Laundry Light', 'Laundry', 0], ['Shed Light', 'Garden Shed', 0]];
@@ -20,6 +20,8 @@ const extraLights = [['Plug-In Outlet Switch', 'Living Room', 0], ['Dining Table
   ['Under Cabinet', 'Kitchen', 1], ['Island Pendants', 'Kitchen', 1], ['Sink Spot', 'Kitchen', 0], ['Hallway Strip', 'Kitchen', 0], ['Desk Strip', 'Office', 1], ['Bookshelf', 'Office', 0], ['Bedside Left', 'Bedroom', 0], ['Bedside Right', 'Bedroom', 1], ['Mirror', 'Bathroom', 0]];
 const lights = [...lightDefs, ...extraLights].map(([name, room, on], i) => ({ id: 100 + i, name, roomId: roomId(room), level: on ? 0.8 : 0, on: !!on, online: true }));
 const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0 }));
+// quick actions (v1.21): a script that asks for confirmation and runs for 4 s, and a button; both without a room
+scenes.push({ id: 320, name: 'Close Up The House', roomId: 0, type: 'script', active: false, confirm: true, running: false }, { id: 321, name: 'Doorbell Chime', roomId: 0, type: 'button', active: false, confirm: false, running: false });
 const srcs = [{ id: 1, name: 'Living Room Plexamp', playerId: 'plex-1' }, { id: 2, name: 'Radio' }];
 const media = [['Living Room Speaker', 'Living Room'], ['Kitchen Speaker', 'Kitchen']].map(([name, room], i) => ({ id: 400 + i, roomId: roomId(room), name, power: i === 0 ? 'on' : 'off', sourceId: i === 0 ? 1 : 0, volume: 0.35, muted: false, volumeControl: 'discrete', canMute: true, sources: srcs, groupId: '' }));
 // An audio+video room (TV with an Android TV remote on its screensaver, plus a speaker, nothing playing): the Watch / Listen chooser and the remote.
@@ -75,6 +77,31 @@ function setLight(id, on, level) {
   l.on = on; l.level = on ? (level ?? (l.level || 1)) : 0;
   broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [{ k: 'light', id, prop: 'on', value: l.on }, { k: 'light', id, prop: 'level', value: l.level }] });
 }
+// group.run (v1.22): the rules of the host's GroupActions.cs. FB_MOCK_FAIL=<name> makes that device fail.
+function groupRun(sock, c) {
+  const refuse = (message) => wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message }));
+  const all = c.scope?.all === true, ids = c.scope?.roomIds;
+  if (!all && !(Array.isArray(ids) && ids.length > 0)) return refuse('missing or invalid scope');
+  if (c.action === 'lightsOn' && all && c.confirm !== true) return refuse('turning all house lights on requires confirmation');
+  const here = (x) => x.online !== false && (all || ids.includes(x.roomId));
+  const set = (k, x, props) => { Object.assign(x, props); return Object.entries(props).map(([prop, value]) => ({ k, id: x.id, prop, value })); };
+  const seen = new Set(), once = (m) => { const g = m.groupId || 'id' + m.id; return !seen.has(g) && !!seen.add(g); };
+  const shades = () => covers.filter((x) => here(x) && !x.guarded);
+  const plan = {
+    lightsOff: () => ['light', lights.filter((l) => here(l) && l.on), () => ({ on: false, level: 0 })],
+    lightsOn: () => ['light', lights.filter((l) => here(l) && !l.on), () => ({ on: true, level: 1 })],
+    lightsLevel: () => ['light', lights.filter(here), () => ({ on: c.level > 0, level: c.level })],
+    shadesOpen: () => ['cover', shades(), () => ({ state: 'open', position: 100 })],
+    shadesClose: () => ['cover', shades(), () => ({ state: 'closed', position: 0 })],
+    mediaOff: () => ['media', media.filter((m) => here(m) && m.power === 'on' && once(m)), () => ({ power: 'off' })],
+    lockAll: () => ['lock', locks.filter((l) => here(l) && l.state !== 'locked' && l.state !== 'locking'), () => ({ state: 'locked' })],
+  }[c.action]?.();
+  if (!plan) return refuse('unknown group action ' + c.action);
+  const [k, targets, props] = plan, failed = targets.filter((x) => x.name === process.env.FB_MOCK_FAIL).map((x) => ({ k, id: x.id, name: x.name }));
+  const changes = targets.filter((x) => !failed.some((f) => f.id === x.id)).flatMap((x) => set(k, x, props(x)));
+  if (changes.length > 0) broadcast({ v: 1, type: 'delta', seq: ++seq, changes });
+  wsSend(sock, frame({ v: 1, type: 'groupResult', reqId: c.reqId, total: targets.length, ok: targets.length - failed.length, failed }));
+}
 const frames = new Map();   // HP1 uplink reassembly for long commands (floorplan.save)
 function onText(sock, text) {
   const m = /^HP1\|([^|]*)\|(\d+)\|(\d+)\|([\s\S]*)$/.exec(text);
@@ -101,6 +128,17 @@ function onText(sock, text) {
     Object.assign(p, { state: 'playing', title: src.name, artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, canNext: false, canPrev: false, sourceId: src.id, sourceIcon: src.icon });
     return broadcast({ v: 1, type: 'delta', changes: ['state', 'title', 'artist', 'album', 'artUrl', 'durationMs', 'canNext', 'canPrev', 'sourceId', 'sourceIcon'].map((k) => ch('player', p.id, k, p[k])) });
   }
+  if (c.cmd === 'scene.recall') {
+    const sc = scenes.find((s) => s.id === c.id), refuse = (message) => wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message }));
+    if (!sc) return refuse('unknown scene ' + c.id);
+    if (sc.confirm && c.confirm !== true) return refuse('this action requires confirmation');
+    if (sc.type === 'button') return;
+    if (sc.type === 'script') {
+      const run = (on) => { sc.running = on; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', sc.id, 'running', on)] }); };
+      run(true); setTimeout(() => run(false), 4000); return;
+    }
+  }
+  if (c.cmd === 'group.run') return groupRun(sock, c);
   if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
   if (c.cmd === 'player.transport') { const p = players.find((x) => x.id === c.player) ?? players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
   if (c.cmd === 'player.tvKey' || c.cmd === 'player.tvLaunch') { console.log('[mock] ' + c.cmd + ' ' + c.player + ' ' + (c.key ?? c.app)); return; }

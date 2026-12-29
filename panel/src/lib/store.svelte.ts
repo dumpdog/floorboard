@@ -2,7 +2,8 @@ import { BusClient } from './bus-client';
 import { BrowseController, type BrowseState } from './browse';
 import type { ZoneOp } from './zones';
 import { emptyModel, linkedPlayerId, lightsOnIds, sourceName, type ModelData } from './model';
-import type { CommandInput, HostState, MediaRoom, Player, TvKey } from './protocol';
+import type { CommandInput, GroupAction, GroupResultMsg, GroupScope, HostState, MediaRoom, Player, TvKey } from './protocol';
+import { groupResultText, needsConfirm, scopeKey } from './actions';
 import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
 import type { Transport } from './transport';
@@ -86,7 +87,7 @@ class Store {
     this.transport = transport;
     this.transportLabel = transport.label;
     this.bus = new BusClient(transport, this.data, {
-      online: (o) => { this.online = o; },
+      online: (o) => { this.online = o; if (!o) this.groupLost(); },
       message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
       floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
       panelDefaults: (d) => {
@@ -95,10 +96,12 @@ class Store {
         if (d.homeMode !== undefined) ui.setServerHomeMode(d.homeMode);
       },
       hostState: (h) => { this.hostState = h; },
+      groupResult: (m) => this.onGroupResult(m),
       error: (m, reqId) => {
         if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
-        this.errors = [new Date().toLocaleTimeString() + ' ' + m, ...this.errors].slice(0, 8);
+        this.logError(m);
+        if (this.onGroupError(m, reqId)) return;   // a refused group action: nothing was sent to a device
         if (!this.browser.onError(m, reqId) && !this.recent.onError(m, reqId)) this.bus?.hello(true);   // browse/play errors are shown on the Media page, they say nothing about the model
       },
       browse: (m) => { this.browser.onBrowse(m); this.recent.onBrowse(m); },
@@ -198,7 +201,62 @@ class Store {
     this.used(t);
     this.send({ cmd: 'climate.mode', id, mode });
   }
-  recallScene(id: number): void { this.used(this.data.scenes.find((x) => x.id === id)); this.send({ cmd: 'scene.recall', id }); }
+  private logError(m: string): void { this.errors = [new Date().toLocaleTimeString() + ' ' + m, ...this.errors].slice(0, 8); }
+
+  // ---- actions: scenes, scripts and buttons (v1.21), group actions (v1.22) ----
+  recallScene(id: number, confirm?: boolean, pin?: string): void {
+    this.used(this.data.scenes.find((x) => x.id === id));
+    this.send({ cmd: 'scene.recall', id, ...(confirm === undefined ? {} : { confirm }), ...(pin === undefined ? {} : { pin }) });
+  }
+  /** The action that waits for a second tap (it asks for confirmation). */
+  armedScene = $state<number | null>(null);
+  private armedAt = 0;
+  private armedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A tap on a scene or action, from any page. One that needs confirmation is only armed by the first tap and runs on a second one within 5 s. Returns true when it ran. */
+  tapScene(id: number): boolean {
+    const s = this.data.scenes.find((x) => x.id === id); if (!s) return false;
+    if (!needsConfirm(s)) { this.recallScene(id); return true; }
+    if (this.armedScene !== id) {
+      this.armedScene = id; this.armedAt = Date.now();
+      clearTimeout(this.armedTimer); this.armedTimer = setTimeout(() => { this.armedScene = null; }, 5000);
+      return false;
+    }
+    if (Date.now() - this.armedAt < 350) return false;   // a double tap is not a confirmation
+    clearTimeout(this.armedTimer); this.armedScene = null;
+    this.recallScene(id, true); return true;
+  }
+
+  /** The running or last group action, shown next to its buttons (`key` = scopeKey). Finished ones go away by themselves. */
+  group = $state<{ key: string; action: GroupAction; busy: boolean; text: string; bad: boolean } | null>(null);
+  private groupReq: string | null = null;
+  private groupTimer: ReturnType<typeof setTimeout> | undefined;
+  /** One action on every matching device of the house or of some rooms. The devices report back through deltas, the outcome lands in `group`. */
+  runGroup(action: GroupAction, scope: GroupScope, opts: { level?: number; confirm?: boolean } = {}): void {
+    if (!this.online || this.group?.busy) return;
+    const reqId = 'grp' + Date.now().toString(36) + (++this.reqSeq);
+    this.groupReq = reqId;
+    this.group = { key: scopeKey(scope), action, busy: true, text: 'Working...', bad: false };
+    clearTimeout(this.groupTimer);
+    this.groupTimer = setTimeout(() => this.endGroup('No answer from the host', true), 60_000);
+    this.send({ cmd: 'group.run', action, scope, reqId, ...opts });
+  }
+  private endGroup(text: string, bad: boolean): void {
+    this.groupReq = null; clearTimeout(this.groupTimer);
+    if (!this.group) return;
+    this.group = { ...this.group, busy: false, text, bad };
+    this.groupTimer = setTimeout(() => { this.group = null; }, bad ? 10_000 : 4000);
+  }
+  private onGroupResult(m: GroupResultMsg): void {
+    if (!this.group || this.groupReq === null || m.reqId !== this.groupReq) return;
+    const text = groupResultText(this.group.action, m), bad = m.failed.length > 0;
+    if (bad) this.logError(text);
+    this.endGroup(text, bad);
+  }
+  private onGroupError(message: string, reqId?: string): boolean {
+    if (this.groupReq === null || reqId !== this.groupReq) return false;
+    this.endGroup(message, true); return true;
+  }
+  private groupLost(): void { if (this.group?.busy) this.endGroup('Connection lost', true); }
   mediaPower(id: number, on: boolean): void {
     const m = this.data.media.find((x) => x.id === id);
     if (m) { m.power = on ? 'on' : 'off'; if (!on) this.stopPlayersOf(m); }
