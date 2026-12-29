@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const PORT = 18095;
+const PORT = Number(process.env.FB_CHECK_PORT) || 18095;   // set it to run checks side by side
 export const BASE = process.env.BASE || `http://localhost:${PORT}/`;
 export const OUT = fileURLToPath(new URL('./shots/', import.meta.url));   // git-ignored
 let browser, host;
+process.on('exit', () => host?.kill());   // also when a check throws
 let fails = 0;
 export const ok = (c, m) => { if (!c) fails++; console.log(c ? 'ok  ' : 'FAIL', m); };
 export async function launch(env = {}) {

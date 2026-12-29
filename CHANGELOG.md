@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Wall display mode** (panel only, per device, off by default)
+- **Clock screensaver:** after 1 to 15 idle minutes a dark clock with the date, and optionally the weather and what is playing, covers the panel and drifts a little against burn-in. The first touch or key only wakes the screen. It never covers an alarm that is triggered, arming or in its entry delay, nor an open keypad, lock or shade / garage door popup.
+- **Night dim:** a dark layer between two times you choose, lighter while the panel is in use and gone during an alarm. A browser cannot change the backlight itself.
+- **Settings lock:** the Status page and floor plan editing can ask for the host's action PIN. A convenience guard for guests and children, not strong security.
+
 **Quick actions and whole-house buttons** (STATE-BUS 1.21 and 1.22)
 - Home Assistant scripts and buttons can sit next to the scenes. Choose them in Admin, Home Assistant, **Quick actions**; none show until you do. A script shows a spinner while it runs, and actions marked **Confirm** ask for a second tap everywhere they appear.
 - Whole-house buttons at the top of the Rooms view and the Scenes popup: lights off, media off, lock all, open and close shades, with live counts. Garage doors, gates and doors never move with the shades, and there is no unlock-all. If a device fails, its name is shown.

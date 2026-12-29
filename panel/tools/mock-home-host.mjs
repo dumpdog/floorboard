@@ -74,7 +74,7 @@ function wsSend(sock, text) {
 const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
   ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
   : undefined;
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}), ...(process.env.FB_MOCK_PIN === '1' ? { hostState: { configured: true, adminEnabled: true, isSamplePlan: false, hasActionPin: true } } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;
@@ -141,6 +141,13 @@ function onText(sock, text) {
       const run = (on) => { sc.running = on; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', sc.id, 'running', on)] }); };
       run(true); setTimeout(() => run(false), 4000); return;
     }
+  }
+  if (c.cmd === 'pin.verify') return wsSend(sock, frame(c.pin === '1234' ? { v: 1, type: 'pinResult', reqId: c.reqId, ok: true } : { v: 1, type: 'error', reqId: c.reqId, message: c.pin ? 'wrong PIN' : 'PIN required' }));   // FB_MOCK_PIN=1
+  if (c.cmd === 'alarm.arm' || c.cmd === 'alarm.disarm') {   // any code; a few seconds of exit delay
+    const al = alarms.find((x) => x.id === c.id); if (!al) return;
+    const to = (state) => { al.state = state; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('alarm', al.id, 'state', state)] }); };
+    if (c.cmd === 'alarm.disarm') return to('disarmed');
+    to('arming'); setTimeout(() => { if (al.state === 'arming') to('armed_' + c.mode); }, 5000); return;
   }
   if (c.cmd === 'group.run') return groupRun(sock, c);
   if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
