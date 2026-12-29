@@ -3,6 +3,11 @@
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { native } from '../lib/native.svelte';
+  import SettingsPinGate from '../components/SettingsPinGate.svelte';
+  import Switch from '../components/Switch.svelte';
+  import Slider from '../components/Slider.svelte';
+  import { wall } from '../lib/wall.svelte';
+  import { DIM_MAX, DIM_MIN, IDLE_CHOICES, parseHHMM } from '../lib/wall-display';
   import FavouritesEditor from '../components/FavouritesEditor.svelte';
   import { favourites } from '../lib/favourites.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
@@ -37,11 +42,23 @@
   const app = typeof window === 'undefined' ? undefined : (window as unknown as { FloorboardApp?: { openSetup?: () => void; version?: () => string; isDebug?: () => boolean } }).FloorboardApp;
   const appInfo = (() => { try { return [app?.version?.(), app?.isDebug?.() ? 'debug' : ''].filter(Boolean).join(' ') } catch { return ''; } })();
 
+  const hasPin = $derived(store.hostState?.hasActionPin === true);
+  function setDimTime(e: Event, key: 'dimStart' | 'dimEnd'): void {
+    const el = e.currentTarget as HTMLInputElement;
+    if (parseHHMM(el.value) === null) el.value = wall.prefs[key]; else wall.set({ [key]: el.value });
+  }
+
   const d = $derived(store.data);
   const ago = $derived(store.lastMessageAt ? Math.max(0, Math.round((store.tick - store.lastMessageAt) / 1000)) + ' s ago' : 'never');
 </script>
 
 <div class="page-head"><h1>Status</h1></div>
+{#if wall.locked}
+<SettingsPinGate />
+{:else}
+{#if wall.prefs.lockSettings && hasPin}
+<div class="seg"><button class="btn" data-testid="lock-settings-now" onclick={() => (store.settingsUnlocked = false)}><Icon name="lock" />Lock settings now</button></div>
+{/if}
 <section class="card">
   <div class="card-title">Connection</div>
   <div class="kv">
@@ -128,6 +145,39 @@
   <div class="seg"><button class="btn" data-testid="status-edit-floorplan" onclick={editPlan}><Icon name="edit" />Edit floor plan</button></div>
 </section>
 
+{#snippet toggle(label: string, checked: boolean, onchange: () => void, disabled = false)}
+  <div class="wrow"><span class="grow">{label}</span><Switch {label} {checked} {onchange} {disabled} /></div>
+{/snippet}
+<section class="card" data-testid="wall-card">
+  <div class="card-title">Wall display</div>
+  <div class="hint small">For a panel that is always on. Kept on this device. The first touch only wakes the screen, and the clock never covers an alarm that needs attention or an open keypad, lock or garage door.</div>
+  {@render toggle('Clock screensaver', wall.prefs.enabled, () => wall.set({ enabled: !wall.prefs.enabled }))}
+  {#if wall.prefs.enabled}
+    <div class="hint small">Start after</div>
+    <div class="seg" role="group" aria-label="Start the screensaver after">
+      {#each IDLE_CHOICES as m (m)}<button class="chip" data-testid="wall-idle-{m}" class:active={wall.prefs.idleMinutes === m} aria-pressed={wall.prefs.idleMinutes === m} onclick={() => wall.set({ idleMinutes: m })}>{m} min</button>{/each}
+    </div>
+  {/if}
+  {@render toggle('Show weather', wall.prefs.showWeather, () => wall.set({ showWeather: !wall.prefs.showWeather }))}
+  {@render toggle('Show now playing', wall.prefs.showMedia, () => wall.set({ showMedia: !wall.prefs.showMedia }))}
+  <div class="seg"><button class="btn" data-testid="wall-preview" disabled={wall.blocked} onclick={() => wall.show()}><Icon name="clock" />Preview screensaver</button></div>
+
+  <div class="card-title">Night dim</div>
+  <div class="hint small">A browser cannot change the screen's backlight, so this lays a dark layer over the panel. It is lighter while you use the panel and goes away during an alarm.</div>
+  {@render toggle('Dim at night', wall.prefs.dimEnabled, () => wall.set({ dimEnabled: !wall.prefs.dimEnabled }))}
+  {#if wall.prefs.dimEnabled}
+    <div class="times">
+      <label>From <input type="time" data-testid="wall-dim-start" value={wall.prefs.dimStart} onchange={(e) => setDimTime(e, 'dimStart')} /></label>
+      <label>To <input type="time" data-testid="wall-dim-end" value={wall.prefs.dimEnd} onchange={(e) => setDimTime(e, 'dimEnd')} /></label>
+    </div>
+    <div class="wrow"><span>Dim level</span><Slider label="Dim level" value={(wall.prefs.dimOpacity - DIM_MIN) / (DIM_MAX - DIM_MIN)} onchange={(v, final) => wall.set({ dimOpacity: Math.round((DIM_MIN + v * (DIM_MAX - DIM_MIN)) * 100) / 100 }, final)} /><span class="pct">{Math.round(wall.prefs.dimOpacity * 100)}%</span></div>
+  {/if}
+
+  <div class="card-title">Settings lock</div>
+  {@render toggle('Lock settings behind the action PIN', wall.prefs.lockSettings, () => wall.set({ lockSettings: !wall.prefs.lockSettings }), !hasPin && !wall.prefs.lockSettings)}
+  <div class="hint small" data-testid="wall-lock-note">{#if !hasPin}No action PIN is set on the host, so there is nothing to lock with. Set one in Admin first. {/if}Covers this page and floor plan editing. They lock again when the screensaver starts and after 10 minutes without a touch. This keeps guests and children out of the settings; it is not strong security, because anyone who can clear this browser's data can remove it.</div>
+</section>
+
 <section class="card" data-testid="favourites-card">
   <div class="card-title">Favourites</div>
   <div class="hint small">Quick actions for the bar of the tablet layouts and the Home page on phones. Kept on this device ({favourites.list.length} chosen).</div>
@@ -146,3 +196,12 @@
   <div class="card-title">Recent errors and notes</div>
   <div class="log">{#if store.errors.length === 0 && store.notes.length === 0}Nothing to report.{:else}{[...store.errors, ...store.notes].join('\n')}{/if}</div>
 </section>
+{/if}
+
+<style>
+  .wrow { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
+  .pct { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+  .times { display: flex; flex-wrap: wrap; gap: var(--s4); }
+  .times label { display: flex; align-items: center; gap: var(--s2); }
+  .times input { min-height: 48px; padding: 0 12px; border: 0; border-radius: var(--r-btn); background: var(--input); color: var(--ink); font: inherit; }
+</style>

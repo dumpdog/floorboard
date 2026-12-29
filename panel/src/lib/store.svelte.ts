@@ -84,6 +84,27 @@ class Store {
     return done;
   }
 
+  // ---- action PIN check (the lock of the settings, lib/wall.svelte.ts) ----
+  /** The settings were opened with the action PIN. For this page load only; locks again when the screensaver starts, after 10 idle minutes or by hand. */
+  settingsUnlocked = $state(false);
+  private pinWaits = new Map<string, (error: string | null) => void>();
+  /** Ask the host whether this is the action PIN. Rejects with the host's message (wrong PIN, too many attempts). The PIN is sent once and not kept. */
+  verifyPin(pin: string): Promise<void> {
+    if (!this.online) return Promise.reject(new Error('Not connected to the host'));
+    const reqId = 'pin' + Date.now().toString(36) + (++this.reqSeq);
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => this.pinDone(reqId, 'No answer from the host'), 10_000);
+      this.pinWaits.set(reqId, (error) => { clearTimeout(timer); if (error === null) resolve(); else reject(new Error(error)); });
+      this.send({ cmd: 'pin.verify', pin, reqId });
+    });
+  }
+  /** False when the answer belongs to no waiting check. */
+  private pinDone(reqId: string | undefined, error: string | null): boolean {
+    const done = reqId === undefined ? undefined : this.pinWaits.get(reqId);
+    if (!done) return false;
+    this.pinWaits.delete(reqId!); done(error); return true;
+  }
+
   // ---- locks (v1.18): no optimistic change, the lock's own state is the only truth ----
   /** The last request per lock id: pending, or failed with a message; absent when there is nothing to say. */
   lockOps: Record<number, LockOp> = $state({});
@@ -103,7 +124,7 @@ class Store {
     this.transport = transport;
     this.transportLabel = transport.label;
     this.bus = new BusClient(transport, this.data, {
-      online: (o) => { this.online = o; if (!o) this.groupLost(); },
+      online: (o) => { this.online = o; if (!o) { this.groupLost(); for (const id of [...this.pinWaits.keys()]) this.pinDone(id, 'Connection lost'); } },
       message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); else if (c.k === 'cover' && c.prop === 'state' && typeof c.id === 'number') this.coverReq.onAlarmChange(c.id); for (const id of this.lockReq.ids()) { const l = this.data.locks.find((x) => x.id === id); if (l) this.lockReq.onState(id, l.state); } this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
       floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
       panelDefaults: (d) => {
@@ -113,10 +134,12 @@ class Store {
       },
       hostState: (h) => { this.hostState = h; },
       groupResult: (m) => this.onGroupResult(m),
+      pinResult: (m) => { this.pinDone(m.reqId, m.ok ? null : 'wrong PIN'); },
       error: (m, reqId) => {
         if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
         if (this.lockReq.onError(m, reqId)) return;   // lock/unlock failure: the lock popup shows it
         if (this.coverReq.onError(m, reqId)) return;   // a refused garage door or gate: the popup shows it inline
+        if (this.pinDone(reqId, m)) return;   // a refused PIN: the settings lock shows it
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
         this.logError(m);
         if (this.onGroupError(m, reqId)) return;   // a refused group action: nothing was sent to a device

@@ -16,7 +16,8 @@ const cases = [
   ['laptop', { w: 669, h: 951, sa: { t: 60, b: 80 }, fold: laptop }],
   ['iphone', { w: 393, h: 852, sa: { t: 59, b: 90 } }],
 ];
-for (const [name, o] of cases) {
+const only = process.argv.slice(2);   // names of cases to run (default all); with FB_CHECK_PORT the parts can run side by side
+for (const [name, o] of cases.filter(([n]) => only.length === 0 || only.includes(n))) {
   const s = await open({ ...o, native: true });
   const check = async (what) => {
     await s.page.waitForTimeout(600); await snap(s.page, `${name}-${what}`);

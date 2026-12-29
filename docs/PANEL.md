@@ -156,9 +156,19 @@ Run the panel full screen, without the browser's toolbars (they take space and f
 
 ## Status page
 
-Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Style: **Glass** or **Studio**, **Dark** or **Light** color mode, **Use server default** when overriding host defaults, **iOS navigation** inside the native iOS app to switch per device between **Native iOS** and **Studio rail** / **Panel navigation**, and **Low-power mode**: Automatic, Always on, Always off) and recent errors.
+Connection (host online, transport, message counter, a model summary and **Refresh from host**), Appearance (Style: **Glass** or **Studio**, **Dark** or **Light** color mode, **Use server default** when overriding host defaults, **iOS navigation** inside the native iOS app to switch per device between **Native iOS** and **Studio rail** / **Panel navigation**, and **Low-power mode**: Automatic, Always on, Always off), [Wall display](#wall-display) and recent errors.
 
 **Low-power mode** removes the blur behind popups and all animation (floor slides, bounces, pulsing sensors) and refreshes camera pictures every 10 s instead of 2 s. Automatic follows the browser's reduced-motion setting.
+
+## Wall display
+
+For a tablet that is always on. Everything is on the Status page under **Wall display**, kept per device and off by default.
+
+- **Clock screensaver**: after 1, 2, 5, 10 or 15 minutes without a touch or key, a dark full-screen clock with the date, and if you like the current weather and what is playing. The clock moves a little every minute against burn-in (not in low-power mode). **Preview screensaver** shows it at once.
+  - The first touch, click or key only wakes the screen; it never reaches the button underneath.
+  - It does not start, and goes away at once, while an alarm is triggered, arming, disarming or in its entry delay, and while a keypad, lock, or shade / garage door popup is open.
+- **Night dim**: a dark layer over the panel between two times (22:00 to 07:00 at first; the end may be on the next day; equal times mean never). Full level behind the screensaver, 60% of it while you use the panel, none while an alarm needs attention. It works without the screensaver too. A browser cannot change the screen's backlight, so lower that on the tablet itself if you can.
+- **Settings lock**: the Status page and floor plan editing ask for the host's action PIN (set in Admin). Wrong tries count towards the host's limit. They lock again when the screensaver starts (the preview too), after 10 minutes without a touch, on a reload, or with **Lock settings now**; an unfinished floor plan edit stays as a draft. Without an action PIN on the host the lock does nothing. It keeps guests and children out, but it is not strong security: clearing the browser's data removes it, and the Admin page has its own sign-in.
 
 ## Addresses and settings kept in the browser
 
@@ -183,6 +193,7 @@ Connection (host online, transport, message counter, a model summary and **Refre
 | `fb_favourites` | favourite quick actions in order: `[{"k":"scene","id":12},{"k":"house","action":"lightsOff"}]` (`k`: `scene`, `light`, `roomoff`, `media`, `fan`, `cover`, `lock`, `thermostat`, `switch` with an `id`; `house` with an `action`: `lightsOff`, `mediaOff`, `lockAll`, `shadesOpen`, `shadesClose`). Items of an unknown kind are skipped, the rest is kept |
 | `fb_devices_filter` | the last filter picked on the Devices page, for example `locks` |
 | `fb_weather` | weather options: `{"entity":"<name>","show":"both"}` |
+| `fb_wall_display` | wall display options: screensaver, night dim and settings lock (never the PIN) |
 | `fb_last_room` | id of the room last controlled from this device (Home shows it under the media) |
 | `fb_modes` | last mode used per thermostat, shown on its mode button while it is off |
 | `hp_floorplan` | the unsaved floor plan draft from edit mode |

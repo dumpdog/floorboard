@@ -75,7 +75,7 @@ Fixtures (`panel/tools/fixtures/`): `openings` (a plan with doors and windows pl
 ```sh
 cd panel && npm run build
 cd tools/duo-check && npm install && npm run setup   # once: Playwright and its Chromium
-npm test                                             # layout, bridge and touch; about 4 minutes
+npm test                                             # layout, bridge, touch and wall; about 4 minutes
 ```
 
 | Script | Checks |
@@ -83,6 +83,9 @@ npm test                                             # layout, bridge and touch;
 | `layout.mjs` | every page in eight sizes and poses: nothing off screen, under the bars or on the fold; 44 px hit targets. Screenshots in `shots/` (git-ignored) |
 | `bridge.mjs` | messages to and from the app; room, popup and search text survive folding and rotating |
 | `touch.mjs` | swipes over sliders and dials scroll without changing anything; drags, taps, the mode menu and the last used room work. It changes values, so it only runs against its own mock |
+| `wall.mjs` | wall display: the wake tap does not reach the panel, an alarm ends the screensaver, night dim, the settings lock. Needs its own mock |
+
+Each run starts its mock on port 18095; set `FB_CHECK_PORT` to run several side by side. `node layout.mjs book laptop` runs only those cases.
 
 `BASE=http://<host>:8095/ node layout.mjs` looks at a real server; it only opens pages. Chromium is not WebKit: a pass here does not replace a look at the phone.
 

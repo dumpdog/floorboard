@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Wall display mode** (panel only, per device, off by default)
+- **Clock screensaver:** after 1 to 15 idle minutes a dark clock with the date, and optionally the weather and what is playing, covers the panel and drifts a little against burn-in. The first touch or key only wakes the screen. It never covers an alarm that is triggered, arming or in its entry delay, nor an open keypad, lock or shade / garage door popup.
+- **Night dim:** a dark layer between two times you choose, lighter while the panel is in use and gone during an alarm. A browser cannot change the backlight itself.
+- **Settings lock:** the Status page and floor plan editing can ask for the host's action PIN. A convenience guard for guests and children, not strong security.
+
 **Device filters and more favourites** (panel only)
 - The Devices page has filter chips with counts for the kinds of device the home has. The choice is remembered per device, and `#/devices?type=locks` links straight to one kind. Switches show there too, one tap to toggle.
 - Favourites can now also be fans, switches, shades and garage doors, locks, thermostats, and whole-house actions (all lights off, all media off, lock all, open or close all shades). Chips show the live state; locks, covers and thermostats only open their controls, so a tap never unlocks or opens a door.

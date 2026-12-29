@@ -3,6 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { wall } from '../lib/wall.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
   import FloorPlanView from '../lib/floorplan/FloorPlanView.svelte';
   import FloorIndicator from '../lib/floorplan/FloorIndicator.svelte';
@@ -42,7 +43,10 @@
   let labelTimer: ReturnType<typeof setTimeout> | null = null;
   onMount(() => { void floorplan.load(); });
 
-  function setEditing(on: boolean) { floorplan.editing = on; ui.close(); selDev = null; selShape = null; note = ''; }
+  function setEditing(on: boolean) {
+    if (on && wall.locked) { store.go({ page: 'status' }); return; }   // editing is behind the settings lock: ask for the PIN there
+    floorplan.editing = on; ui.close(); selDev = null; selShape = null; note = '';
+  }
   $effect(() => { void floorplan.editing; selDev = null; selShape = null; note = ''; });
 
   /** Switch floor (indicator tap, swipe, keys, deep link): clears the selection and shows the floor name for 1.2 s. */

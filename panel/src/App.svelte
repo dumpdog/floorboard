@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { fade } from 'svelte/transition';
   import Sidebar from './components/Sidebar.svelte';
   import BottomNav from './components/BottomNav.svelte';
   import PhoneBar from './components/PhoneBar.svelte';
@@ -20,9 +21,13 @@
   import RoomsHome from './screens/RoomsHome.svelte';
   import FavouritesRow from './components/FavouritesRow.svelte';
   import WelcomeSetup from './components/WelcomeSetup.svelte';
+  import WallScreensaver from './components/WallScreensaver.svelte';
   import { store } from './lib/store.svelte';
   import { ui } from './lib/ui.svelte';
   import { favourites } from './lib/favourites.svelte';
+  import { wall } from './lib/wall.svelte';
+  import { dimLevel, shouldBlockScreensaver } from './lib/wall-display';
+  import { floorplan } from './lib/floorplan/floorplan.svelte';
   import { native, foldBox } from './lib/native.svelte';
   import { usesBottomNav } from './lib/formfactor';
   import { idlePanelContent, planSidePanels } from './lib/layout';
@@ -84,6 +89,24 @@
     if (e.state?.fbPopup) { if (ui.popup === null) history.back(); }   // a left-over entry of a popup that is already closed
     else if (pushed) { pushed = false; ui.close(); }
   }
+
+  // Wall display (per device, off by default): the idle timer, the clock screensaver and the night dim.
+  const watching = $derived(wall.watching);
+  $effect(() => {
+    if (!watching) return;
+    wall.noteInput();
+    const note = () => wall.noteInput(), types = ['pointerdown', 'keydown', 'wheel', 'touchstart'], opts = { capture: true, passive: true };
+    for (const t of types) window.addEventListener(t, note, opts);
+    return () => { for (const t of types) window.removeEventListener(t, note, opts); };
+  });
+  $effect(() => { if (watching) { const t = store.tick; untrack(() => wall.step(t)); } });
+  const asleep = $derived(wall.active && !wall.blocked);
+  $effect(() => { if (wall.active && wall.blocked) untrack(() => wall.wake()); });
+  // the iOS app's own tab bar and toolbar never reach the page as touches, only as a new page or popup
+  $effect(() => { void store.route; void ui.popup; untrack(() => wall.wake()); });
+  // the draft of an open floor plan edit is kept in the browser, so locking loses nothing
+  $effect(() => { if (wall.locked && floorplan.editing) floorplan.editing = false; });
+  const dim = $derived(shouldBlockScreensaver(store.data.alarms, null) ? 0 : dimLevel(wall.prefs, new Date(store.tick), asleep));
 
   // Glass pages without a visible title still get one heading for screen readers (the Studio header and the phone bar have their own).
   const PAGE_NAMES: Record<string, string> = { home: 'Home', room: 'Home', floorplan: 'Home', devices: 'Devices', media: 'Media', climate: 'Climate', security: 'Security', status: 'Status' };
@@ -166,3 +189,11 @@
     <PopupHost />
   </div>
 {/if}
+
+{#if asleep}<WallScreensaver prefs={wall.prefs} onwake={() => wall.wake()} />{/if}
+{#if dim > 0}<div class="night-dim" style="opacity: {dim}" aria-hidden="true" data-testid="night-dim" transition:fade={{ duration: ui.lowPower ? 0 : 1200 }}></div>{/if}
+
+<style>
+  /* above everything, the screensaver too; never takes a touch */
+  .night-dim { position: fixed; inset: 0; z-index: 210; background: #000; pointer-events: none; transition: opacity 1.2s ease; }
+</style>
