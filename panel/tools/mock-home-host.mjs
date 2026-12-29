@@ -1,6 +1,6 @@
 // Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
 // Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
-// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, scene.recall,
+// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, lock.*, scene.recall,
 // player.transport, media.power and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -47,6 +47,8 @@ const fans = [{ ...fanBase, id: 800, name: 'Ceiling Fan', roomId: roomId('Bedroo
 const locks = [
   { id: 900, name: 'Front Door', roomId: roomId('Kitchen'), online: true, state: 'locked', canUnlock: true, needsPin: false, codeFormat: '', battery: 92, changedBy: 'Keypad' },
   { id: 901, name: 'Back Door', roomId: roomId('Living Room'), online: true, state: 'jammed', canUnlock: true, needsPin: false, codeFormat: '', battery: 18, changedBy: 'Manual' },
+  { id: 902, name: 'Side Gate', roomId: roomId('Garden Shed'), online: true, state: 'locked', canUnlock: true, needsPin: true, codeFormat: 'number', battery: null, changedBy: null },   // PIN 1234
+  { id: 903, name: 'Cellar Door', roomId: roomId('Laundry'), online: true, state: 'unlocked', canUnlock: false, needsPin: false, codeFormat: '', battery: 55, changedBy: null },
 ];
 const covers = [
   { id: 950, name: 'Living Room Shade', roomId: roomId('Living Room'), online: true, deviceClass: 'shade', state: 'open', position: 75, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: false, guarded: false, canOpenAccess: false, needsPin: false },
@@ -126,6 +128,18 @@ function onText(sock, text) {
     const heat = t.setpointHeat ?? t.setpoint, cool = t.setpointCool ?? t.setpoint, both = t.mode === 'auto';   // a simple thermostat: runs until the target is reached
     set.action = t.action = t.mode === 'off' ? 'off' : t.mode === 'fan' ? 'fan' : t.mode === 'dry' ? 'drying' : (t.mode === 'heat' || both) && t.currentTemp < heat ? 'heating' : (t.mode === 'cool' || both) && t.currentTemp > cool ? 'cooling' : 'idle';
     return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries(set).map(([k, v]) => ch('thermostat', t.id, k, v)) });
+  }
+  if (c.cmd === 'lock.lock' || c.cmd === 'lock.unlock') {   // like a real lock: a moment of locking/unlocking, then the new state. Env FB_MOCK_LOCK=stuck never gets there (the panel times out).
+    const l = locks.find((x) => x.id === c.id), fail = (message) => wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message }));
+    if (!l) return fail('unknown lock ' + c.id);
+    const un = c.cmd === 'lock.unlock';
+    if (un && !l.canUnlock) return fail('unlocking from the panel is disabled (security.allowUnlock is false)');
+    if (un && c.confirm !== true) return fail('unlocking requires confirmation');
+    if (un && l.needsPin && c.pin !== '1234') return fail(c.pin ? 'wrong PIN' : 'PIN required');
+    const set = (state, by) => { l.state = state; const changes = [ch('lock', l.id, 'state', state)]; if (by) { l.changedBy = by; changes.push(ch('lock', l.id, 'changedBy', by)); } broadcast({ v: 1, type: 'delta', seq: ++seq, changes }); };
+    set(un ? 'unlocking' : 'locking');
+    if (process.env.FB_MOCK_LOCK !== 'stuck') setTimeout(() => set(un ? 'unlocked' : 'locked', 'Panel'), 1200);
+    return;
   }
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);

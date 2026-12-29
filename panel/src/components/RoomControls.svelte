@@ -2,16 +2,18 @@
   import Icon from './Icon.svelte';
   import Dial from './Dial.svelte';
   import FanControl from './FanControl.svelte';
+  import LockTile from './LockTile.svelte';
   import MediaRoomCard from './MediaRoomCard.svelte';
   import LightPill from '../popups/LightPill.svelte';
   import { store } from '../lib/store.svelte';
   import { untrack } from 'svelte';
-  import { avChoices, isAvRoom, preferredMedia, roomFans, roomInUse, roomLights, roomMedia, roomScenes, roomThermostats, showAvChooser } from '../lib/model';
+  import { avChoices, isAvRoom, preferredMedia, roomFans, roomInUse, roomLights, roomLocks, roomMedia, roomScenes, roomThermostats, showAvChooser } from '../lib/model';
   // The controls of one room: media first, then light sliders and scenes, then the thermostat. Wide popups put media in a left column; the tablet side panels show one or both parts.
   let { roomId, part = 'all', stacked = false }: { roomId: number; part?: 'all' | 'left' | 'right'; stacked?: boolean } = $props();
   const d = $derived(store.data);
   const lights = $derived(roomLights(d, roomId));
   const fans = $derived(roomFans(d, roomId));
+  const locks = $derived(roomLocks(d, roomId));
   const scenes = $derived(roomScenes(d, roomId));
   const media = $derived(roomMedia(d, roomId));
   const thermos = $derived(roomThermostats(d, roomId));
@@ -48,7 +50,7 @@
   let tsel = $state(0);
   const thermo = $derived(thermos[Math.min(tsel, thermos.length - 1)]);
   // Order of priority: media, then lights and scenes, then climate. In the split tablet layout climate sits under media on the left panel.
-  const hasRight = $derived(lights.length > 0 || fans.length > 0 || scenes.length > 0);
+  const hasRight = $derived(lights.length > 0 || fans.length > 0 || locks.length > 0 || scenes.length > 0);
   const showLeft = $derived(part !== 'right' && (media.length > 0 || (part === 'left' && thermos.length > 0)));
   const showRight = $derived(part !== 'left' && (hasRight || (part === 'all' && thermos.length > 0)));
   const empty = $derived(!hasRight && media.length === 0 && thermos.length === 0);
@@ -82,6 +84,7 @@
     <div class="right">
       {#if lights.length > 0}<div class="lights">{#each lights as l (l.id)}<LightPill {l} />{/each}</div>{/if}
       {#if fans.length > 0}<div class="fans">{#each fans as f (f.id)}<FanControl fan={f} />{/each}</div>{/if}
+      {#if locks.length > 0}<div class="locks">{#each locks as l (l.id)}<LockTile lock={l} />{/each}</div>{/if}
       {#if scenes.length > 0}
         <div class="seg scenes">{#each scenes as s (s.id)}<button class="chip" class:active={s.active} disabled={!store.online} onclick={() => store.recallScene(s.id)}><Icon name="scene" size="sm" />{s.name}</button>{/each}</div>
       {/if}
@@ -108,6 +111,7 @@
   .rp:not(.two) .left, .rp:not(.two) .right { min-width: min(440px, 100%); }
   .lights { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; width: 100%; }
   .fans { display: flex; flex-direction: column; gap: var(--s3); min-width: min(300px, 100%); }
+  .locks { display: flex; flex-direction: column; gap: var(--s2); width: 100%; }
   .scenes { justify-content: center; }
   /* narrow screens: the columns go under each other and never wider than the screen */
   @media (max-width: 680px) {

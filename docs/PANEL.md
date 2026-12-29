@@ -49,10 +49,10 @@ Quick actions you pin: a **scene**, a **light** (tap toggles), a room's **all li
 | Page | Address | What it shows |
 |---|---|---|
 | Home | `#/home` | the floor plan, or on phones the Rooms list; see below |
-| Devices | `#/devices` | a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), fans (tap to open fan + linked light controls), thermostats and media rooms (tap to open), scenes (tap to recall) |
+| Devices | `#/devices` | a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), fans (tap to open fan + linked light controls), door locks (tap to open), thermostats and media rooms (tap to open), scenes (tap to recall) |
 | Media | `#/media` | players, now playing, the music library: see [Media](#media) |
 | Climate | `#/climate` | one thermostat dial per thermostat. In the navigation only when the host reports a thermostat |
-| Security | `#/security` | alarm, cameras, the floor plan with doors and windows, sensors: [SECURITY.md](SECURITY.md) |
+| Security | `#/security` | alarm, door locks, cameras, the floor plan with doors and windows, sensors: [SECURITY.md](SECURITY.md) |
 | Status | `#/status` | opened with the round Status button in the top right corner (not in the navigation) |
 
 Other addresses: `#/room/<id>` opens that room's popup over Home (closing it returns to `#/home`); `#/home?floor=<id>` opens the plan on that floor; the old `#/floorplan` still works and means Home.

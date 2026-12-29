@@ -21,6 +21,7 @@ no new device integrations. The bus details are in [STATE-BUS.md](STATE-BUS.md) 
 |---|---|
 | `camera.*` | camera: snapshot and live MJPEG through the host |
 | `alarm_control_panel.*` | alarm: state, the arm modes the panel supports, arm / disarm with the keypad code |
+| `lock.*` | door lock: state, battery, who changed it; lock, and unlock when allowed |
 | `binary_sensor.*` with a security device class (door, window, garage_door, opening, motion, occupancy, presence, smoke, gas, carbon_monoxide, moisture, tamper, vibration, safety, sound) | zone sensor |
 
 Disabled and hidden entities are skipped, and `ha.exclude` globs apply (`camera.*_low`, `binary_sensor.*_tamper`).
@@ -34,6 +35,7 @@ Between the cameras and the sensor list the Security tab shows the floor plan wi
 
 - **Alarm card**: the state in words (Disarmed, Armed away, Arming, Entry delay, Alarm triggered...), who changed it when the panel reports that, a **Disarm** button while armed, arming, in entry delay or triggered, and one button per arm mode the alarm supports, in the order Away, Home, Night, Vacation, Bypass. A panel that needs a code opens a keypad (up to 12 characters, digits only when the panel's code format is `number`); the code is sent with the command and cleared at once. Wrong codes and refusals show under the card.
 - **Cameras**: a grid of snapshots, refreshed every 2 s while the tab is visible (every 10 s in low-power mode, not at all while the page is hidden). Tap a camera for its live view, which opens an MJPEG stream through the host and closes it when you leave.
+- **Locks**: one tile per lock; a tap opens its popup and never locks or unlocks by itself. **Lock** is one tap. To unlock, hold the button for a second, or use **Unlock…** and **Confirm unlock** (keyboard, screen reader). The popup asks for the lock's code or the action PIN when they are needed. The state shown is always the one the lock reported; without a confirmation in 10 seconds the popup says so.
 - **Floor plan** and **Sensors**: as described above; the sensor list shows active (open, motion) sensors first, then quiet ones, then offline ones.
 - The Security item in the navigation shows a dot when an alarm is armed, arming or triggered (red when triggered).
 - With nothing to show the tab explains how to add cameras, an alarm and sensors in Home Assistant.
@@ -41,10 +43,11 @@ Between the cameras and the sensor list the Security tab shows the floor plan wi
 ## Config
 
 ```json
-"security": { "allowArm": true, "allowDisarm": true }
+"security": { "allowArm": true, "allowDisarm": true, "allowUnlock": false }
 ```
 
 Set `allowDisarm` to `false` to make the panel unable to disarm (it can still show state and arm). `allowArm: false` blocks arming too.
+Unlocking doors is off until you set `allowUnlock` to `true` (admin page, Security); set an action PIN there as well if the panel hangs where guests can reach it.
 The host refuses the command before it talks to Home Assistant.
 
 ## Safety notes
