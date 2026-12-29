@@ -66,6 +66,10 @@ export interface Opening {
   cover?: string;
   /** Entity id of that cover (cover.garage_door); wins over the name when the bus reports entity ids. */
   coverEntity?: string;
+  /** Name of the door lock on this opening, case-insensitive. */
+  lock?: string;
+  /** Entity id of that lock (lock.front_door); wins over the name when the bus reports entity ids. */
+  lockEntity?: string;
   label?: string;
   /** Doors: swing to the other side of the wall. */
   flip?: boolean;

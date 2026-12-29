@@ -34,6 +34,10 @@ namespace Floorboard.Core.Tests.FloorplanTests
         [Fact] public void RejectsNonFiniteNumbers() { Bad(Doc.Replace("\"x\":10", "\"x\":1e999"), "x and y"); }
         [Fact] public void FloorMustExist() { Bad(With(o => Op(o, 0)["floorId"] = "nope"), "floorId"); Assert.Null(FloorplanStore.ValidateJson(With(o => Op(o, 0).Remove("floorId")))); }
         [Fact] public void RejectsBadSensorFields() { Bad(With(o => Op(o, 0)["sensor"] = 3), "sensor"); Bad(With(o => Op(o, 0)["label"] = "a\u0007"), "label"); Bad(With(o => Op(o, 0)["sensorEntity"] = "Front Door"), "sensorEntity"); Bad(With(o => Op(o, 0)["flip"] = "yes"), "flip"); }
+        [Fact] public void AcceptsALock() { Assert.Null(FloorplanStore.ValidateJson(With(o => { Op(o, 0)["lock"] = new string('a', 120); Op(o, 0)["lockEntity"] = "lock.test_door"; Op(o, 1)["lock"] = null; Op(o, 1)["lockEntity"] = null; }))); }
+        [Fact] public void RejectsABadLock() { Bad(With(o => Op(o, 0)["lock"] = 3), "lock"); Bad(With(o => Op(o, 0)["lock"] = new string('a', 121)), "lock"); Bad(With(o => Op(o, 0)["lock"] = "a\u0007"), "lock"); }
+        [Theory] [InlineData("cover.test_door")] [InlineData("lock.")] [InlineData("lock.a b")] [InlineData("Test Door")] [InlineData("lock.test\n")]
+        public void RejectsABadLockEntity(string e) { Bad(With(o => Op(o, 0)["lockEntity"] = e), "lockEntity"); }
         [Fact] public void RejectsTooMany() { Bad(With(o => { var a = new JArray(); for (int i = 0; i < FloorplanStore.MaxOpenings + 1; i++) a.Add(new JObject { ["id"] = "o" + i, ["type"] = "window", ["x"] = 1, ["y"] = 1, ["length"] = 10 }); o["openings"] = a; }), "too many openings"); }
     }
 }

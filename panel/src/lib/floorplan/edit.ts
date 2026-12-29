@@ -56,6 +56,8 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
     if (str(x.sensorEntity)) out.sensorEntity = str(x.sensorEntity);
     if (str(x.cover)) out.cover = str(x.cover);
     if (str(x.coverEntity)) out.coverEntity = str(x.coverEntity);
+    if (str(x.lock)) out.lock = str(x.lock);
+    if (str(x.lockEntity)) out.lockEntity = str(x.lockEntity);
     if (str(x.label)) out.label = str(x.label);
     if (x.flip === true) out.flip = true;
     return out;
@@ -128,6 +130,16 @@ export function removeStripPoint(doc: FloorPlanDoc, index: number, ptIndex?: num
   });
 }
 export function deleteDevice(doc: FloorPlanDoc, index: number): FloorPlanDoc { return { ...doc, devices: doc.devices.filter((_, i) => i !== index) }; }
+
+/** Link an opening to a lock or a cover (null removes the link). The entity id is only written when the host reports one. */
+export function linkOpening(doc: FloorPlanDoc, index: number, kind: 'lock' | 'cover', item: { name: string; entityId?: string } | null): FloorPlanDoc {
+  return { ...doc, openings: doc.openings?.map((o, i) => {
+    if (i !== index) return o;
+    const out = { ...o }; delete out[kind]; delete out[`${kind}Entity`];
+    if (item) { out[kind] = item.name; if (item.entityId) out[`${kind}Entity`] = item.entityId; }
+    return out;
+  }) };
+}
 
 /** Point a shape (svgId on a floor) at a home system room name; replaces an existing assignment for that shape. */
 export function assignRoom(doc: FloorPlanDoc, floorId: string, svgId: string, roomName: string): FloorPlanDoc {

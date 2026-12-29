@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { parseDoc, serializeDoc } from './edit';
+import { linkOpening, parseDoc, serializeDoc } from './edit';
+import { matchLock, openingTarget } from './match';
 import {
   agoText, angleFromHandle, anyArmed, clampLength, defaultLength, endpoints, hitRect, matchSensor, motionRoomIds, moveTo, newOpening, normAngle, openingBounds,
   openingClasses, openingShapes, openingState, openingStateWithCover, openingTransform, parsePoints, placedRooms, pointInPolygon, resizeFromEnd, roomAtPoint, rotateHandle, rotated,
   shapePolygon, snapAngle, snapAngleSoft, snapToWall, stateWord, unitOf, unplacedSensors, wallAngle, roomPolygons, type RoomPoly,
 } from './openings';
 import type { MatchedRoom, Opening } from './types';
-import type { SecuritySensor } from '../protocol';
+import type { Cover, Lock, SecuritySensor } from '../protocol';
 
 const op = (p: Partial<Opening> = {}): Opening => ({ id: 'o1', type: 'window', floorId: 'g', x: 100, y: 100, angle: 0, length: 80, ...p });
 const sen = (p: Partial<SecuritySensor> = {}): SecuritySensor => ({ id: 1, name: 'Hall Window', roomId: 2, online: true, class: 'window', on: false, ...p });
@@ -235,5 +236,42 @@ describe('openings with a cover', () => {
   });
   it('an open shade does not make its window look open', () => {
     expect(openingStateWithCover(op(), 'closed', { guarded: false, online: true, state: 'open' }, true)).toBe('closed');
+  });
+});
+
+describe('openings with a lock', () => {
+  const lock = (p: Partial<Lock> = {}): Lock => ({ id: 5, name: 'Test Lock', roomId: 1, online: true, state: 'locked', canUnlock: true, needsPin: false, codeFormat: '', battery: null, changedBy: null, entityId: 'lock.test', ...p });
+  const cover = { id: 7, name: 'Test Garage', entityId: 'cover.test' } as Cover;
+  const door = (p: Partial<Opening> = {}) => op({ type: 'door-exterior', ...p });
+  const base = { version: 1 as const, floors: [{ id: 'g', name: 'G', svg: 'floorplans/g.svg', viewBox: '0 0 10 10' }], rooms: [], devices: [] };
+
+  it('lock and lockEntity survive save and load, and older plans stay unchanged', () => {
+    const raw = { ...base, openings: [door({ lock: 'Test Lock', lockEntity: 'lock.test' }), op({ id: 'o2' })] };
+    const back = parseDoc(JSON.parse(serializeDoc(parseDoc(raw)))); expect(back.openings).toEqual(raw.openings);
+    expect('lock' in back.openings![1]).toBe(false); expect('lockEntity' in back.openings![1]).toBe(false);
+  });
+  it('matches the entity id first, then the name; a window has no lock', () => {
+    const locks = [lock({ id: 1, name: 'Renamed', entityId: 'lock.test' }), lock({ id: 2, entityId: 'lock.other' })];
+    expect(matchLock(door({ lock: 'Test Lock', lockEntity: 'lock.test' }), locks)?.id).toBe(1);
+    expect(matchLock(door({ lock: ' test  LOCK ' }), locks)?.id).toBe(2);
+    expect(matchLock(door({ lock: 'Test Lock', lockEntity: 'lock.gone' }), locks)?.id).toBe(2);
+    expect(matchLock(door({ lock: 'Test Lock', lockEntity: 'lock.test' }), [lock({ entityId: undefined })])?.id).toBe(5);   // older host
+    expect(matchLock(door(), locks)).toBeUndefined(); expect(matchLock(op({ lock: 'Test Lock' }), locks)).toBeUndefined();
+  });
+  it('a tap opens the lock of a door, but the cover of a garage door that has both', () => {
+    const m = { covers: [cover], locks: [lock()] }, both = { lock: 'Test Lock', cover: 'Test Garage' };
+    expect(openingTarget(door({ lock: 'Test Lock' }), m)).toEqual({ t: 'lock', id: 5 });
+    expect(openingTarget(door(both), m)).toEqual({ t: 'lock', id: 5 });
+    expect(openingTarget(door({ ...both, type: 'door-garage' }), m)).toEqual({ t: 'cover', id: 7 });
+    expect(openingTarget(door({ lock: 'Test Lock', type: 'door-garage' }), m)).toEqual({ t: 'lock', id: 5 });
+    expect(openingTarget(op(both), m)).toEqual({ t: 'cover', id: 7 });
+    expect(openingTarget(door(both), { covers: [], locks: [] })).toBeNull();
+  });
+  it('linkOpening sets, replaces and removes one link', () => {
+    const doc = parseDoc({ ...base, openings: [door({ lock: 'Old', lockEntity: 'lock.old', sensor: 'S' }), op({ id: 'o2' })] });
+    const a = linkOpening(doc, 0, 'lock', lock()); expect(a.openings![0]).toEqual(door({ sensor: 'S', lock: 'Test Lock', lockEntity: 'lock.test' }));
+    expect(linkOpening(doc, 0, 'lock', { name: 'New' }).openings![0]).toEqual(door({ sensor: 'S', lock: 'New' }));   // no stale entity id
+    expect(linkOpening(a, 0, 'lock', null).openings![0]).toEqual(door({ sensor: 'S' })); expect(a.openings![1]).toBe(doc.openings![1]);
+    expect(doc.openings![0].lock).toBe('Old');
   });
 });

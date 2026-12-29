@@ -10,8 +10,9 @@
   import { fly } from 'svelte/transition';
   import { floorSlideMs } from '../lib/motion';
   import { indicatorItems, litFloors, orderFloors, type Dir } from '../lib/floorplan/floors';
-  import { matchAll, unplaced } from '../lib/floorplan/match';
-  import { addDevice, addStripPoint, assignRoom, deleteDevice, isStripDevice, moveDevice, moveDevicePoint, removeStripPoint, serializeDoc, setDeviceIcon, stripPoints, unassignRoom } from '../lib/floorplan/edit';
+  import { matchAll, matchCover, matchLock, unplaced } from '../lib/floorplan/match';
+  import { TYPE_LABEL } from '../lib/floorplan/openings';
+  import { addDevice, addStripPoint, assignRoom, deleteDevice, isStripDevice, linkOpening, moveDevice, moveDevicePoint, removeStripPoint, serializeDoc, setDeviceIcon, stripPoints, unassignRoom } from '../lib/floorplan/edit';
   import type { DeviceKind } from '../lib/floorplan/types';
   import { coverIcon } from '../lib/covers';
   import { fanLight } from '../lib/model';
@@ -25,6 +26,7 @@
   const roomName = (id: number) => d.rooms.find((r) => r.id === id)?.name ?? '';
   let selDev = $state<number | null>(null);
   let selShape = $state<string | null>(null);
+  let selOpen = $state<number | null>(null);   // a door or window, index in openings[]
   let note = $state('');
   // Add to plan filter: one kind at a time plus a name / room search, so the list stays short
   type AddKind = 'light' | 'fan' | 'shade' | 'lock' | 'media' | 'thermostat' | 'scene';
@@ -45,14 +47,14 @@
 
   function setEditing(on: boolean) {
     if (on && wall.locked) { store.go({ page: 'status' }); return; }   // editing is behind the settings lock: ask for the PIN there
-    floorplan.editing = on; ui.close(); selDev = null; selShape = null; note = '';
+    floorplan.editing = on; ui.close(); selDev = null; selShape = null; selOpen = null; note = '';
   }
-  $effect(() => { void floorplan.editing; selDev = null; selShape = null; note = ''; });
+  $effect(() => { void floorplan.editing; selDev = null; selShape = null; selOpen = null; note = ''; });
 
   /** Switch floor (indicator tap, swipe, keys, deep link): clears the selection and shows the floor name for 1.2 s. */
   function goFloor(id: string) {
     if (!floorplan.setFloor(id)) return;
-    ui.close(); selDev = null; selShape = null;
+    ui.close(); selDev = null; selShape = null; selOpen = null;
     const f = floorplan.doc?.floors.find((x) => x.id === id);
     label = f?.name ?? '';
     if (labelTimer) clearTimeout(labelTimer);
@@ -76,13 +78,13 @@
   $effect(() => { const id = store.route.floor; if (id && floorplan.doc) untrack(() => goFloor(id)); });
   onDestroy(() => { if (labelTimer) clearTimeout(labelTimer); });
   function onroom(shapeId: string, room: { roomId: number | null } | undefined) {
-    if (editing) { selShape = shapeId; selDev = null; return; }
+    if (editing) { selShape = shapeId; selDev = null; selOpen = null; return; }
     if (room?.roomId != null) ui.openRoom(room.roomId);
   }
   function ondevice(index: number) {
     const dev = m?.devices.find((x) => x.index === index);
     if (!dev) return;
-    if (editing) { selDev = index; selShape = null; return; }
+    if (editing) { selDev = index; selShape = null; selOpen = null; return; }
     if (dev.id === null) return;
     if (dev.map.kind === 'fan') {
       const fan = d.fans.find((f) => f.id === dev.id);
@@ -109,7 +111,7 @@
     if (!doc || !floor) return;
     const c = view?.centerSvg() ?? { x: 500, y: 320 };
     floorplan.set(addDevice(doc, { kind, name, ...(room ? { room } : {}), x: Math.round(c.x), y: Math.round(c.y), floorId: floor.id }));
-    selDev = doc.devices.length; selShape = null;
+    selDev = doc.devices.length; selShape = null; selOpen = null;
   }
   function removeSel() { if (doc && selDev !== null) { floorplan.set(deleteDevice(doc, selDev)); selDev = null; } }
   function assign(name: string) { if (doc && floor && selShape && !selShape.startsWith('poly:')) floorplan.set(assignRoom(doc, floor.id, selShape, name)); }
@@ -139,10 +141,10 @@
   }
   const focusNow = (node: HTMLElement) => { node.focus({ preventScroll: true }); };
   function retry() { floorplan.error = ''; if (doc && floor) void floorplan.ensureSvg(floor.svg); else void floorplan.load(); }
-  async function resetDefault() { await floorplan.resetToDefault(); selDev = null; selShape = null; note = floorplan.source === 'host' ? 'Back to the plan saved on the host.' : 'Back to the shipped floorplan.json.'; }
+  async function resetDefault() { await floorplan.resetToDefault(); selDev = null; selShape = null; selOpen = null; note = floorplan.source === 'host' ? 'Back to the plan saved on the host.' : 'Back to the shipped floorplan.json.'; }
   async function saveToHost() {
     note = 'Saving to the host...';
-    try { const rev = await floorplan.saveToHost(); selDev = null; selShape = null; note = 'Saved to the host (revision ' + rev + '). Every panel reloads it.'; }
+    try { const rev = await floorplan.saveToHost(); selDev = null; selShape = null; selOpen = null; note = 'Saved to the host (revision ' + rev + '). Every panel reloads it.'; }
     catch (e) { note = 'Save failed: ' + (e instanceof Error ? e.message : String(e)); }
   }
 </script>
@@ -177,7 +179,7 @@
                 <div class="card empty">{floorplan.error || 'Loading ' + floor.name + '...'}{#if floorplan.error}<button class="btn retry" onclick={retry}>Retry</button>{/if}</div>
               {:else}
                 <FloorPlanView bind:this={views[floor.id]} {floor} svgText={floorplan.svgs[floor.svg]} data={d} rooms={m?.rooms ?? []} devices={m?.devices ?? []} openings={doc.openings ?? []} openingMode="home"
-                  {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} {onmovepoint} oncover={(id) => ui.open({ t: 'cover', id })} tempMode={ui.fpTemp} onempty={() => { if (editing) { selDev = null; selShape = null; } }}
+                  {editing} selectedShape={selShape} selectedDevice={selDev} {onroom} {ondevice} {onlong} {onmove} {onmovepoint} onlinked={(x) => ui.open(x)} onopening={editing ? (i) => { selOpen = i; selDev = null; selShape = null; } : undefined} selectedOpening={selOpen} tempMode={ui.fpTemp} onempty={() => { if (editing) { selDev = null; selShape = null; selOpen = null; } }}
                   onswipe={multi ? step : undefined} {canGo} highlightRoom={ui.inlineRoom && !editing && (ui.studioShell || !ui.panelCollapsed || ui.foldAxis !== null) ? ui.selectedRoom : null} />
               {/if}
             </div>
@@ -241,7 +243,29 @@
               {#if shapeRoom}<button class="btn" onclick={unassign}>Clear room</button>{/if}
             </div>
           {/if}
-          {#if selDev === null && !selShape}<div class="hint small">Tap an icon to move or delete it, or tap a room shape to assign a home system room.</div>{/if}
+          {#if selOpen !== null && doc.openings?.[selOpen]}
+            {@const so = doc.openings[selOpen]}
+            {@const kind = so.type === 'door-exterior' || so.type === 'door-interior' ? 'lock' : so.type === 'door-bifold' ? null : 'cover'}
+            {@const linked = kind === 'lock' ? matchLock(so, d.locks) : kind === 'cover' ? matchCover(so, d.covers) : undefined}
+            {@const named = kind ? so[kind] || so[`${kind}Entity`] : ''}
+            <div class="sect" data-testid="edit-opening">
+              <b>{so.label || so.sensor || TYPE_LABEL[so.type]}</b>
+              <span class="hint small">{TYPE_LABEL[so.type]}{named && !linked ? ' · linked to "' + named + '", which is not in the home system' : ''}</span>
+              {#if kind}
+                {@const choices = kind === 'lock' ? d.locks : d.covers}
+                <span class="small">{kind === 'lock' ? 'Door lock' : so.type === 'door-garage' ? 'Garage door' : 'Shade'}</span>
+                <div class="chips" role="group" aria-label={kind === 'lock' ? 'Door lock' : 'Shade or garage door'}>
+                  <button class="chip" class:active={!named} aria-pressed={!named} onclick={() => floorplan.set(linkOpening(doc, selOpen!, kind, null))}>None</button>
+                  {#each choices as x (x.id)}
+                    <button class="chip" class:active={linked?.id === x.id} aria-pressed={linked?.id === x.id} onclick={() => floorplan.set(linkOpening(doc, selOpen!, kind, x))}><Icon name={kind === 'lock' ? 'lock' : so.type === 'door-garage' ? 'garage' : 'shade'} size="sm" />{x.name}</button>
+                  {/each}
+                </div>
+                {#if choices.length === 0}<span class="hint small">{kind === 'lock' ? 'No door locks in the home system.' : 'No shades or garage doors in the home system.'}</span>{/if}
+              {/if}
+              <span class="hint small">Doors and windows are added, moved and linked to sensors in the admin page.</span>
+            </div>
+          {/if}
+          {#if selDev === null && !selShape && selOpen === null}<div class="hint small">Tap an icon to move or delete it, a door to link its lock, or a room shape to assign a home system room.</div>{/if}
 
           <div class="sect">
             <b>Add to plan</b>

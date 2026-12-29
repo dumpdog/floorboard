@@ -57,7 +57,7 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | `floors[]` | needs `id` (unique) and `svg` (`floorplans/<name>.svg` or just `<name>.svg`; the name is letters, digits, `_` and `-`, at most 48 characters). `viewBox`, when given, is four numbers. `level` is a whole number from -9 to 99. `short` is 1 to 3 characters |
 | `rooms[]` | needs `roomName` or `label`, and `svgId` or `polygon`. `floorId`, when given, must be a floor |
 | `devices[]` | `kind` is one of `light`, `fan`, `shade`, `media`, `thermostat`, `lock`, `scene`; needs `name` and numeric `x` and `y`; `icon`, when given, matches `^[a-z0-9_-]{1,32}$`; `x2` and `y2` are both numbers or both absent; `points`, when given, is 2 to 32 `[x, y]` pairs of numbers; `light`, when given, is a string of at most 120 characters. `floorId`, when given, must be a floor |
-| `openings[]` | `id` unique and at most 64 characters; `length` greater than 0 and at most 10000; `sensor`, `cover` and `label` at most 120 characters; `sensorEntity` and `coverEntity` at most 255 characters and shaped like an entity id (`binary_sensor.front_door`, `cover.garage_door`) |
+| `openings[]` | `id` unique and at most 64 characters; `length` greater than 0 and at most 10000; `sensor`, `cover`, `lock` and `label` at most 120 characters; `sensorEntity`, `coverEntity` and `lockEntity` at most 255 characters and shaped like an entity id (`binary_sensor.front_door`, `cover.garage_door`, `lock.front_door`) |
 
 ## Doors and windows (openings)
 
@@ -75,6 +75,8 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | `sensorEntity` | optional entity id (`binary_sensor.front_door`); wins over `sensor` when the host reports entity ids (STATE-BUS v1.10), else the name is used. The admin editor writes both |
 | `cover` | optional name of the cover in this opening (garage door, gate, or the shade of a window), matched case-insensitively. A tap opens its controls. A garage door or gate that is not closed draws the opening as open; a shade is drawn as a bar over its window and does not change the window's state |
 | `coverEntity` | optional entity id (`cover.garage_door`); wins over `cover` when the host reports entity ids (STATE-BUS v1.19) |
+| `lock` | optional, doors only: name of the door lock, matched case-insensitively. A small badge beside the door shows its state by shape and colour (closed shackle, open shackle, warning triangle when jammed, question mark when unknown or offline). A tap opens the lock popup and never locks or unlocks by itself. With both a cover and a lock, a garage door opens the cover's controls and any other door the lock's |
+| `lockEntity` | optional entity id (`lock.front_door`); wins over `lock` when the host reports entity ids (STATE-BUS v1.26) |
 | `label` | optional display name (popover and lists) |
 | `flip` | optional, doors: swing to the other side of the wall |
 
@@ -84,7 +86,7 @@ Colour comes from the linked sensor: closed = green, open = amber, open while an
 
 Rooms for the Security sensor list: a door or window sensor that has no Home Assistant area (shown as "Unassigned") is listed under the plan room that contains its opening (point in the room shape, else the nearest room within 60 units).
 
-Edit them in the admin page (Floor plan tab, "Doors and windows"): see [ADMIN.md](ADMIN.md). The panel's own edit mode keeps `openings` unchanged when it saves.
+Edit them in the admin page (Floor plan tab, "Doors and windows"): see [ADMIN.md](ADMIN.md). In the panel's own edit mode a tap on an exterior or interior door links its `lock`, and a tap on a garage door or window its `cover`; everything else about `openings` stays unchanged when it saves.
 
 Entries that do not match show in the edit-mode "Unmatched entries" list and as an "N unmatched" pill. Nothing is shown as a warning
 before the first snapshot arrives.

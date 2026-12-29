@@ -15,10 +15,12 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Media: Home Assistant speakers, TV rooms, Plexamp | Working: media-first room layout, TV/speaker tabs, Watch/Listen chooser, Shield remote, Sonos peer grouping, Sonos Port line-in (`sonosLineIn`), Home now-playing power-off button |
 | Wall display: clock screensaver, night dim, settings lock | Built and tested in Chromium on the mock host (`duo-check/wall.mjs`). Not yet tried on a real wall tablet |
 | Phone, tablet, foldable layouts, favourites | Built and verified (`duo-check` layout/bridge/touch, mobile vertical-only scroll, modal focus trapping, browser Back closes popups, per-device iOS nav mode on Status) |
-| Devices filters, favourites for every device kind and whole-house actions | Built and tested on the mock host (switches need a host with STATE-BUS 1.25) |
+| Devices filters, favourites for every device kind and whole-house actions | Built and tested on the mock host |
+| Switches and outlets (`ha.switches`, STATE-BUS 1.25) | Built and tested on the mock host and scripted Home Assistant sessions. Not yet tried on a real home |
 | Several floors | Built and verified end-to-end against a 2-floor Home Assistant test server (HA floor registry discovery + multi-floor starter SVG generator) |
 | Security tab: alarm, cameras, sensors | Shows live data, distinct non-colour-only alarm shapes & VoiceOver/screen-reader state names. Arming and disarming not yet tested on a real alarm |
 | Door locks (`lock.*`, STATE-BUS 1.18) | Built and tested on the mock host: Security, room, Devices and phone Home; hold or two-step unlock, off by default. Not yet tested on a real lock |
+| Camera detections, zoom and full screen; door locks on the plan (STATE-BUS 1.26) | Built and tested on the mock host and scripted Home Assistant sessions. Not yet tried on a real camera or lock |
 | Doors and windows on the plan | Built with interior/exterior/bifold/garage/window types, keyboard placement (**Add at center** + X/Y fields), and live sensor states; tested on mock and real servers |
 | Admin page & 6-step Setup Wizard | Working (`/admin/#/setup/1..6`, live theme sync, overwrite/revert confirmations, honest error + Retry states, dirty-state warnings, 401 edit preservation, `<form>` submit) |
 | Home-screen install (web app) | Built (`user-scalable=no` removed for browser zoom), not checked on a real iPhone or iPad |
@@ -43,7 +45,8 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 14. Group actions (STATE-BUS 1.22) and scripts / buttons (1.21) on a real home: one room's **All off** first; only seen on the mock host so far.
 15. Light colour (STATE-BUS 1.23) on real lights: white temperature, colour and an effect on one light, and the tint on the plan. Only seen on the mock host so far.
 16. TV remote, volume routing and speaker sound settings (STATE-BUS 1.24) on a real Shield and Sonos: the new keys (mute, captions, channel), one small bass change and back, and that Sonos app changes show up in the Sound popup. Tested on the mock host and scripted Home Assistant sessions only.
-17. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
+17. Camera detections (STATE-BUS 1.26) on real UniFi Protect cameras: the types found, the names of several streams of one camera, and full screen inside the iPhone and Android apps.
+18. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
 
 ## Next: to build
 

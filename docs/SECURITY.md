@@ -8,7 +8,7 @@ no new device integrations. The bus details are in [STATE-BUS.md](STATE-BUS.md) 
 ## Setup in Home Assistant
 
 1. **Cameras**: add the UniFi Protect integration (or any integration that provides `camera.*` entities). Each camera needs a `camera.*` entity that is enabled.
-   UniFi Protect creates several entities per camera (high, medium, low resolution, package camera): hide or `ha.exclude` the ones you do not want, for example `camera.*_low`.
+   UniFi Protect creates several entities per camera (high, medium, low resolution, package camera): hide or `ha.exclude` the ones you do not want, for example `camera.*_low`. Streams you keep are told apart by name: `Yard (High)`, `Yard (Medium)`.
 2. **Alarm**: add the Elk integration (Elk M1) or any integration that provides `alarm_control_panel.*`. Zones that the integration exposes as `binary_sensor.*`
    with a device class of door, window, motion and so on appear as zones.
 3. **Areas**: put the cameras, the alarm and the zone sensors in Home Assistant areas (directly or through their device), as for lights. Entities without an area
@@ -19,7 +19,7 @@ no new device integrations. The bus details are in [STATE-BUS.md](STATE-BUS.md) 
 
 | Home Assistant | Floorboard |
 |---|---|
-| `camera.*` | camera: snapshot and live MJPEG through the host |
+| `camera.*` | camera: snapshot and live MJPEG through the host, with the person, vehicle, animal, package and motion sensors of the same device |
 | `alarm_control_panel.*` | alarm: state, the arm modes the panel supports, arm / disarm with the keypad code |
 | `lock.*` | door lock: state, battery, who changed it; lock, and unlock when allowed |
 | `binary_sensor.*` with a security device class (door, window, garage_door, opening, motion, occupancy, presence, smoke, gas, carbon_monoxide, moisture, tamper, vibration, safety, sound) | zone sensor |
@@ -34,7 +34,8 @@ Between the cameras and the sensor list the Security tab shows the floor plan wi
 ## Using the tab
 
 - **Alarm card**: the state in words (Disarmed, Armed away, Arming, Entry delay, Alarm triggered...), who changed it when the panel reports that, a **Disarm** button while armed, arming, in entry delay or triggered, and one button per arm mode the alarm supports, in the order Away, Home, Night, Vacation, Bypass. A panel that needs a code opens a keypad (up to 12 characters, digits only when the panel's code format is `number`); the code is sent with the command and cleared at once. Wrong codes and refusals show under the card.
-- **Cameras**: a grid of snapshots, refreshed every 2 s while the tab is visible (every 10 s in low-power mode, not at all while the page is hidden). Tap a camera for its live view, which opens an MJPEG stream through the host and closes it when you leave.
+- **Cameras**: a grid of snapshots, refreshed every 2 s while the tab is visible (every 10 s in low-power mode, not at all while the page is hidden). Tap a camera for its live view, which opens an MJPEG stream through the host and closes it when you leave. The live view zooms (1x, 2x, 3x, or double-tap; drag or use the arrow keys to look around) and has a **Full screen** button; Escape leaves full screen first.
+- **Detections**: when the camera's Home Assistant device has person, vehicle, animal, package or motion sensors, the snapshot shows a badge for each one that is active or changed in the last 15 minutes, and the live view lists them all with the time.
 - **Locks**: one tile per lock; a tap opens its popup and never locks or unlocks by itself. **Lock** is one tap. To unlock, hold the button for a second, or use **Unlock…** and **Confirm unlock** (keyboard, screen reader). The popup asks for the lock's code or the action PIN when they are needed. The state shown is always the one the lock reported; without a confirmation in 10 seconds the popup says so.
 - **Floor plan** and **Sensors**: as described above; the sensor list shows active (open, motion) sensors first, then quiet ones, then offline ones.
 - The Security item in the navigation shows a dot when an alarm is armed, arming or triggered (red when triggered).

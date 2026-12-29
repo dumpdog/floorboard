@@ -1,5 +1,5 @@
 import type { ModelData } from '../model';
-import type { Cover } from '../protocol';
+import type { Cover, Lock } from '../protocol';
 import type { DeviceMap, FloorPlanDoc, MatchedDevice, MatchedRoom, Opening, RoomMap, Warning } from './types';
 
 export const norm = (s: string | undefined | null): string => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -41,10 +41,21 @@ export function matchDevice(d: DeviceMap, m: ModelData): { id: number | null; re
   return { id: found[0].id, reason: '' };
 }
 
-/** The cover in an opening: the entity id when the bus reports one (and the opening names one), else the name, case-insensitively. */
-export function matchCover(o: Pick<Opening, 'cover' | 'coverEntity'>, covers: Cover[]): Cover | undefined {
-  const ent = norm(o.coverEntity), n = norm(o.cover);
-  return (ent ? covers.find((c) => norm(c.entityId) === ent) : undefined) ?? (n ? covers.find((c) => norm(c.name) === n) : undefined);
+/** The linked item of an opening: the entity id when the bus reports one (and the opening names one), else the name, case-insensitively. */
+function matchLink<T extends { name: string; entityId?: string }>(entity: string | undefined, name: string | undefined, items: T[]): T | undefined {
+  const ent = norm(entity), n = norm(name);
+  return (ent ? items.find((c) => norm(c.entityId) === ent) : undefined) ?? (n ? items.find((c) => norm(c.name) === n) : undefined);
+}
+export const matchCover = (o: Pick<Opening, 'cover' | 'coverEntity'>, covers: Cover[]): Cover | undefined => matchLink(o.coverEntity, o.cover, covers);
+/** The door lock on an opening. A window has none, whatever the plan says. */
+export const matchLock = (o: Pick<Opening, 'type' | 'lock' | 'lockEntity'>, locks: Lock[]): Lock | undefined => (o.type === 'window' ? undefined : matchLink(o.lockEntity, o.lock, locks));
+
+/** Which controls a tap on an opening opens. With both a cover and a lock: the cover of a garage door (or window), the lock of any other door. */
+export type OpeningTarget = { t: 'cover' | 'lock'; id: number };
+export function openingTarget(o: Opening, m: Pick<ModelData, 'covers' | 'locks'>): OpeningTarget | null {
+  const cover = matchCover(o, m.covers), lock = matchLock(o, m.locks);
+  if (lock && (!cover || o.type !== 'door-garage')) return { t: 'lock', id: lock.id };
+  return cover ? { t: 'cover', id: cover.id } : null;
 }
 
 export interface MatchResult { rooms: MatchedRoom[]; devices: MatchedDevice[]; warnings: Warning[] }

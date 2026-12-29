@@ -115,6 +115,8 @@ namespace Floorboard.Core
     public sealed class Lock : Entity
     {
         public string Name = ""; public int RoomId; public bool Online = true;
+        /// <summary>Home Assistant entity id (lock.front_door); floor plan openings link to a lock by it (STATE-BUS v1.26).</summary>
+        public string EntityId = "";
         /// <summary>locked, unlocked, locking, unlocking, open, opening, jammed, unknown.</summary>
         public string State = "unknown";
         public bool CanUnlock; public bool NeedsPin;
@@ -129,7 +131,7 @@ namespace Floorboard.Core
             {
                 { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "state", State },
                 { "canUnlock", CanUnlock }, { "needsPin", NeedsPin }, { "codeFormat", CodeFormat ?? "" },
-                { "battery", Battery }, { "changedBy", ChangedBy },
+                { "battery", Battery }, { "changedBy", ChangedBy }, { "entityId", EntityId ?? "" },
             };
         }
     }

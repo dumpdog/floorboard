@@ -7,11 +7,11 @@
   import FloorIndicator from '../lib/floorplan/FloorIndicator.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
   import { indicatorItems, type Dir } from '../lib/floorplan/floors';
-  import { matchAll, matchCover } from '../lib/floorplan/match';
+  import { matchAll, openingTarget } from '../lib/floorplan/match';
   import { agoText, anyArmed, matchSensor, motionRoomIds, openingState, placedRooms, roomPolygons, stateWord, TYPE_LABEL, type RoomPoly } from '../lib/floorplan/openings';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { alarmLook, modeLabel, needsCode, orderedModes, sensorIcon, sensorLoud, sensorState, snapshotInterval, snapshotSrc, sortSensors } from '../lib/security';
+  import { alarmLook, detectionText, detectionViews, modeLabel, needsCode, orderedModes, RECENT_DETECTION_MS, sensorIcon, sensorLoud, sensorState, snapshotInterval, snapshotSrc, sortSensors } from '../lib/security';
 
   const d = $derived(store.data);
   const roomName = (id: number) => d.rooms.find((r) => r.id === id)?.name ?? '';
@@ -52,8 +52,8 @@
     return stateWord(popState, popOpening) + (ago ? (ago === 'just now' ? ' just now' : ' for ' + ago.replace(/ ago$/, '')) : '');
   });
   function openingTap(index: number, at: { x: number; y: number }) {
-    const o = doc?.openings?.[index], cover = o ? matchCover(o, d.covers) : undefined;
-    if (cover) { pop = null; ui.open({ t: 'cover', id: cover.id }); return; }   // a garage door, gate or shade: its controls
+    const o = doc?.openings?.[index], linked = o ? openingTarget(o, d) : null;
+    if (linked) { pop = null; ui.open(linked); return; }   // a garage door, gate or shade, or a door with a lock: its controls
     const r = fpBox?.getBoundingClientRect(); if (!r) return;
     nowMs = Date.now();
     pop = { index, x: Math.min(Math.max(at.x - r.left, 130), Math.max(130, r.width - 130)), y: at.y - r.top };
@@ -164,12 +164,16 @@
     {:else}
       <div class="cams">
         {#each d.cameras as c (c.id)}
-          <button class="cam" data-testid="camera-tile" aria-label="{c.name} live view" disabled={!c.online} onclick={() => ui.open({ t: 'camera', id: c.id })}>
+          {@const seen = c.online ? detectionViews(c.detections, stamp, RECENT_DETECTION_MS) : []}
+          <button class="cam" data-testid="camera-tile" aria-label="{c.name} live view{seen.length > 0 ? ', ' + detectionText(seen) : ''}" disabled={!c.online} onclick={() => ui.open({ t: 'camera', id: c.id })}>
             <div class="pic">
               {#if c.online && !broken[c.id]}
                 <img src={snapshotSrc(c.snapshotUrl, stamp)} alt="" onload={() => { broken[c.id] = false; }} onerror={() => { broken[c.id] = true; }} />
               {:else}
                 <div class="ph"><Icon name="camera" size="lg" /><span class="small">{c.online ? 'No picture' : 'Offline'}</span></div>
+              {/if}
+              {#if seen.length > 0}
+                <div class="dets" data-testid="camera-detections">{#each seen as v (v.type)}<span class="det" class:on={v.on}><Icon name={v.icon} size="sm" />{v.label}<span class="dw">{v.when}</span></span>{/each}</div>
               {/if}
             </div>
             <div class="cap"><b>{c.name}</b><span class="hint small">{roomName(c.roomId)}</span></div>
@@ -247,7 +251,12 @@
   .cam { border: 0; padding: 0; border-radius: 20px; overflow: hidden; background: var(--glass-1); box-shadow: inset 0 0 0 1px var(--glass-edge); color: var(--ink); cursor: pointer; text-align: left; display: flex; flex-direction: column; transition: transform .2s var(--spring); }
   .cam:active { transform: scale(.97); }
   .cam:disabled { opacity: .6; cursor: default; }
-  .pic { aspect-ratio: 16 / 9; background: #0d1114; display: grid; place-items: center; }
+  .pic { position: relative; aspect-ratio: 16 / 9; background: #0d1114; display: grid; place-items: center; }
+  /* over the picture, so the same dark badges in both themes; an active one is filled and says so */
+  .dets { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .det { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 12px; background: rgba(10,12,14,.78); color: #fff; font-size: 12px; line-height: 18px; }
+  .det.on { background: #ffc44d; color: #1b1400; font-weight: 600; }
+  .dw { opacity: .85; font-weight: 400; }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .ph { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
   .cap { display: flex; flex-direction: column; padding: 8px 14px 10px; min-height: 56px; }
