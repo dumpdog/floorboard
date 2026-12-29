@@ -2,7 +2,7 @@
 
 Where Floorboard is and what comes next, for owners, contributors and coding agents picking up the work. What already changed is in the [changelog](../CHANGELOG.md).
 
-Last updated: 2026-12-25. Nothing is half done: everything that exists is on `main`.
+Last updated: 2026-12-29. Nothing is half done: everything that exists is on `main`.
 
 ## Where it is
 
@@ -38,6 +38,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 11. TV rooms (STATE-BUS 1.15) on a real Shield: the remote keys and app shortcuts (one gentle key press), a paused Cast session while the screensaver is in front, and the Watch / Listen chooser in an audio+video room.
 12. Companion app updates on real phones (commit `aaabbae`): Android 17 `ACCESS_LOCAL_NETWORK` permission prompt/denial recovery, DayNight system theme & status-bar contrast, WebView error recovery, `floorboard://setup` deep link, and 2x font scale; iOS dynamic tint contrast, system Light/Dark startup, Cancel mid-check, and VoiceOver on Security/Status tabs.
 13. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
+14. Group actions (STATE-BUS 1.22) and scripts / buttons (1.21) on a real home: one room's **All off** first; only seen on the mock host so far.
 
 ## Next: to build
 

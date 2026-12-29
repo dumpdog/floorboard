@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.20 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.22 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -24,6 +24,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 - Floor plan changed (v1.2): `{"v":1,"type":"floorplan","rev":N}` to every panel after a successful `floorplan.save` / `floorplan.svg.save`; also the reply to `floorplan.get` (only to the asker, carrying its `reqId`). `rev` starts at 1 on first seed and grows by 1 per save; it survives restarts (`rev.txt`). A panel that holds a different rev than the one in a snapshot or message reloads the plan.
 - Panel defaults changed (v1.11 / v1.13): `{"v":1,"type":"panelDefaults","style":"glass"|"studio","theme":"dark"|"light","homeMode":"plan"|"rooms"}` broadcast to every connected panel when the server-wide panel defaults are updated live via the admin API (`homeMode` added in v1.13).
 - Host state changed (v1.13): `{"v":1,"type":"hostState","configured":true|false,"adminEnabled":true|false,"isSamplePlan":true|false}` broadcast to every connected panel when the host reloads its source/credentials or changes floor plans, allowing panels to dismiss the first-run Welcome screen live.
+- Group result (v1.22): `{"v":1,"type":"groupResult","reqId":"...","total":N,"ok":N,"failed":[{"k":"light","id":1,"name":"..."}]}`, only to the panel that sent `group.run`, when every device has answered. `total` counts the devices acted on (0 = nothing to do). The new states arrive as ordinary deltas.
 - Error: `{"v":1,"type":"error","reqId":"...","message":"..."}`
 
 ### Entities
@@ -36,7 +37,8 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 - lock (v1.18) `{id, name, roomId, online, state "locked"|"unlocked"|"locking"|"unlocking"|"open"|"opening"|"jammed"|"unknown", canUnlock, needsPin, codeFormat ""|"number"|"text", battery 0..100|null, changedBy|null}`
   From Home Assistant `lock.*`. `online` is false only for `unavailable` (the state is then `unknown`). `canUnlock` is the host setting `security.allowUnlock`; `needsPin` is true when the host has an action PIN. `codeFormat` comes from the lock's `code_format` regex: `"number"` when it only allows digits, `"text"` for anything else, `""` when the lock has none.
   `battery` is the `battery_level` attribute, else the first battery sensor on the same Home Assistant device.
-- scene `{id, name, roomId, type, active}` (for Home Assistant scenes `type` is `""` and `active` is always `false`)
+- scene `{id, name, roomId, type, active, confirm, running}` (Home Assistant: `type` is `"scene"`, `"script"` or `"button"` since v1.21, `""` before, and `active` is always `false`)
+  v1.21: `script.*`, `button.*` and `input_button.*` entities named in `ha.actions` are scenes too. `confirm` is true when `scene.recall` needs `confirm: true` (`ha.confirmActions`); `running` is true while a script runs.
 - media (a room or zone with audio/video sources) `{id, roomId, name, power "on"|"off", sourceId, volume 0..1, muted, volumeControl "none"|"discrete"|"relative", canVolume, canVolumeStep, canMute, canPower, canGroup, deviceClass, playerId, groupId, sources:[{id, name, playerId?}]}`
   `volumeControl` is `"discrete"` when the room can set a level (`canVolume` true), `"relative"` (v1.14) when it can only step up and down (`canVolumeStep`, many TVs; `volume` then means nothing), else `"none"`. `canMute` says whether `media.mute` works; `media.volume` and `media.mute` are rejected with an `error` when the matching flag is false.
   v1.14, all additive: `canPower` is false for a device without turn on / turn off (always-on speakers such as Sonos; `power` then only follows its state, and the panel shows no switch); `canGroup` is true for Home Assistant speakers that report GROUPING (any two of them can be grouped with `media.join`, no shared source needed); `deviceClass` is Home Assistant's `device_class` (`"tv"`, `"speaker"`, ..., `""` unknown); the room's own `playerId` is the configured `ha` player on the same entity (`""` = none). The Crestron Home source sends `canPower` true, `canGroup` false and empty strings.
@@ -94,7 +96,8 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `fan.direction` | `id, direction "forward"|"reverse"` (v1.17, only when `direction` is not null) -> HA `fan.set_direction` |
 | `lock.lock` | v1.18. `id, code?` -> HA `lock.lock`, with `code` when given |
 | `lock.unlock` | v1.18. `id, confirm: true, code?, pin?` -> HA `lock.unlock`, with `code` when given. Rejected when `security.allowUnlock` is false, without `confirm: true`, or when an action PIN is set and `pin` is missing or wrong. `pin` stays on the host; neither `pin` nor `code` is logged or echoed. A panel must not show the new state before the `lock` delta arrives |
-| `scene.recall` | `id` |
+| `scene.recall` | `id, confirm?, pin?`. `confirm: true` is required for a scene with `confirm` (v1.21) and for `type` `"Unlock"`; the latter also needs `security.allowUnlock` and the action PIN when one is set. HA: `scene.turn_on`, `script.turn_on`, `button.press`, `input_button.press` |
+| `group.run` | `action, scope, level?, confirm?` (v1.22), answered with `groupResult`. `scope` is `{"all":true}` or `{"roomIds":[...]}` (not empty). `action`: `lightsOff`, `lightsOn` (the whole house needs `confirm: true`), `lightsLevel` (`level` 0..1), `shadesOpen` / `shadesClose` (never garage doors, gates or doors), `mediaOff` (rooms that are on, one call per audio group), `lockAll` (locks that are not locked or locking). There is no unlock-all. Offline devices are skipped |
 | `media.power` | `id, on` |
 | `media.source` | `id, sourceId` |
 | `media.volume` | `id, volume 0..1` |
@@ -159,3 +162,5 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.17: fans. Additive: snapshot field `fans` (always present, may be empty), delta kind `fan`; `light` prop `dimmable`; commands `fan.power`, `fan.speed`, `fan.preset`, `fan.oscillate`, `fan.direction`. `floorplan.json` devices may have `kind` `fan` and an optional `light` (docs/FLOORPLAN.md). Older panels ignore the new data.
 - v1.18: door locks. Additive: snapshot field `locks` (always present, may be empty), delta kind `lock`; commands `lock.lock` and `lock.unlock`; host config `security.allowUnlock` (default false) and an optional action PIN. Older panels ignore the new data.
 - v1.20: complete climate. Additive `thermostat` props `action`, `humidity`, `fanMode`, `fanModes`, `presetMode`, `presetModes`, `swingMode`, `swingModes`, `minTemp`, `maxTemp`; commands `climate.fanMode`, `climate.preset`, `climate.swing`; `climate.setpoint` is now limited to `minTemp`..`maxTemp` when known. Older panels ignore the new props.
+- v1.21: scripts and buttons as quick actions. Additive `scene` props `confirm` and `running`; `type` of Home Assistant scenes is now `"scene"`, with `"script"` and `"button"` for the entities chosen in `ha.actions`; `scene.recall` takes `confirm` and `pin`. Older panels show the actions as scenes, and get an `error` for the ones that need confirmation.
+- v1.22: group actions. New command `group.run` and message `groupResult` (whole house or a list of rooms). Works with every source; shades and locks need a source that has them, else `error`.

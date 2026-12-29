@@ -484,7 +484,7 @@ namespace Floorboard.Host.Admin
             var arr = new JArray(s.Entities.Where(e => dom == "" || e.Domain == dom).Select(e => new JObject
             {
                 ["entityId"] = e.EntityId, ["name"] = e.Name, ["domain"] = e.Domain, ["area"] = e.Area, ["platform"] = e.Platform, ["state"] = e.State,
-                ["disabled"] = e.Disabled, ["hidden"] = e.Hidden, ["excluded"] = GlobRules.Matches(exclude, e.EntityId),
+                ["disabled"] = e.Disabled, ["hidden"] = e.Hidden, ["category"] = e.Category, ["excluded"] = GlobRules.Matches(exclude, e.EntityId),
             }));
             var domains = new JArray(s.Entities.Select(e => e.Domain).Distinct().OrderBy(x => x, StringComparer.Ordinal));
             return Ok(new JObject { ["entities"] = arr, ["domains"] = domains, ["areas"] = new JArray(s.Areas) });

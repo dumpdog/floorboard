@@ -20,7 +20,7 @@ namespace Floorboard.Core.Ha
     /// // ha.Model is the HomeModel (rooms, lights, scenes, thermostats, media); ha.IsUp / ha.LastError for status
     /// </code>
     /// Mapping: areas -> rooms (only areas that hold a mapped entity; entities without an area go to room 1 "Unassigned", media players without an area are skipped),
-    /// light.* and light-like switch.* -> lights, fan.* -> fans, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
+    /// light.* and light-like switch.* -> lights, fan.* -> fans, scene.* (and the script.*, button.* and input_button.* chosen in ha.actions) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
     /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
     /// </summary>
     public sealed partial class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess, IFanControl
@@ -259,7 +259,7 @@ namespace Floorboard.Core.Ha
                 case "fan": kind = "fan"; break;
                 case "lock": kind = "lock"; break;
                 case "scene": kind = "scene"; break;
-                case "script": if (!_o.IncludeScripts) return null; kind = "scene"; break;
+                case "script": case "button": case "input_button": if (!IsActionExposed(eid)) return null; kind = "scene"; break;
                 case "climate": kind = "thermostat"; break;
                 case "media_player": if (_hidden.Contains(eid)) return null; kind = "media"; break;
                 case "camera": kind = "camera"; break;
@@ -311,7 +311,7 @@ namespace Floorboard.Core.Ha
                     }
                 case "fan": return BuildFan(id, eid, st, name, state);
                 case "lock": return BuildLock(id, eid, st, name, state);
-                case "scene": return new Scene { Id = id, Name = name, Type = "", RoomId = RoomOf(eid), Active = false };
+                case "scene": return BuildAction(id, eid, st, name, state);
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);
                 case "camera":
@@ -612,7 +612,6 @@ namespace Floorboard.Core.Ha
         }
         public Task LightOnAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "light", "switch"); return CallServiceAsync(Domain(e), "turn_on", e, null, ct); }
         public Task LightOffAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "light", "switch"); return CallServiceAsync(Domain(e), "turn_off", e, null, ct); }
-        public Task RecallSceneAsync(int id, CancellationToken ct = default(CancellationToken)) { string e = EntityOf(id, "scene", "script"); return CallServiceAsync(Domain(e), "turn_on", e, null, ct); }
 
         public Task FanPowerAsync(int id, bool on, CancellationToken ct = default(CancellationToken))
         { return CallServiceAsync("fan", on ? "turn_on" : "turn_off", EntityOf(id, "fan"), null, ct); }

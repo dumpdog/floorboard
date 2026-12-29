@@ -43,6 +43,17 @@ export interface EntityRow { entityId: string; name: string; domain: string; are
 /** The domains Floorboard turns into something on the panel (anything else is never shown, so excluding it is pointless). */
 export const MAPPED_DOMAINS = ['light', 'switch', 'scene', 'script', 'media_player', 'climate', 'camera', 'alarm_control_panel', 'binary_sensor'];
 
+/** Scripts and buttons the owner can put on the panel as quick actions: not disabled, hidden or excluded, and not a config or diagnostic entity (the host never shows those). */
+export function actionCandidates<T extends EntityRow & { category?: string; excluded?: boolean }>(entities: T[]): T[] {
+  return entities.filter(e => ['script', 'button', 'input_button'].includes(e.domain) && !e.disabled && !e.hidden && !e.excluded && !e.category)
+    .sort((a, b) => (a.name || a.entityId).localeCompare(b.name || b.entityId));
+}
+/** How a pattern list covers an entity: named itself, only through a wildcard (cannot be unticked on its own), or not at all. */
+export function patternCover(patterns: string[], entityId: string): 'exact' | 'wildcard' | '' {
+  if (patterns.some(p => p.trim().toLowerCase() === entityId.toLowerCase())) return matchesAny(patterns.filter(p => p.trim().toLowerCase() !== entityId.toLowerCase()), entityId) ? 'wildcard' : 'exact';
+  return matchesAny(patterns, entityId) ? 'wildcard' : '';
+}
+
 /** Live preview of an exclude list: what the draft patterns would hide. */
 export function previewExcludes<T extends EntityRow>(entities: T[], patterns: string[], domain = ''): { excluded: T[]; kept: T[] } {
   const isExcluded = compileMatcher(patterns);

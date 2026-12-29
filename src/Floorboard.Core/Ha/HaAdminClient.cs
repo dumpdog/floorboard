@@ -11,6 +11,8 @@ namespace Floorboard.Core.Ha
     public sealed class HaEntityInfo
     {
         public string EntityId = "", Name = "", Domain = "", Area = "", Platform = "", State = "";
+        /// <summary>"config", "diagnostic" or "" (a normal entity).</summary>
+        public string Category = "";
         public bool Disabled, Hidden;
     }
 
@@ -130,6 +132,7 @@ namespace Floorboard.Core.Ha
             {
                 EntityId = id, Domain = dot > 0 ? id.Substring(0, dot) : "", Name = HaNames.Of(reg, state, id), Area = area,
                 Platform = reg == null ? "" : Str(reg, "platform"), State = state == null ? "" : Str(state, "state"),
+                Category = reg == null ? "" : Str(reg, "entity_category"),
                 Disabled = reg != null && Str(reg, "disabled_by") != "", Hidden = reg != null && Str(reg, "hidden_by") != "",
             };
         }

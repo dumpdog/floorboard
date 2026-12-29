@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Opening } from '../lib/floorplan/types';
 import type { SecuritySensor } from '../lib/protocol';
 import {
+  actionCandidates, patternCover,
   addFloor, addHaPlayer, addPlexamp, arePatternListsEqual, buildWizardPlayersPayload, defaultShortLabelForLevel, deleteFloor, floorContents, floorId,
   groupAreasByFloor, hasPlayerTv, initialSpeakerSelections, isLineInSource, setPlayerSource, isLocalhostUrl, parseLevel, parseTvEntities, resolveAdminTheme, setPlayerTv,
   shouldAutoEnterSetup, svgViewBox, toggleEntityExclude, updateFloor, type DiscoveredSpeaker, type PlanDoc, formatBytes, formatUptime, globToRegExp,
@@ -455,5 +456,19 @@ describe('setup wizard helpers', () => {
     expect(payload2.players.map(p => p.id)).toEqual(['plexamp', 'living_room_sonos']);
     expect('tv' in payload2.players[1]).toBe(false);
     expect('haAutoPlayers' in payload2).toBe(false);
+  });
+});
+describe('quick actions', () => {
+  it('offers scripts and buttons the panel can show', () => {
+    const row = (entityId: string, x = {}) => ({ entityId, name: entityId, domain: entityId.split('.')[0], area: '', ...x });
+    const r = actionCandidates([row('script.b'), row('button.a'), row('input_button.c'), row('light.d'), row('button.restart', { category: 'config' }), row('button.ping', { category: 'diagnostic' }),
+      row('script.x', { disabled: true }), row('script.y', { hidden: true }), row('script.z', { excluded: true })]);
+    expect(r.map(e => e.entityId)).toEqual(['button.a', 'input_button.c', 'script.b']);
+  });
+  it('tells a named entity from one covered by a wildcard', () => {
+    expect(patternCover(['script.Night'], 'script.night')).toBe('exact');
+    expect(patternCover(['script.*'], 'script.night')).toBe('wildcard');
+    expect(patternCover(['script.*', 'script.night'], 'script.night')).toBe('wildcard');
+    expect(patternCover(['button.*'], 'script.night')).toBe('');
   });
 });

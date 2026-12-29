@@ -5,6 +5,8 @@
   import NowPlayingCard from '../components/NowPlayingCard.svelte';
   import RoomFocus from '../components/RoomFocus.svelte';
   import FavouritesRow from '../components/FavouritesRow.svelte';
+  import GroupNote from '../components/GroupNote.svelte';
+  import HouseBar from '../components/HouseBar.svelte';
   import { onMount, untrack } from 'svelte';
   import { store } from '../lib/store.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
@@ -36,6 +38,7 @@
 </script>
 
 <div class="rh">
+  <HouseBar />
   {#each activePlayers(d.players) as p (p.id)}<NowPlayingCard player={p} compact />{/each}
   {#if focus !== null}{@const id = focus}<RoomFocus roomId={id} last={id === store.lastRoom} onopen={() => ui.open({ t: 'room', roomId: id })} />{/if}
   {#if worstLock}
@@ -50,7 +53,16 @@
     <div class="card empty">Nothing in the home system yet.</div>
   {:else}
     {#each groups as g (g.id)}
-    {#if g.name}<h2 class="fh" data-testid="floor-heading">{g.name}</h2>{/if}
+    {#if g.name}
+      {@const scope = { roomIds: g.items.map((x) => x.r.id) }}
+      <div class="fr">
+        <h2 class="fh" data-testid="floor-heading">{g.name}</h2>
+        {#if g.items.some((x) => x.on > 0)}
+          <button class="chip foff" data-testid="floor-off" aria-label="Lights off, {g.name}" disabled={!store.online || store.group?.busy} onclick={() => store.runGroup('lightsOff', scope)}><Icon name="bulb" size="sm" />Lights off</button>
+        {/if}
+      </div>
+      <GroupNote {scope} />
+    {/if}
     <div class="rooms" data-testid="rooms">
       {#each g.items as x (x.r.id)}
         <div class="rc" class:lit={x.on > 0} data-testid="room-card">
@@ -87,7 +99,9 @@
   .wl.lks { color: var(--muted); text-align: left; } .wl .lt { color: var(--ink); min-width: 0; margin-right: auto; }
   .wl.lks.ok { color: var(--ok); } .wl.lks.warn { color: var(--warn); } .wl.lks.bad { color: var(--danger); background: var(--danger-soft); }
   .rh { display: flex; flex-direction: column; gap: var(--s4); }
-  .fh { margin: var(--s2) 4px calc(var(--s3) * -1 + 4px); font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+  .fr { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; margin: 0 4px calc(var(--s3) * -1 + 4px); }
+  .foff { flex: none; font-size: 14px; padding: 0 14px; }
+  .fh { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
   .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--s3); }
   .rc { position: relative; border-radius: 24px; background: var(--glass-sheen), var(--glass-1); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); }
   .rc.lit { background: var(--glass-sheen), var(--glass-2); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge), 0 0 22px -6px var(--lightglow); }

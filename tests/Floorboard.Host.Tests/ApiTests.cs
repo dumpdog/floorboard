@@ -528,7 +528,8 @@ namespace Floorboard.Host.Tests
             var s = HaAdminClient.Build(JObject.Parse("{\"version\":\"2026.1.0\",\"location_name\":\"Home\"}"),
                 JArray.Parse("[{\"entity_id\":\"light.a\",\"state\":\"on\",\"attributes\":{\"friendly_name\":\"Lamp A\"}},{\"entity_id\":\"media_player.b\",\"state\":\"idle\",\"attributes\":{}}]"),
                 JArray.Parse("[{\"area_id\":\"k\",\"name\":\"Kitchen\"}]"), JArray.Parse("[{\"id\":\"d1\",\"area_id\":\"k\"}]"),
-                JArray.Parse("[{\"entity_id\":\"light.a\",\"device_id\":\"d1\",\"platform\":\"hue\"},{\"entity_id\":\"media_player.b\",\"platform\":\"sonos\",\"name\":\"Den\",\"hidden_by\":\"user\"},{\"entity_id\":\"light.off\",\"disabled_by\":\"user\"}]"));
+                JArray.Parse("[{\"entity_id\":\"light.a\",\"device_id\":\"d1\",\"platform\":\"hue\"},{\"entity_id\":\"media_player.b\",\"platform\":\"sonos\",\"name\":\"Den\",\"hidden_by\":\"user\"},{\"entity_id\":\"light.off\",\"disabled_by\":\"user\"},{\"entity_id\":\"button.a_restart\",\"entity_category\":\"config\"}]"));
+            Assert.Equal("config", s.Entities.Single(x => x.EntityId == "button.a_restart").Category); Assert.Equal("", s.Entities.Single(x => x.EntityId == "light.a").Category);
             Assert.Equal("2026.1.0", s.Version); Assert.Equal(new[] { "Kitchen" }, s.Areas);
             var a = s.Entities.Single(x => x.EntityId == "light.a"); Assert.Equal("Kitchen", a.Area); Assert.Equal("Lamp A", a.Name); Assert.Equal("hue", a.Platform);
             var b = s.Entities.Single(x => x.EntityId == "media_player.b"); Assert.Equal("Den", b.Name); Assert.True(b.Hidden);

@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Quick actions and whole-house buttons** (STATE-BUS 1.21 and 1.22)
+- Home Assistant scripts and buttons can sit next to the scenes. Choose them in Admin, Home Assistant, **Quick actions**; none show until you do. A script shows a spinner while it runs, and actions marked **Confirm** ask for a second tap everywhere they appear.
+- Whole-house buttons at the top of the Rooms view and the Scenes popup: lights off, media off, lock all, open and close shades, with live counts. Garage doors, gates and doors never move with the shades, and there is no unlock-all. If a device fails, its name is shown.
+- **Lights off** per floor in the Rooms view, and **All on** / **All off** in rooms with two or more lights.
+
 **Complete climate** (STATE-BUS 1.20)
 - Thermostats show what they really do (heating, cooling, idle, off) in words and colour, current humidity, and their own temperature range; the sidebar marks active ones with a flame or snowflake.
 - Fan, preset and swing modes can be changed from the Climate page (slider button on the card) and the thermostat popup, for thermostats that have them.

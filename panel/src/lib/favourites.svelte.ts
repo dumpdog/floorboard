@@ -19,7 +19,7 @@ class Favourites {
   run(f: Favourite): void {
     if (!store.online) return;
     const d = store.data;
-    if (f.k === 'scene') store.recallScene(f.id);
+    if (f.k === 'scene') store.tapScene(f.id);
     else if (f.k === 'light') store.toggleLight(f.id);
     else if (f.k === 'roomoff') store.roomLightsOff(f.id);
     else {

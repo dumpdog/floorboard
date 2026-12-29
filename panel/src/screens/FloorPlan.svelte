@@ -88,7 +88,7 @@
     else if (dev.map.kind === 'thermostat') ui.open({ t: 'thermostat', id: dev.id });
     else if (!store.online) return;
     else if (dev.map.kind === 'light') store.toggleLight(dev.id);
-    else if (dev.map.kind === 'scene') store.recallScene(dev.id);
+    else if (dev.map.kind === 'scene') { if (!store.tapScene(dev.id)) ui.open({ t: 'scenes' }); }   // a marker has no room to ask: the popup does
   }
   function onlong(index: number) {
     const dev = m?.devices.find((x) => x.index === index);

@@ -2,8 +2,8 @@ import { api, ApiError, getText } from './api';
 import { openingsEditor } from './openings';
 import { busyButton, clear, errorBox, field, focusKey, form, h, keepFocus, loadError, statusLine, toggle } from './dom';
 import {
-  addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, isLineInSource, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, playerProblems,
-  previewExcludes, removePlayer, safeSvgName, setPlayerSource, setPlayerTv, validatePassword, validateUrl, type EntityRow, type Player,
+  actionCandidates, addHaPlayer, addPlexamp, formatBytes, formatUptime, hasPlayerTv, healthLevel, isLineInSource, jsonProblem, MAPPED_DOMAINS, movePlayer, parsePatterns, patternCover, playerProblems,
+  previewExcludes, removePlayer, safeSvgName, setPlayerSource, setPlayerTv, toggleEntityExclude, validatePassword, validateUrl, type EntityRow, type Player,
   addFloor, deleteFloor, floorContents, floorId, parseLevel, svgViewBox, updateFloor, type PlanDoc,
 } from './logic';
 
@@ -180,8 +180,11 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   const ruleErr = errorBox(rules);
   const domainSel = h('select', { 'aria-label': 'Entity type', disabled: true }, h('option', { value: '' }, 'Load entities first'));
   const q = h('input', { type: 'search', placeholder: 'Search entities', 'aria-label': 'Search entities' });
+  let actions = [...(cfg.ha.actions ?? [])] as string[], confirmActions = [...(cfg.ha.confirmActions ?? [])] as string[];
+  const actionsKey = () => JSON.stringify([actions, confirmActions]);
+  let actionsBase = actionsKey();
   let base = { source: source.value, url: url.value.trim(), rules: rules.value, host: crHost.value };
-  shell.trackDirty(() => source.value !== base.source || url.value.trim() !== base.url || rules.value !== base.rules || crHost.value !== base.host || !!(token.value || crUser.value || crPass.value));
+  shell.trackDirty(() => actionsKey() !== actionsBase || source.value !== base.source || url.value.trim() !== base.url || rules.value !== base.rules || crHost.value !== base.host || !!(token.value || crUser.value || crPass.value));
   const countEl = h('span', { class: 'pill' }, 'Entities not loaded');
   const listEl = h('div', { class: 'ents' });
   let ents: (EntityRow & { excluded: boolean })[] = [];
@@ -216,6 +219,49 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
   });
   rules.addEventListener('input', renderPreview); domainSel.addEventListener('change', renderPreview); q.addEventListener('input', renderPreview); mineBox.addEventListener('change', renderPreview);
 
+  // ---- quick actions: scripts and buttons
+  let actEnts: (EntityRow & { excluded: boolean; category?: string })[] = [], actLoaded = false;
+  const actSt = statusLine(), actSaveSt = statusLine(), actDraft = draftPill();
+  const actList = h('div', { class: 'ents', 'data-testid': 'action-list' });
+  const actQ = h('input', { type: 'search', placeholder: 'Search scripts and buttons', 'aria-label': 'Search scripts and buttons', hidden: true });
+  function renderActions() {
+    const top = actList.scrollTop; actDraft.hidden = actionsKey() === actionsBase; clear(actList);
+    if (!actLoaded) return;
+    const text = actQ.value.trim().toLowerCase();
+    const rows = actEnts.filter(e => !text || `${e.entityId} ${e.name} ${e.area}`.toLowerCase().includes(text));
+    const box = (e: EntityRow, label: string, list: string[], enabled: boolean, set: (next: string[]) => void) => {
+      const cover = patternCover(list, e.entityId);
+      return h('label', { class: 'check', title: cover === 'wildcard' ? 'Set by a wildcard pattern in config.json' : null },
+        h('input', { type: 'checkbox', checked: cover !== '', disabled: !enabled || cover === 'wildcard', 'aria-label': `${label} ${e.name || e.entityId}`, 'data-k': `${label}-${e.entityId}`,
+          onchange: (ev: Event) => { set(toggleEntityExclude(list, e.entityId, (ev.target as HTMLInputElement).checked).patterns); keepFocus(actList, renderActions); } }), ' ' + label);
+    };
+    for (const e of rows.slice(0, 400)) {
+      actList.append(h('div', { class: 'ent' },
+        h('span', { class: 'grow' }, h('div', {}, e.name || e.entityId), h('div', { class: 'mono small muted' }, e.entityId + (e.area ? '  -  ' + e.area : ''))),
+        box(e, 'Show', actions, true, n => { actions = n; }),
+        box(e, 'Confirm', confirmActions, patternCover(actions, e.entityId) !== '', n => { confirmActions = n; })));
+    }
+    if (rows.length > 400) actList.append(h('p', { class: 'hint small' }, `Showing 400 of ${rows.length}: narrow it with the search box.`));
+    if (rows.length === 0) actList.append(h('p', { class: 'hint' }, actEnts.length === 0 ? 'Home Assistant has no scripts or buttons to show.' : 'Nothing matches.'));
+    actList.scrollTop = top;
+  }
+  const loadActs = btn('Load scripts and buttons', async () => {
+    actSt.set('Loading...');
+    try {
+      const r = await api('GET', 'ha/entities'); actEnts = actionCandidates(r.entities as typeof actEnts); actLoaded = true;
+      actQ.hidden = actEnts.length === 0; actSt.set(`${actEnts.length} found.`, 'ok'); renderActions();
+    } catch (e) { actSt.set(''); clear(actList); actList.append(loadError('Could not load entities: ' + err(e), () => loadActs.click())); }
+  });
+  actQ.addEventListener('input', renderActions);
+  const saveActs = btn('Save actions', async () => {
+    try {
+      const r = await api('PUT', 'config', { ha: { actions, confirmActions } });
+      actions = [...r.config.ha.actions]; confirmActions = [...r.config.ha.confirmActions]; actionsBase = actionsKey(); renderActions();
+      if (r?.reloaded && !r?.restartNeeded) actSaveSt.set('Saved and applied live.', 'ok');
+      else { actSaveSt.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); }
+    } catch (x) { actSaveSt.set(err(x), 'bad'); }
+  }, 'primary');
+
   const saveSt = statusLine();
   const save = btn('Save settings', async () => {
     const e = validateUrl(url.value); if (e) { saveSt.set('Address ' + e, 'bad'); return; }
@@ -242,6 +288,10 @@ export async function homeAssistant(root: HTMLElement, shell: Shell): Promise<vo
       rules, ruleErr.el,
       h('div', { class: 'row wrap' }, loadEnts, exSt.el),
       h('div', { class: 'row wrap' }, domainSel, mine, countEl), q, listEl),
+    card('Quick actions (scripts & buttons)',
+      h('p', { class: 'hint small' }, 'Scripts and buttons are not on the panel until you tick Show. They then appear next to the scenes, in the room of their area. Tick Confirm for the ones that should ask for a second tap. Configuration and diagnostic buttons (restart, identify...) are not offered.'),
+      h('div', { class: 'row wrap' }, loadActs, actSt.el), actQ, actList,
+      h('div', { class: 'row wrap' }, saveActs, actDraft, actSaveSt.el)),
     h('div', { class: 'row wrap savebar' }, save, saveSt.el),
   );
 }
