@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Device filters and more favourites** (panel only)
+- The Devices page has filter chips with counts for the kinds of device the home has. The choice is remembered per device, and `#/devices?type=locks` links straight to one kind. Switches show there too, one tap to toggle.
+- Favourites can now also be fans, switches, shades and garage doors, locks, thermostats, and whole-house actions (all lights off, all media off, lock all, open or close all shades). Chips show the live state; locks, covers and thermostats only open their controls, so a tap never unlocks or opens a door.
+
 **Light colour, white temperature and effects** (STATE-BUS 1.23)
 - Lights that support it get **White** (Kelvin slider and presets), **Colour** (hue, saturation and swatches) and **Effects** tabs in their popup, and a palette button on their card in room controls. The tabs are disabled while the light is off, so browsing them never switches it on.
 - On the floor plan the icon or strip of such a light glows in its own colour; other lights and the room glow stay warm yellow.

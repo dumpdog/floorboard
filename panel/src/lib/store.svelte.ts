@@ -218,6 +218,12 @@ class Store {
   setFanPreset(id: number, presetMode: string): void { const f = this.fan(id); if (!f) return; f.presetMode = presetMode; this.send({ cmd: 'fan.preset', id, presetMode }); }
   setFanOscillate(id: number, oscillating: boolean): void { const f = this.fan(id); if (!f) return; f.oscillating = oscillating; this.send({ cmd: 'fan.oscillate', id, oscillating }); }
   setFanDirection(id: number, direction: 'forward' | 'reverse'): void { const f = this.fan(id); if (!f) return; f.direction = direction; this.send({ cmd: 'fan.direction', id, direction }); }
+  // ---- switches (v1.25) ----
+  toggleSwitch(id: number): void {
+    const s = this.data.switches.find((x) => x.id === id); if (!s) return;
+    this.used(s); s.on = !s.on;
+    this.send({ cmd: s.on ? 'switch.on' : 'switch.off', id });
+  }
   // ---- covers (v1.19): nothing is optimistic, the state and position shown are what the cover reports ----
   private readonly coverReq = new SecurityRequests();
   /** A guarded cover's command (it carries `confirm`) rejects with the host's message (wrong PIN, opening disabled); a plain one resolves at once. The PIN is sent once and not kept. */

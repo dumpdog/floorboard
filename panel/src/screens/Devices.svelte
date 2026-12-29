@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Devices page (reference 11): tile grid per room. Tap a light to toggle it, hold for its slider; thermostats and media rooms open their popup.
+  // Devices page (reference 11): tile grid per room, with a filter per kind of device (`?type=`, else the last choice of this device). Tap a light to toggle it, hold for its slider; thermostats and media rooms open their popup.
   import Icon from '../components/Icon.svelte';
   import CoverTile from '../components/CoverTile.svelte';
   import Tile from '../components/Tile.svelte';
@@ -9,18 +9,27 @@
   import { ui } from '../lib/ui.svelte';
   import { favourites } from '../lib/favourites.svelte';
   import { fanStateText, fmtTemp, modeLabel, sourceName } from '../lib/model';
+  import { DEVICES_FILTER_KEY, availableFilters, deviceSections, resolveDeviceFilter, type DeviceFilter } from '../lib/devices-filter';
 
   const d = $derived(store.data);
-  const sections = $derived(d.rooms.map((r) => ({
-    r,
-    lights: d.lights.filter((x) => x.roomId === r.id),
-    fans: d.fans.filter((x) => x.roomId === r.id),
-    locks: d.locks.filter((x) => x.roomId === r.id),
-    covers: d.covers.filter((x) => x.roomId === r.id),
-    thermos: d.thermostats.filter((x) => x.roomId === r.id),
-    media: d.media.filter((x) => x.roomId === r.id),
-    scenes: d.scenes.filter((x) => x.roomId === r.id),
-  })).map((s) => ({ ...s, n: s.lights.length + s.fans.length + s.locks.length + s.covers.length + s.thermos.length + s.media.length + s.scenes.length })).filter((s) => s.n > 0));
+  const filters = $derived(availableFilters(d));
+  let stored = $state<string | null>(null);
+  try { stored = localStorage.getItem(DEVICES_FILTER_KEY); } catch { /* storage may be blocked */ }
+  const filter = $derived(resolveDeviceFilter(store.route.type, stored, filters));
+  const sections = $derived(deviceSections(d, filter));
+  /** Remembers the choice and puts it in the address (without a history entry per tap), where it would otherwise lose to an older `?type=`. */
+  function pick(f: DeviceFilter) {
+    stored = f;
+    try { localStorage.setItem(DEVICES_FILTER_KEY, f); } catch { /* ignore */ }
+    store.route = { page: 'devices', type: f };
+    history.replaceState(history.state, '', '#/devices?type=' + f);
+  }
+  /** Keeps the selected chip in view where the row scrolls. */
+  function reveal(node: HTMLElement, active: boolean) {
+    const show = (on: boolean) => { if (on) node.scrollIntoView({ block: 'nearest', inline: 'center' }); };
+    show(active);
+    return { update: show };
+  }
   const lightState = (l: { on: boolean; level: number; online: boolean; dimmable?: boolean }) => (!l.online ? 'Offline' : !l.on ? 'Off' : l.dimmable === false || l.level >= 0.995 ? 'On' : Math.round(l.level * 100) + ' %');
 </script>
 
@@ -30,20 +39,32 @@
 {:else if sections.length === 0}
   <div class="card empty">Nothing in the home system yet.</div>
 {:else}
+  {#if filters.length > 1}
+    <div class="filters" role="group" aria-label="Show devices" data-testid="devices-filter">
+      {#each filters as f (f.id)}
+        <button class="chip" class:active={filter === f.id} aria-pressed={filter === f.id} aria-label="{f.label}, {f.count}" data-filter={f.id} use:reveal={filter === f.id} onclick={() => pick(f.id)}>
+          <Icon name={f.icon} size="sm" />{f.label}<span class="ct">{f.count}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="secs">
-    {#each sections as s (s.r.id)}
-      <section class="sec" aria-label={s.r.name}>
-        <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.r.id })} aria-label="{s.r.name} room">{s.r.name}<Icon name="chevron" size="sm" /></button>
-        <div class="grid" style="--n: {Math.min(s.n, 5)}">
+    {#each sections as s (s.room.id)}
+      <section class="sec" aria-label={s.room.name}>
+        <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.room.id })} aria-label="{s.room.name} room">{s.room.name}<Icon name="chevron" size="sm" /></button>
+        <div class="grid" style="--n: {Math.min(s.count, 5)}">
           {#each s.lights as l (l.id)}
             <Tile toggle icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} fav={favourites.has({ k: 'light', id: l.id })} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
           {/each}
           {#each s.fans as f (f.id)}
             <Tile icon="fan" name={f.name} state={fanStateText(f)} on={f.online && f.on} dim={!f.online} disabled={!store.online} onclick={() => ui.open({ t: 'fan', id: f.id })} />
           {/each}
+          {#each s.switches as w (w.id)}
+            <Tile toggle icon="plug" name={w.name} state={!w.online ? 'Offline' : w.on ? 'On' : 'Off'} on={w.online && w.on} dim={!w.online} disabled={!store.online || !w.online} onclick={() => store.toggleSwitch(w.id)} />
+          {/each}
           {#each s.locks as l (l.id)}<LockTile lock={l} grid />{/each}
           {#each s.covers as c (c.id)}<CoverTile cover={c} />{/each}
-          {#each s.thermos as t (t.id)}
+          {#each s.thermostats as t (t.id)}
             <Tile icon="thermo" name={t.name} state="{fmtTemp(t.currentTemp, t.units)}{t.mode ? ' · ' + modeLabel(t.mode) : ''}" on={t.online && t.mode !== '' && t.mode !== 'off'} dim={!t.online} onclick={() => ui.open({ t: 'thermostat', id: t.id })} />
           {/each}
           {#each s.media as m (m.id)}
@@ -59,6 +80,13 @@
 {/if}
 
 <style>
+  /* chips wrap where there is room; on phones they are one row that scrolls sideways */
+  .filters { flex: none; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .filters .chip { flex: none; padding: 0 14px; }
+  .ct { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  :global(html[data-form^="phone"]) .filters { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 2px; scroll-padding: 2px; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  :global(html[data-form^="phone"]) .filters::-webkit-scrollbar { display: none; }
+  .filters .chip { scroll-snap-align: start; }
   /* flex: none: in the column flex of .content the sections must not be shrunk to the viewport (Safari then lets rows overlap) */
   .secs { flex: none; display: flex; flex-wrap: wrap; gap: 28px 44px; align-items: flex-start; }
   .sec { display: flex; flex-direction: column; gap: 10px; }

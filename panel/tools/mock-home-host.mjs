@@ -1,6 +1,6 @@
 // Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
 // Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
-// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, lock.*, scene.recall, group.run,
+// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, switch.*, lock.*, scene.recall, group.run,
 // player.transport, media.power and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -64,6 +64,10 @@ const covers = [
   { id: 951, name: 'Office Blinds', roomId: roomId('Office'), online: true, deviceClass: 'blind', state: 'open', position: 50, tilt: 45, canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: true, guarded: false, canOpenAccess: false, needsPin: false },
   { id: 952, name: 'Garage Door', roomId: roomId('Garden Shed'), online: true, deviceClass: 'garage', state: 'closed', position: 0, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: false, canTilt: false, guarded: true, canOpenAccess: process.env.FB_MOCK_NO_ACCESS !== '1', needsPin: process.env.FB_MOCK_PIN === '1' },
 ];
+const switches = [   // plain on/off outlets (v1.25)
+  { id: 970, name: 'Coffee Maker', roomId: roomId('Kitchen'), online: true, on: true, deviceClass: 'outlet' },
+  { id: 971, name: 'Washer Outlet', roomId: roomId('Laundry'), online: true, on: false, deviceClass: 'outlet' },
+];
 const coverTimers = new Map();
 let seq = 1, rev = 1;
 let planJson = fs.readFileSync(path.join(fixture, 'floorplan.json'), 'utf8');
@@ -80,7 +84,7 @@ function wsSend(sock, text) {
 const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
   ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
   : undefined;
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, switches, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;
@@ -216,6 +220,11 @@ function onText(sock, text) {
     clearTimeout(coverTimers.get(v.id));
     coverTimers.set(v.id, setTimeout(() => set({ position: to, state: to === 0 ? 'closed' : 'open' }), 1200));
     return;
+  }
+  if (c.cmd === 'switch.on' || c.cmd === 'switch.off') {
+    const w = switches.find((x) => x.id === c.id); if (!w) return;
+    w.on = c.cmd === 'switch.on';
+    return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('switch', w.id, 'on', w.on)] });
   }
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);
