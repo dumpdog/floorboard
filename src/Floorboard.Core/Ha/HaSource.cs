@@ -20,7 +20,7 @@ namespace Floorboard.Core.Ha
     /// // ha.Model is the HomeModel (rooms, lights, scenes, thermostats, media); ha.IsUp / ha.LastError for status
     /// </code>
     /// Mapping: areas -> rooms (only areas that hold a mapped entity; entities without an area go to room 1 "Unassigned", media players without an area are skipped),
-    /// light.* and light-like switch.* -> lights, fan.* -> fans, scene.* (and the script.*, button.* and input_button.* chosen in ha.actions) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
+    /// light.* and light-like switch.* -> lights, the other switch.* and input_boolean.* chosen in ha.switches -> switches, fan.* -> fans, scene.* (and the script.*, button.* and input_button.* chosen in ha.actions) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
     /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
     /// </summary>
     public sealed partial class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess, IFanControl
@@ -97,7 +97,7 @@ namespace Floorboard.Core.Ha
                         lock (_gate) { _forecastSubs.Clear(); _daily.Clear(); _hourly.Clear(); }
                         await LoadAsync(conn, ct).ConfigureAwait(false);
                         reached = true; IsUp = true; LastError = "";
-                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Fans.Count + " fans, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
+                        _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Fans.Count + " fans, " + _model.Switches.Count + " switches, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
                         await reader.ConfigureAwait(false);
                     }
                 }
@@ -256,7 +256,8 @@ namespace Floorboard.Core.Ha
             switch (dom)
             {
                 case "light": kind = "light"; break;
-                case "switch": if (!IsLightSwitch(eid, st)) return null; kind = "light"; break;
+                case "switch": if (IsLightSwitch(eid, st)) kind = "light"; else if (IsSwitchExposed(eid)) kind = "switch"; else return null; break;
+                case "input_boolean": if (!IsSwitchExposed(eid)) return null; kind = "switch"; break;
                 case "fan": kind = "fan"; break;
                 case "lock": kind = "lock"; break;
                 case "cover": kind = "cover"; break;
@@ -316,11 +317,11 @@ namespace Floorboard.Core.Ha
                 case "fan": return BuildFan(id, eid, st, name, state);
                 case "lock": return BuildLock(id, eid, st, name, state);
                 case "cover": return BuildCover(id, eid, st, name, state);
+                case "switch": return BuildSwitch(id, eid, st, name, unavailable);
                 case "scene": return BuildAction(id, eid, st, name, state);
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);
-                case "camera":
-                    return new Camera { Id = id, Name = CameraName(name), RoomId = RoomOf(eid), Online = !unavailable, State = state == "recording" || state == "streaming" ? state : unavailable ? "unavailable" : "idle", Stream = ((int)(Dbl(Attr(st, "supported_features")) ?? 0) & CameraStream) != 0 };
+                case "camera": return BuildCamera(id, eid, st, state, unavailable);
                 case "alarm": return BuildAlarm(id, eid, st, name, state);
                 case "weather": return BuildWeather(id, eid, st, name, state);
                 case "sensor": return new SecuritySensor { Id = id, Name = name, RoomId = RoomOf(eid), Online = !unavailable, Class = SensorClassOf(eid, st), On = state == "on", EntityId = eid, Changed = ChangedMs(st) };
@@ -574,6 +575,7 @@ namespace Floorboard.Core.Ha
             var stub = StubForDomain(id, dom);
             if (stub != null) _model.Remove(stub);
             if (dom == "light") RefreshFansOfDevice(eid);
+            if (dom == "camera") RefreshCameraNames(eid);
         }
 
         /// <summary>One entity changed: upsert or remove it. Caller holds the lock.</summary>
@@ -581,6 +583,7 @@ namespace Floorboard.Core.Ha
         {
             JObject st; int id = _ids.Get("ent:" + eid); string dom = Domain(eid);
             if (dom == "sensor") { RefreshLocksOfDevice(eid); return; }   // not in the model itself, but a lock shows its battery
+            if (dom == "binary_sensor") RefreshCamerasOfDevice(eid);        // detections of a camera, also from sensors that are not in the model
             if (!_states.TryGetValue(eid, out st)) { RemoveByDomain(id, dom, eid); return; }
             var e = Build(eid, st);
             if (e == null) { RemoveByDomain(id, dom, eid); return; }
@@ -588,8 +591,11 @@ namespace Floorboard.Core.Ha
             int rid = RoomOf(eid);
             if (_model.GetRoom(rid) == null) { var rooms = new Dictionary<int, Room>(); EnsureRoom(rooms, eid); _model.Upsert(rooms[rid]); }
             bool newLight = dom == "light" && _model.GetLight(e.Id) == null;
+            var oldCam = dom == "camera" ? _model.Cameras.FirstOrDefault(c => c.Id == id) : null;
+            if (dom == "switch") { if (e is Light) _model.Remove(new SwitchEntity { Id = id }); else _model.Remove(new Light { Id = id }); }   // a rename can turn a switch into a light
             _model.Upsert(e);
             if (newLight) RefreshFansOfDevice(eid);
+            if (dom == "camera" && (oldCam == null || oldCam.Name != ((Camera)e).Name)) RefreshCameraNames(eid);
         }
 
         // ------------------------------------------------------------------ commands

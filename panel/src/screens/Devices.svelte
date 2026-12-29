@@ -3,6 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import CoverTile from '../components/CoverTile.svelte';
   import Tile from '../components/Tile.svelte';
+  import SwitchTile from '../components/SwitchTile.svelte';
   import LockTile from '../components/LockTile.svelte';
   import { store } from '../lib/store.svelte';
   import { actionState } from '../lib/actions';
@@ -52,15 +53,12 @@
     {#each sections as s (s.room.id)}
       <section class="sec" aria-label={s.room.name}>
         <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.room.id })} aria-label="{s.room.name} room">{s.room.name}<Icon name="chevron" size="sm" /></button>
-        <div class="grid" style="--n: {Math.min(s.count, 5)}">
+        {#if s.count > s.switches.length}<div class="grid" style="--n: {Math.min(s.count - s.switches.length, 5)}">
           {#each s.lights as l (l.id)}
             <Tile toggle icon="bulb" name={l.name} state={lightState(l)} on={l.online && l.on} dim={!l.online} disabled={!store.online} fav={favourites.has({ k: 'light', id: l.id })} onclick={() => store.toggleLight(l.id)} onlong={() => ui.open({ t: 'light', id: l.id })} />
           {/each}
           {#each s.fans as f (f.id)}
             <Tile icon="fan" name={f.name} state={fanStateText(f)} on={f.online && f.on} dim={!f.online} disabled={!store.online} onclick={() => ui.open({ t: 'fan', id: f.id })} />
-          {/each}
-          {#each s.switches as w (w.id)}
-            <Tile toggle icon="plug" name={w.name} state={!w.online ? 'Offline' : w.on ? 'On' : 'Off'} on={w.online && w.on} dim={!w.online} disabled={!store.online || !w.online} onclick={() => store.toggleSwitch(w.id)} />
           {/each}
           {#each s.locks as l (l.id)}<LockTile lock={l} grid />{/each}
           {#each s.covers as c (c.id)}<CoverTile cover={c} />{/each}
@@ -73,7 +71,8 @@
           {#each s.scenes as sc (sc.id)}
             <Tile icon="scene" name={sc.name} state={store.armedScene === sc.id ? 'Tap again to confirm' : actionState(sc)} on={sc.active || !!sc.running} disabled={!store.online} fav={favourites.has({ k: 'scene', id: sc.id })} onclick={() => store.tapScene(sc.id)} onlong={() => favourites.toggle({ k: 'scene', id: sc.id })} />
           {/each}
-        </div>
+        </div>{/if}
+        {#if s.switches.length > 0}<div class="sws" role="group" aria-label="Switches">{#each s.switches as w (w.id)}<SwitchTile sw={w} />{/each}</div>{/if}
       </section>
     {/each}
   </div>
@@ -94,4 +93,8 @@
   .sh :global(.icon) { opacity: .5; }
   .sec { min-width: 0; }
   .grid { display: grid; gap: 8px; grid-template-columns: repeat(var(--n), 104px); }
+  /* switches are rows two tiles wide */
+  .sws { display: flex; flex-wrap: wrap; gap: 8px; max-width: min(552px, 100%); }
+  .sws > :global(.sw) { flex: 1 1 216px; max-width: 328px; }
+  :global(html[data-form^="phone"]) .sws > :global(.sw) { max-width: 100%; }
 </style>

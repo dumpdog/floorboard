@@ -1,11 +1,13 @@
 // Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
 // Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
-// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, switch.*, lock.*, scene.recall, group.run,
+// two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity, an alarm, two cameras with detections (drawn snapshots and a moving live picture)
+// and doors on the ground floor that are linked to locks. Handles light.*, fan.*, switch.*, lock.*, scene.recall, group.run,
 // player.transport, player.audio, player.tvKey, media.power / volume / mute and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,9 +74,26 @@ const switches = [   // plain on/off outlets (v1.25)
   { id: 970, name: 'Coffee Maker', roomId: roomId('Kitchen'), online: true, on: true, deviceClass: 'outlet' },
   { id: 971, name: 'Washer Outlet', roomId: roomId('Laundry'), online: true, on: false, deviceClass: 'outlet' },
 ];
+for (const [list, dom] of [[locks, 'lock'], [covers, 'cover']]) for (const x of list) x.entityId = dom + '.' + x.name.toLowerCase().replace(/ /g, '_');
+// cameras with detections (v1.26): someone at the porch now and a parcel 4 minutes ago; a car 9 minutes ago in the driveway, an animal hours ago
+const ago = (min) => Date.now() - min * 60000;
+const camera = (id, name, room, detections) => ({ id, name, roomId: roomId(room), online: true, state: 'streaming', stream: true, snapshotUrl: `/api/camera/${id}/snapshot`, streamUrl: `/api/camera/${id}/mjpeg`, detections });
+const det = (type, on, changed) => ({ type, on, changed });
+const cameras = [
+  camera(990, 'Front Porch', 'Kitchen', [det('person', true, ago(0.5)), det('package', false, ago(4)), det('motion', true, ago(0.5))]),
+  camera(991, 'Driveway', 'Garden Shed', [det('person', false, 0), det('vehicle', false, ago(9)), det('animal', false, ago(200)), det('motion', false, ago(9))]),
+];
 const coverTimers = new Map();
 let seq = 1, rev = 1;
 let planJson = fs.readFileSync(path.join(fixture, 'floorplan.json'), 'utf8');
+if (!process.argv[3]) {   // the default house: doors with a lock (by entity id and by name), one without
+  const door = (id, type, x, y, angle, more) => ({ id, type, floorId: 'ground', x, y, angle, length: 60, ...more });
+  planJson = JSON.stringify({ ...JSON.parse(planJson), openings: [
+    door('front', 'door-exterior', 590, 40, 0, { label: 'Front door', lock: 'Front Door', lockEntity: 'lock.front_door' }),
+    door('back', 'door-exterior', 40, 190, 270, { label: 'Back door', lock: 'Back Door' }),
+    door('bath', 'door-interior', 580, 470, 90, { label: 'Bathroom door' }),
+  ] });
+}
 const clients = new Set();
 
 const frame = (obj) => `HP1|${Math.floor(Math.random() * 1e6)}|1|1|${JSON.stringify(obj)}`;
@@ -88,7 +107,7 @@ function wsSend(sock, text) {
 const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
   ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
   : undefined;
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, switches, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}), ...(process.env.FB_MOCK_PIN === '1' ? { hostState: { configured: true, adminEnabled: true, isSamplePlan: false, hasActionPin: true } } : {}) });
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, switches, scenes, media, thermostats, players, sources, cameras, alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}), ...(process.env.FB_MOCK_PIN === '1' ? { hostState: { configured: true, adminEnabled: true, isSamplePlan: false, hasActionPin: true } } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;
@@ -275,6 +294,26 @@ function readFrames(sock, buf) {   // client frames are masked; text frames and 
   return buf;
 }
 
+// The picture of a camera: an SVG still, and PNG frames in a multipart stream (what MJPEG is, without needing a JPEG encoder). A square walks through the live one.
+const camSvg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="210" fill="#5d7f9c"/><rect y="210" width="640" height="150" fill="#59645a"/><path d="M250 360 L300 210 H340 L390 360z" fill="#8b8f94"/><rect x="60" y="110" width="150" height="130" fill="#a98467"/><path d="M45 115 L135 55 L225 115z" fill="#6b4b3a"/><text x="20" y="34" font-size="22" font-family="Arial" fill="#fff">${c.name}</text></svg>`;
+const crc = (buf) => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
+function chunk(type, data) { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc(body), body.length + 4); return out; }
+function camPng(n) {
+  const w = 320, h = 180, raw = Buffer.alloc((w * 3 + 1) * h), px = (n * 6) % w;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const house = x > 30 && x < 105 && y > 55 && y < 120, walker = Math.abs(x - px) < 8 && y > 92 && y < 142, path = y > 105 && Math.abs(x - 160) < 10 + (y - 105) * 0.35;
+    raw.set(walker ? [240, 196, 77] : house ? [169, 132, 103] : path ? [139, 143, 148] : y < 105 ? [93, 127, 156] : [89, 100, 90], y * (w * 3 + 1) + 1 + x * 3);
+  }
+  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+function camStream(res) {
+  res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=frame', 'Cache-Control': 'no-store' });
+  let n = 0;
+  const next = () => { const b = camPng(n++); res.write(`--frame\r\nContent-Type: image/png\r\nContent-Length: ${b.length}\r\n\r\n`); res.write(b); res.write('\r\n'); };
+  next(); const t = setInterval(next, 250); res.on('close', () => clearInterval(t));
+}
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const send = (res, file) => { res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); fs.createReadStream(file).pipe(res); };
 const server = http.createServer((req, res) => {
@@ -285,6 +324,13 @@ const server = http.createServer((req, res) => {
     const file = path.join(fixture, f[1] + '.svg');
     if (fs.existsSync(file)) return send(res, file);
     res.writeHead(404); return res.end();
+  }
+  const cam = /^\/api\/camera\/(\d+)\/(snapshot|mjpeg)$/.exec(url);
+  if (cam) {
+    const c = cameras.find((x) => x.id === Number(cam[1]));
+    if (!c) { res.writeHead(404); return res.end(); }
+    if (cam[2] === 'mjpeg') return camStream(res);
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(camSvg(c));
   }
   const art = /^\/api\/art\/([A-Za-z0-9_-]+)$/.exec(url);
   if (art && art[1] === 'brand') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><text x="50" y="72" font-size="70" font-weight="700" text-anchor="middle" fill="#111" font-family="Arial">N</text></svg>'); }

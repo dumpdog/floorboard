@@ -78,6 +78,8 @@ A missing file is created with the defaults on first start; missing keys keep th
 | `ha.tokenFile` | `<data>/secrets/ha-token` | file holding a long-lived access token |
 | `ha.exclude` | `[]` | entity id patterns to leave out, `*` is a wildcard, case-insensitive: `light.test_*`, `camera.*_low`. Applies to every entity the host maps (lights, climate, cameras, sensors, weather...) |
 | `ha.actions` | `[]` | patterns of the `script.*`, `button.*` and `input_button.*` entities to show as quick actions next to the scenes. Without it none show. Config and diagnostic entities never do |
+| `ha.switches` | `[]` | patterns of the `switch.*` and `input_boolean.*` entities to show as switches: `switch.*_outlet`. Without it none show. Config and diagnostic entities never do, and a switch that is shown as a light stays a light |
+| `ha.lightSwitches` | absent | exact ids of the `switch.*` entities to show as on/off lights. Absent: those whose id or name contains "light" or "bulb". An empty list: none |
 | `ha.confirmActions` | `[]` | patterns of scenes, scripts and buttons that ask for a second tap |
 | `ha.switches` | `[]` | patterns of the `switch.*` and `input_boolean.*` entities to show as switches. Without it none show |
 | `ha.lightSwitches` | not set | exact ids (no wildcards) of the `switch.*` entities to show as lights. Not set: those with "light" or "bulb" in their id or name. `[]`: none |
@@ -140,6 +142,7 @@ The host reads states and the area, device and entity registries over the WebSoc
 | `cover.*` | cover | open, close, stop, position and tilt as the entity supports them. Garage doors, gates and doors (device class) ask for confirmation, and open only when `security.allowOpenAccess` is on |
 | `scene.*` | scene | recalled with `scene.turn_on`. Scenes are never shown as active |
 | `script.*`, `button.*`, `input_button.*` | scene | only those matched by `ha.actions`; started with `script.turn_on`, pressed with `button.press` / `input_button.press`. A running script shows a spinner |
+| `switch.*`, `input_boolean.*` | switch | only those matched by `ha.switches`; a light-like `switch.*` is a light instead |
 | `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C). Also `hvac_action`, `current_humidity` (0 % counts as unknown), fan / preset / swing modes (names without a letter or digit are dropped) and `min_temp` / `max_temp` |
 | `media_player.*` | media room | **skipped when it has no area.** Volume needs VOLUME_SET, mute needs VOLUME_MUTE, sources need SELECT_SOURCE and a `source_list`; `group_members` with two or more members form an audio group |
 | `camera.*` | camera | the name loses a trailing stream channel such as "High resolution channel" (UniFi Protect) |

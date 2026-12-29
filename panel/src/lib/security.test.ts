@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { applyDelta, applySnapshot, emptyModel } from './model';
 import type { Alarm, Camera, SecuritySensor, Snapshot } from './protocol';
 import {
-  alarmLook, armCommand, disarmCommand, keypadAppend, keypadBackspace, maskCode, needsCode, orderedModes, sanitizeCode, securityLevel, SecurityRequests,
-  sensorState, snapshotInterval, snapshotSrc, sortSensors,
+  alarmLook, armCommand, clampZoom, detectionText, detectionViews, detectionWhen, disarmCommand, keypadAppend, keypadBackspace, maskCode, needsCode, orderedModes, sanitizeCode, securityLevel, SecurityRequests,
+  sensorState, snapshotInterval, snapshotSrc, sortSensors, RECENT_DETECTION_MS, zoomTo,
 } from './security';
 import { store } from './store.svelte';
 import type { Transport, TransportHandlers } from './transport';
@@ -151,5 +151,32 @@ describe('store arm and disarm', () => {
     const p = store.alarmArm(2, 'home'); const c = last(); expect(c.code).toBeUndefined(); expect(c.mode).toBe('home');
     reply({ v: 1, type: 'error', reqId: c.reqId, message: 'nope' }); await expect(p).rejects.toThrow('nope');
     t.h.onOnline(false); await expect(store.alarmArm(2, 'away')).rejects.toThrow('Not connected');
+  });
+});
+
+describe('camera detections', () => {
+  const now = 1_800_000_000_000, min = 60000, d = (type: string, on: boolean, ago: number | null) => ({ type, on, changed: ago === null ? 0 : now - ago * min });
+  it('says when', () => {
+    expect(detectionWhen(d('person', true, 30), now)).toBe('Active'); expect(detectionWhen(d('person', false, 0.5), now)).toBe('just now');
+    expect(detectionWhen(d('person', false, 2.9), now)).toBe('2m ago'); expect(detectionWhen(d('person', false, 60), now)).toBe('1h ago'); expect(detectionWhen(d('person', false, 3000), now)).toBe('2d ago');
+    expect(detectionWhen(d('person', false, null), now)).toBe(''); expect(detectionWhen(d('person', false, -5), now)).toBe('just now');   // the host's clock is ahead
+  });
+  it('shows active first, then the recent ones, and leaves out unknown types and times', () => {
+    const list = [d('person', false, 20), d('vehicle', false, 4), d('animal', false, null), d('motion', true, 90), d('toString', true, 1), d('smoke', true, 1)];
+    expect(detectionViews(list, now, RECENT_DETECTION_MS).map((v) => v.type)).toEqual(['motion', 'vehicle']);
+    expect(detectionViews(list, now).map((v) => v.type)).toEqual(['motion', 'person', 'vehicle']);
+    expect(detectionViews([d('package', false, 15)], now, RECENT_DETECTION_MS)).toHaveLength(1); expect(detectionViews([d('package', false, 15.1)], now, RECENT_DETECTION_MS)).toHaveLength(0);
+    expect(detectionViews(undefined, now)).toEqual([]);
+    expect(detectionText(detectionViews(list, now, RECENT_DETECTION_MS))).toBe('Motion active, Vehicle 4m ago');
+  });
+});
+
+describe('camera zoom', () => {
+  it('keeps the picture over the whole box', () => {
+    expect(clampZoom({ z: 2, x: 999, y: -999 }, 400, 200)).toEqual({ z: 2, x: 200, y: -100 }); expect(clampZoom({ z: 1, x: 50, y: 50 }, 400, 200)).toEqual({ z: 1, x: 0, y: 0 });
+  });
+  it('zooms around a point and centres again at 1x', () => {
+    const v = zoomTo({ z: 1, x: 0, y: 0 }, 2, 400, 200, { x: 100, y: 50 }); expect(v).toEqual({ z: 2, x: -100, y: -50 });
+    expect(zoomTo(v, 1, 400, 200)).toEqual({ z: 1, x: 0, y: 0 });
   });
 });

@@ -10,6 +10,15 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 - **Open in HA** links next to entities lead to Home Assistant's entity settings.
 - The Setup Wizard and **Test connection** also count locks, shades and covers, switches, and scripts and actions. Locks and covers can be excluded in the wizard.
 
+**Camera detections, zoom and full screen; door locks on the plan** (STATE-BUS 1.26)
+- Cameras show what their own sensors see: person, vehicle, animal, package and motion, as badges on the Security tab (active, or in the last 15 minutes) and as a list in the live view. They are found by Home Assistant device, with nothing to set up.
+- The live view zooms to 2x and 3x (buttons or double-tap, drag to look around) and has a full screen button that also works in web views without the Fullscreen API.
+- Several streams of one camera no longer share a name: `Yard (High)`, `Yard (Medium)`.
+- A door on the floor plan can be linked to its lock (`lock` / `lockEntity`, or tap the door in the panel's edit mode). A badge shows locked, unlocked or jammed; a tap opens the lock popup and never unlocks by itself.
+
+**Switches and outlets** (STATE-BUS 1.25)
+- `switch.*` and `input_boolean.*` entities that match `ha.switches` appear in their room and on Devices with an on/off switch. Nothing appears until you choose it; config and diagnostic entities are never shown, and switches shown as lights stay lights.
+
 **Full TV remote, your own app shortcuts and speaker sound settings** (STATE-BUS 1.24)
 - The TV remote has power, mute, menu, info, volume, channel, rewind, fast forward and captions. Volume and mute go to the speaker that makes the room's sound when Floorboard knows it, else to the TV box.
 - Choose the app shortcuts per TV with `tv.apps` in `players.json`. Hold a shortcut (or press Shift+F10) to hide it on one device; **Restore hidden apps** brings it back.

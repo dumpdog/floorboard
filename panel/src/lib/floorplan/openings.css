@@ -46,5 +46,15 @@ html[data-theme="light"] .viewport .opn.mode-home.st-plain { --oc: rgba(21, 22, 
 html.lowpower .opn .gap, html.lowpower .opn .frame, html.lowpower .opn .panel { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .opn .gap, .opn .frame, .opn .panel { animation: none !important; } }
 
+/* the lock of a door: a small badge, quiet while locked */
+.opn .lockbadge { --lc: var(--ok); }
+.opn .lockbadge.lk-unlocked { --lc: var(--warn); }
+.opn .lockbadge.lk-jammed { --lc: var(--danger); }
+.opn .lockbadge.lk-unknown { --lc: var(--muted); }
+.opn .lockbadge circle { fill: var(--of); stroke: var(--lc); stroke-width: 1.5; }
+.opn .lockbadge path { fill: none; stroke: var(--lc); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.opn.mode-home.has-lock { opacity: 1; }
+.opn.mode-home.has-lock.st-plain > :not(.lockbadge) { opacity: .6; }
+
 /* selection in the editors */
 .opn.picked .hit { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; fill: rgba(3, 169, 244, .08); }

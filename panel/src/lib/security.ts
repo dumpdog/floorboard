@@ -1,6 +1,6 @@
 // Security tab logic (docs/SECURITY-CONTRACT.md): alarm state words, arm/disarm commands, keypad, camera refresh timing, sensor words.
 // Pure functions, no DOM. The alarm code only ever lives in a keypad's local state and in the one command that carries it.
-import type { Alarm, CommandInput, SecuritySensor } from './protocol';
+import type { Alarm, CameraDetection, CommandInput, SecuritySensor } from './protocol';
 
 export type Tone = 'ok' | 'accent' | 'warn' | 'bad' | 'muted';
 export interface AlarmLook { label: string; tone: Tone; armed: boolean; busy: boolean; canDisarm: boolean }
@@ -99,6 +99,45 @@ export function snapshotInterval(o: { screenActive: boolean; pageVisible: boolea
 }
 /** Snapshot URL with a cache buster (the host sends no-store, but a panel browser may still cache). */
 export function snapshotSrc(url: string, t: number): string { return url + (url.includes('?') ? '&' : '?') + 't=' + t; }
+
+// ---- camera detections (v1.26) ----
+
+const DETECTIONS: Record<string, [label: string, icon: string]> = {
+  person: ['Person', 'user'], vehicle: ['Vehicle', 'car'], animal: ['Animal', 'paw'], package: ['Package', 'box'], motion: ['Motion', 'motion'],
+};
+export const RECENT_DETECTION_MS = 15 * 60000;
+export interface DetectionView { type: string; label: string; icon: string; on: boolean; when: string }
+
+/** "Active", else how long ago it changed: "just now", "2m ago", "3h ago", "4d ago"; '' when the host does not know. */
+export function detectionWhen(d: Pick<CameraDetection, 'on' | 'changed'>, nowMs: number): string {
+  if (d.on) return 'Active';
+  if (!d.changed) return '';
+  const min = Math.floor((nowMs - d.changed) / 60000);   // a host clock that is ahead reads as just now
+  return min < 1 ? 'just now' : min < 60 ? min + 'm ago' : min < 1440 ? Math.floor(min / 60) + 'h ago' : Math.floor(min / 1440) + 'd ago';
+}
+/** The detections worth showing, active ones first: those that are on or changed within `withinMs` (default: at any known time). Types this panel does not know are left out. */
+export function detectionViews(list: CameraDetection[] | undefined, nowMs: number, withinMs = Infinity): DetectionView[] {
+  return (list ?? []).filter((d) => Object.keys(DETECTIONS).includes(d.type) && (d.on || (d.changed > 0 && nowMs - d.changed <= withinMs)))
+    .sort((a, b) => Number(b.on) - Number(a.on))
+    .map((d) => ({ type: d.type, label: DETECTIONS[d.type][0], icon: DETECTIONS[d.type][1], on: d.on, when: detectionWhen(d, nowMs) }));
+}
+/** For a screen reader: "Person active, Package 2m ago". */
+export const detectionText = (views: DetectionView[]): string => views.map((v) => v.label + ' ' + (v.on ? 'active' : v.when)).join(', ');
+
+// ---- camera zoom ----
+
+export interface Zoom { z: number; x: number; y: number }
+export const ZOOM_LEVELS = [1, 2, 3];
+/** Pan (px from the centre) kept so that the picture always fills its w x h box. */
+export function clampZoom(v: Zoom, w: number, h: number): Zoom {
+  const mx = ((v.z - 1) * w) / 2, my = ((v.z - 1) * h) / 2;
+  return { z: v.z, x: Math.min(mx, Math.max(-mx, v.x)) || 0, y: Math.min(my, Math.max(-my, v.y)) || 0 };
+}
+/** Change to level `z` and keep the point (px from the centre of the box) where it is. */
+export function zoomTo(v: Zoom, z: number, w: number, h: number, at = { x: 0, y: 0 }): Zoom {
+  const k = z / v.z;
+  return clampZoom({ z, x: at.x - (at.x - v.x) * k, y: at.y - (at.y - v.y) * k }, w, h);
+}
 
 // ---- sensors ----
 

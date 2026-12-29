@@ -39,6 +39,8 @@ export interface Lock {
   id: number; name: string; roomId: number; online: boolean; state: LockState | string;
   canUnlock: boolean; needsPin: boolean; codeFormat: '' | 'number' | 'text' | string;
   battery: number | null; changedBy: string | null;
+  /** Home Assistant entity id (STATE-BUS v1.26); absent on older hosts. */
+  entityId?: string;
 }
 /** STATE-BUS v1.19: Home Assistant cover.* (shades, blinds, curtains, garage doors, gates). */
 export type CoverState = 'open' | 'opening' | 'closed' | 'closing' | 'stopped' | 'unknown';

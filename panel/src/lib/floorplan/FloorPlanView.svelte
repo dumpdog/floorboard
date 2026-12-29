@@ -5,7 +5,7 @@
   import { isStripDevice, stripPoints } from './edit';
   import type { FloorplanTempMode } from '../ui.svelte';
   import { coverClosedness, coverIcon, isCoverOpen } from '../covers';
-  import { matchCover } from './match';
+  import { openingTarget, type OpeningTarget } from './match';
   import { chipWidth, lightGlow, lockLook, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
   import { fmtTemp } from '../model';
   import { lightTintCss, lightTintInkCss } from '../light-color';
@@ -40,15 +40,17 @@
     openingMode?: OpeningMode;
     /** a tap on a door or window (Security view only): the index in openings[] and the screen position of the tap */
     onopening?: (index: number, at: { x: number; y: number }) => void;
-    /** a tap on an opening that has a live cover (garage door, gate, shade): the cover's id. Other openings stay inert unless `onopening` is set */
-    oncover?: (id: number) => void;
+    /** a tap on an opening that has a live cover (garage door, gate, shade) or door lock: what to open. Other openings stay inert unless `onopening` is set */
+    onlinked?: (target: OpeningTarget) => void;
+    /** editing: the picked opening, an index in openings[] */
+    selectedOpening?: number | null;
     /** rooms (ids) where a motion sensor is detecting something: tinted */
     motionRooms?: ReadonlySet<number>;
     /** the room whose controls a side panel shows: outlined in the accent colour */
     highlightRoom?: number | null;
   }
   let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
-    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, oncover, motionRooms, highlightRoom = null, onmovepoint, tempMode = 'icons' }: Props = $props();
+    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, onlinked, selectedOpening = null, motionRooms, highlightRoom = null, onmovepoint, tempMode = 'icons' }: Props = $props();
 
   let vp: HTMLDivElement;
   let planEl: HTMLDivElement;
@@ -89,6 +91,8 @@
   const floorOpenings = $derived(openings.map((o, index) => ({ index, o })).filter((x) => x.o.floorId === floor.id));
   /** Radius (in a marker's own units) of its invisible hit area: at least 44 px on screen, however small the plan is drawn. */
   const hitR = $derived(Math.max(22, 22.5 / (Math.min(vw / vb.w, vh / vb.h) * view.s * counter || 1)));
+  /** Plan units per screen pixel. */
+  const px = $derived(1 / (Math.min(vw / vb.w, vh / vb.h) * view.s || 1));
   /** Radius of a strip vertex's hit area in plan units. */
   const ptR = $derived(hitR * counter);
   /** Icon size (of 24 units): larger on a small plan, so a bare icon stays readable (about 22 px on screen). */
@@ -215,8 +219,8 @@
     if (hold) return;
     const oi = openOf(t);
     if (oi !== null) {
-      const cid = coverAt(oi);
-      if (cid !== null) { e.preventDefault(); oncover?.(cid); return; }
+      const linked = linkedAt(oi);
+      if (linked) { e.preventDefault(); onlinked?.(linked); return; }
       if (!onopening) return;
       e.preventDefault();
       const b = t.getBoundingClientRect();
@@ -246,8 +250,8 @@
     const el = (t as Element | null)?.closest?.('[data-opening]');
     return el ? Number(el.getAttribute('data-opening')) : null;
   };
-  /** The cover an opening opens on a tap, or null. */
-  const coverAt = (index: number): number | null => (oncover && !editing && openings[index] ? matchCover(openings[index], data.covers)?.id ?? null : null);
+  /** The cover or lock an opening opens on a tap, or null. */
+  const linkedAt = (index: number): OpeningTarget | null => (onlinked && !editing && openings[index] ? openingTarget(openings[index], data) : null);
   function clearLong() { if (longTimer) { clearTimeout(longTimer); longTimer = null; } }
 
   function down(e: PointerEvent) {
@@ -339,8 +343,8 @@
     if (now - lastTap.t < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { lastTap.t = 0; reset(); onempty?.(); return; }
     lastTap = { x: t.x, y: t.y, t: now };
     if (t.dev !== null) { ondevice?.(t.dev); return; }
-    const oi = openOf(t.target), cid = oi === null ? null : coverAt(oi);
-    if (cid !== null) { oncover?.(cid); return; }
+    const oi = openOf(t.target), linked = oi === null ? null : linkedAt(oi);
+    if (linked) { onlinked?.(linked); return; }
     if (oi !== null && onopening) { onopening(oi, { x: e.clientX, y: e.clientY }); return; }
     // room: nearest element with an id inside the plan
     let el: Element | null = t.target;
@@ -408,7 +412,7 @@
       {#each motionGlows as g (g.key)}
         <svelte:element this={g.geom.tag} class="glow-motion" {...g.geom.attrs} />
       {/each}
-      <OpeningsLayer items={floorOpenings} {data} mode={openingMode} interactive={!!onopening} coverTap={interactive && !editing && !!oncover} {unit} />
+      <OpeningsLayer items={floorOpenings} {data} mode={openingMode} interactive={!!onopening} linkTap={interactive && !editing && !!onlinked} {unit} {px} selected={editing ? selectedOpening : null} />
       {#each badges as b (b.key)}
         <g class="badge" transform="translate({b.x} {b.y}) scale({counter})">
           <circle r="14" class="badge-bg" />

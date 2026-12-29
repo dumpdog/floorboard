@@ -34,6 +34,7 @@ namespace Floorboard.Core.Floorplan
         public static readonly string[] OpeningTypes = { "door-exterior", "door-interior", "door-bifold", "door-garage", "window" };
         private static readonly Regex EntityId = new Regex(@"^[a-z_]+\.[A-Za-z0-9_]+$", RegexOptions.Compiled);
         private static readonly Regex CoverEntityId = new Regex(@"^cover\.[A-Za-z0-9_]+\z", RegexOptions.Compiled);
+        private static readonly Regex LockEntityId = new Regex(@"^lock\.[A-Za-z0-9_]+\z", RegexOptions.Compiled);
         private static readonly string[] Kinds = { "light", "fan", "shade", "media", "thermostat", "lock", "scene" };
         /// <summary>Range of devices[].points (a strip light drawn as a line).</summary>
         public const int MinPoints = 2, MaxPoints = 32;
@@ -271,14 +272,15 @@ namespace Floorboard.Core.Floorplan
                     if (!Num(p["length"]) || (double)p["length"] <= 0) return at + ".length must be a number greater than 0";
                     if ((double)p["length"] > 10000) return at + ".length is too large";
                     var fid = S(p["floorId"]); if (fid != "" && !ids.Contains(fid)) return at + ".floorId '" + fid + "' is not a floor";
-                    foreach (var key in new[] { "sensor", "sensorEntity", "label", "cover", "coverEntity" })
+                    foreach (var key in new[] { "sensor", "sensorEntity", "label", "cover", "coverEntity", "lock", "lockEntity" })
                     {
                         var v = p[key]; if (v == null || v.Type == JTokenType.Null) continue;
                         if (v.Type != JTokenType.String) return at + "." + key + " must be a string";
-                        string sv = (string)v; if (sv.Length > (key == "sensorEntity" || key == "coverEntity" ? 255 : 120) || sv.Any(char.IsControl)) return at + "." + key + " is too long or has control characters";
+                        string sv = (string)v; if (sv.Length > (key.EndsWith("Entity", StringComparison.Ordinal) ? 255 : 120) || sv.Any(char.IsControl)) return at + "." + key + " is too long or has control characters";
                     }
                     string ent = S(p["sensorEntity"]); if (ent != "" && !EntityId.IsMatch(ent)) return at + ".sensorEntity must be an entity id like binary_sensor.front_door";
                     string cov = S(p["coverEntity"]); if (cov != "" && !CoverEntityId.IsMatch(cov)) return at + ".coverEntity must be a cover entity id like cover.garage_door";
+                    string lok = S(p["lockEntity"]); if (lok != "" && !LockEntityId.IsMatch(lok)) return at + ".lockEntity must be a lock entity id like lock.front_door";
                     var fl = p["flip"]; if (fl != null && fl.Type != JTokenType.Null && fl.Type != JTokenType.Boolean) return at + ".flip must be true or false";
                 }
             }

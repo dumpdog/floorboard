@@ -26,7 +26,7 @@ namespace Floorboard.Core.Ha
             string by = Str(Attr(st, "changed_by")).Trim();
             return new Lock
             {
-                Id = id, Name = name, RoomId = RoomOf(eid), Online = state != "unavailable", State = LockStates.Contains(state) ? state : "unknown",
+                Id = id, Name = name, EntityId = eid, RoomId = RoomOf(eid), Online = state != "unavailable", State = LockStates.Contains(state) ? state : "unknown",
                 CanUnlock = _o.AllowUnlock, NeedsPin = NeedsActionPin(), CodeFormat = LockCodeFormat(Str(Attr(st, "code_format"))),
                 Battery = BatteryPercent(Attr(st, "battery_level")) ?? BatteryOfDevice(eid), ChangedBy = by == "" ? null : by,
             };
