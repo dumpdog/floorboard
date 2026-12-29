@@ -120,7 +120,10 @@ namespace Floorboard.Core.Tests.Bus
             Assert.Contains("level", await Refused(h, "\"action\":\"lightsLevel\"," + Den));
             Assert.Contains("0..1", await Refused(h, "\"action\":\"lightsLevel\",\"level\":1.5," + Den));
             Assert.Contains("0..1", await Refused(h, "\"action\":\"lightsLevel\",\"level\":-0.1," + Den));
-            await Ok(h, "\"action\":\"lightsLevel\",\"level\":0.4," + Den); Assert.Equal(new[] { "level 101 0.4", "level 102 0.4" }, Sorted(h));
+            Assert.Contains("requires confirmation", await Refused(h, "\"action\":\"lightsLevel\",\"level\":0.5," + All));
+            await Ok(h, "\"action\":\"lightsLevel\",\"level\":0," + All); Assert.Equal(new[] { "level 101 0", "level 102 0", "level 201 0" }, Sorted(h));
+            h.Calls.Clear(); await Ok(h, "\"action\":\"lightsLevel\",\"level\":0.5,\"confirm\":true," + All); Assert.Equal(new[] { "level 101 0.5", "level 102 0.5", "level 201 0.5" }, Sorted(h));
+            h.Calls.Clear(); await Ok(h, "\"action\":\"lightsLevel\",\"level\":0.4," + Den); Assert.Equal(new[] { "level 101 0.4", "level 102 0.4" }, Sorted(h));
         }
 
         [Theory]

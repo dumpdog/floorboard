@@ -58,6 +58,7 @@ namespace Floorboard.Core.Bus
                 case "lightsLevel":
                     {
                         double level = Level(cmd["level"]);
+                        if (rooms == null && level > 0 && !IsTrue(cmd["confirm"])) throw new FloorboardException("turning all house lights on requires confirmation");
                         return m.Lights.Where(l => l.Online && inScope(l.RoomId)).Select(l => Light(l, () => engine.SetLightLevelAsync(l.Id, level, ct))).ToList();
                     }
                 case "shadesOpen":

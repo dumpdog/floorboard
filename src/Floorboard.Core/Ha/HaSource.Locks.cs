@@ -28,12 +28,12 @@ namespace Floorboard.Core.Ha
             {
                 Id = id, Name = name, RoomId = RoomOf(eid), Online = state != "unavailable", State = LockStates.Contains(state) ? state : "unknown",
                 CanUnlock = _o.AllowUnlock, NeedsPin = NeedsActionPin(), CodeFormat = LockCodeFormat(Str(Attr(st, "code_format"))),
-                Battery = Percent(Attr(st, "battery_level")) ?? BatteryOfDevice(eid), ChangedBy = by == "" ? null : by,
+                Battery = BatteryPercent(Attr(st, "battery_level")) ?? BatteryOfDevice(eid), ChangedBy = by == "" ? null : by,
             };
         }
 
         /// <summary>A numeric 0..100 value as a whole number, else null.</summary>
-        private static int? Percent(JToken t)
+        private static int? BatteryPercent(JToken t)
         {
             var v = Dbl(t);
             return v.HasValue && v.Value >= 0 && v.Value <= 100 ? (int)Math.Round(v.Value) : (int?)null;
@@ -52,7 +52,7 @@ namespace Floorboard.Core.Ha
         {
             string dev = DeviceOf(eid); if (dev == "") return null;
             return _states.Where(kv => IsBatterySensor(kv.Key, kv.Value) && DeviceOf(kv.Key) == dev)
-                .OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => Percent(kv.Value["state"])).FirstOrDefault(v => v.HasValue);
+                .OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => BatteryPercent(kv.Value["state"])).FirstOrDefault(v => v.HasValue);
         }
 
         /// <summary>A sensor changed or vanished: the locks on its device may show another battery level now. Caller holds the lock.</summary>
