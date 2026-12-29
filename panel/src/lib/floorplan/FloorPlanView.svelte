@@ -8,6 +8,7 @@
   import { matchCover } from './match';
   import { chipWidth, lightGlow, lockLook, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
   import { fmtTemp } from '../model';
+  import { lightTintCss, lightTintInkCss } from '../light-color';
   import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
   import { classifySwipe, swipeCandidate, swipeFollow, SWIPE, type Dir } from './floors';
   import { motionOk } from '../motion';
@@ -422,15 +423,18 @@
       {#each strips as d (d.index)}
         {@const light = d.id === null ? undefined : data.lights.find((l) => l.id === d.id)}
         {@const glow = lightGlow(light)}
+        {@const tint = lightTintCss(light)}
         {@const line = linePoints(d)}
         {@const str = line.map((p) => p.join(',')).join(' ')}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (role="button" whenever it has a tabindex) -->
         <g class="dev strip" class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
           tabindex={interactive ? 0 : undefined} role={interactive ? 'button' : undefined} aria-label={interactive ? planDeviceLabel(d, data) : undefined}>
           {#if interactive}<polyline class="strip-hit" points={str} stroke-width={Math.max(26, hitR * 1.1)} />{/if}
-          {#if glow > 0}<polyline class="strip-glow" points={str} style="opacity: {glow}" />{/if}
-          <polyline class="strip-line" class:lit={glow > 0} points={str} />
-          {#if glow > 0}<polyline class="strip-dots" points={str} />{/if}
+          <g class:tinted={tint} style:--tint={tint} style:--tint-ink={lightTintInkCss(light)}>
+            {#if glow > 0}<polyline class="strip-glow" points={str} style="opacity: {glow}" />{/if}
+            <polyline class="strip-line" class:lit={glow > 0} points={str} />
+            {#if glow > 0}<polyline class="strip-dots" points={str} />{/if}
+          </g>
           {#if editing}
             {#each line as p, pi (pi)}
               <g data-dev-pt="{d.index}:{pi}">
@@ -447,7 +451,10 @@
         {@const light = k === 'light' && d.id !== null ? data.lights.find((l) => l.id === d.id) : undefined}
         {@const glow = lightGlow(light)}
         {@const fan = k === 'fan' && d.id !== null ? data.fans.find((f) => f.id === d.id) : undefined}
-        {@const fglow = lightGlow(fan ? fanLight(data, fan, d.map.light, d.map.room) : undefined)}
+        {@const flight = fan ? fanLight(data, fan, d.map.light, d.map.room) : undefined}
+        {@const fglow = lightGlow(flight)}
+        {@const tint = lightTintCss(light ?? flight)}
+        {@const glowId = tint ? 'hpglow-' + tint.replace(/\D+/g, '-') : 'hpglow'}
         {@const fanOn = !!fan?.online && fan.on}
         {@const med = k === 'media' && d.id !== null ? data.media.find((m) => m.id === d.id) : undefined}
         {@const mi = mediaIndicator(med, data.players)}
@@ -456,7 +463,7 @@
         {@const lock = k === 'lock' && d.id !== null ? data.locks.find((l) => l.id === d.id) : undefined}
         {@const scene = k === 'scene' && d.id !== null ? data.scenes.find((s) => s.id === d.id) : undefined}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (role="button" whenever it has a tabindex) -->
-        <g class="dev" class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
+        <g class="dev" class:tinted={tint} style:--tint={tint} style:--tint-ink={lightTintInkCss(light ?? flight)} class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
           tabindex={interactive ? 0 : undefined} role={interactive ? 'button' : undefined} aria-label={interactive ? planDeviceLabel(d, data) : undefined}
           transform="translate({pos.x} {pos.y}) scale({counter})">
           {#if interactive}<circle class="hit" r={hitR} />{/if}
@@ -466,8 +473,9 @@
             <rect class="chip" class:active={scene?.active} x={-w / 2} y="-18" width={w} height="36" rx="18" />
             <text class="chip-t" y="6" text-anchor="middle">{d.map.name}</text>
           {:else}
-            {#if k === 'light'}<circle class="glow" r="44" style="opacity: {glow}" />{/if}
-            {#if fglow > 0}<circle class="glow" r="44" style="opacity: {fglow}" />{/if}
+            {#if tint}<radialGradient id={glowId}><stop class="tstop" offset="0" stop-opacity=".45" /><stop class="tstop" offset="1" stop-opacity="0" /></radialGradient>{/if}
+            {#if k === 'light'}<circle class="glow" r="44" style="opacity: {glow}; fill: url(#{glowId})" />{/if}
+            {#if fglow > 0}<circle class="glow" r="44" style="opacity: {fglow}; fill: url(#{glowId})" />{/if}
             {#if k === 'light'}
               <g class="ic" class:lit={glow > 0} transform="scale({icScale}) translate(-12 -12)"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z" /></g>
             {:else if k === 'fan'}
@@ -576,6 +584,11 @@
   .dev.missing { opacity: .4; }
   .dev .hit { fill: transparent; }
   .glow { fill: url(#hpglow); }
+  /* a light that reports its colour; the ink variant stays visible on the light theme's plan. Outranks the Studio icon colours. */
+  .tinted { --fp-glow: var(--tint); }
+  :global(html[data-theme="light"]) .tinted { --fp-glow: var(--tint-ink); }
+  .tinted .ic.lit { stroke: var(--fp-glow) !important; }
+  .tstop { stop-color: var(--fp-glow); }
   .picked .chip { stroke: var(--accent); stroke-width: 4; }
   .ring { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; display: none; pointer-events: none; }
   .picked .ring, .dev:focus-visible .ring { display: inline; }

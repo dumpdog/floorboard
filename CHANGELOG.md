@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Light colour, white temperature and effects** (STATE-BUS 1.23)
+- Lights that support it get **White** (Kelvin slider and presets), **Colour** (hue, saturation and swatches) and **Effects** tabs in their popup, and a palette button on their card in room controls. The tabs are disabled while the light is off, so browsing them never switches it on.
+- On the floor plan the icon or strip of such a light glows in its own colour; other lights and the room glow stay warm yellow.
+
 **Quick actions and whole-house buttons** (STATE-BUS 1.21 and 1.22)
 - Home Assistant scripts and buttons can sit next to the scenes. Choose them in Admin, Home Assistant, **Quick actions**; none show until you do. A script shows a spinner while it runs, and actions marked **Confirm** ask for a second tap everywhere they appear.
 - Whole-house buttons at the top of the Rooms view and the Scenes popup: lights off, media off, lock all, open and close shades, with live counts. Garage doors, gates and doors never move with the shades, and there is no unlock-all. If a device fails, its name is shown.

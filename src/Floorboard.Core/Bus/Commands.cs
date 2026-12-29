@@ -64,6 +64,7 @@ namespace Floorboard.Core.Bus
                         { int id = Id(o); var l = Light(id); double v = Num(o, "level", 0, 1); await _engine.SetLightLevelAsync(l.Id, v, ct).ConfigureAwait(false); break; }
                     case "light.on": await _engine.LightOnAsync(Light(Id(o)).Id, ct).ConfigureAwait(false); break;
                     case "light.off": await _engine.LightOffAsync(Light(Id(o)).Id, ct).ConfigureAwait(false); break;
+                    case "light.color": await DispatchLightColorAsync(o, ct).ConfigureAwait(false); break;
                     case "fan.power": { var g = Fans(); var f = Fan(Id(o)); await g.FanPowerAsync(f.Id, Bool(o, "on"), ct).ConfigureAwait(false); break; }
                     case "fan.speed":
                         {

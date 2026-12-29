@@ -1,6 +1,6 @@
 # Floorboard state bus
 
-The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.22 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
+The wire protocol between the host, the panel and the media players, for people writing a panel, a host source or a player. Version 1.23 (the wire field `v` stays 1). Change it only by bumping `v` and noting the change at the bottom.
 
 ## Transport
 
@@ -29,8 +29,10 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 
 ### Entities
 - room `{id, name}`
-- light `{id, name, roomId, level 0..1, on, online, dimmable}`
+- light `{id, name, roomId, level 0..1, on, online, dimmable, colorModes, kelvin, kelvinMin, kelvinMax, hs, effect, effects}`
   `dimmable` (v1.17) is false for on/off only lights: `switch.*` entities, and `light.*` entities whose `supported_color_modes` are all `onoff`. `light.set` on such a light turns it on (any level above 0) or off, without a brightness.
+  v1.23 adds colour. `colorModes` holds `"ct"` (white temperature; HA `color_temp`) and/or `"hs"` (colour; HA `hs`, `rgb`, `rgbw`, `rgbww` or `xy`), and is empty for other lights and every `switch.*`. `kelvinMin` / `kelvinMax` are the light's range (2000 and 6500 when HA gives none or an impossible one), `null` without `"ct"`.
+  `kelvin` (whole number), `hs` (`[hue 0..360, saturation 0..100]`, one decimal) and `effect` are what the light shows now: `null`, `null` and `""` while it is off. In white mode HA also reports an approximate `hs`, so a panel shows `kelvin` first. `effects` lists the names the light accepts. There are no mireds on the bus.
 - fan (v1.17) `{id, name, roomId, on, percentage 0..100, percentageStep, canSpeed, presetMode, presetModes, oscillating true|false|null, direction "forward"|"reverse"|""|null, lightId, online}`
   From Home Assistant `fan.*`. `percentage` is 0 when the fan is off; `percentageStep` is the speed increment, rounded to 3 decimals (`33.333` for a 3-speed fan, 1 when unknown). `canSpeed` and the other features follow HA `supported_features`
   (SET_SPEED 1, OSCILLATE 2, DIRECTION 4, PRESET_MODE 8). `presetMode` is `""` and `presetModes` empty when there are none. `oscillating` and `direction` are `null` when the fan does not support them. `lightId` is the id of the `light` entity on the same Home Assistant device (the first by entity id), else `null`; names play no part. `online` is false only for `unavailable`.
@@ -92,6 +94,7 @@ pushes it to every connected panel; panels send commands. Every message is JSON 
 | `alarm.disarm` | v1.8. `id, code?` -> HA `alarm_control_panel.alarm_disarm`. Rejected when `security.allowDisarm` is false |
 | `light.set` | `id, level 0..1` |
 | `light.on` / `light.off` | `id` |
+| `light.color` | `id` and exactly one of `kelvin` (within `kelvinMin`..`kelvinMax`, needs `"ct"`), `hs [0..360, 0..100]` (needs `"hs"`) or `effect` (one of `effects`) (v1.23) -> HA `light.turn_on` with `color_temp_kelvin`, `hs_color` or `effect`. HA switches the light on when it is off |
 | `fan.power` | `id, on` (v1.17) -> HA `fan.turn_on` / `fan.turn_off` |
 | `fan.speed` | `id, percentage 0..100` (v1.17), rounded to a whole number. 0 turns the fan off; above 0 needs `canSpeed` -> HA `fan.set_percentage` |
 | `fan.preset` | `id, presetMode` (v1.17, one of the fan's `presetModes`) -> HA `fan.set_preset_mode` |
@@ -173,3 +176,4 @@ The floor plan folder (config `floorplansDir`) holds `floorplan.json`, the SVGs 
 - v1.20: complete climate. Additive `thermostat` props `action`, `humidity`, `fanMode`, `fanModes`, `presetMode`, `presetModes`, `swingMode`, `swingModes`, `minTemp`, `maxTemp`; commands `climate.fanMode`, `climate.preset`, `climate.swing`; `climate.setpoint` is now limited to `minTemp`..`maxTemp` when known. Older panels ignore the new props.
 - v1.21: scripts and buttons as quick actions. Additive `scene` props `confirm` and `running`; `type` of Home Assistant scenes is now `"scene"`, with `"script"` and `"button"` for the entities chosen in `ha.actions`; `scene.recall` takes `confirm` and `pin`. Older panels show the actions as scenes, and get an `error` for the ones that need confirmation.
 - v1.22: group actions. New command `group.run` and message `groupResult` (whole house or a list of rooms). Works with every source; shades and locks need a source that has them, else `error`.
+- v1.23: light colour. Additive `light` props `colorModes`, `kelvin`, `kelvinMin`, `kelvinMax`, `hs`, `effect`, `effects`; new command `light.color`. Older panels ignore the new props; a source without colour answers `light.color` with an `error`.

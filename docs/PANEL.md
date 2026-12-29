@@ -63,13 +63,13 @@ The sidebar (tablet) also shows the time and date, a Now playing button when som
 
 ## Home: floor plan
 
-The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a speaker badge marks a room with music playing. Format and drawing: [FLOORPLAN.md](FLOORPLAN.md).
+The plan is drawn from your SVG; a room whose lights are on glows warm yellow (the icon or strip of a light that reports a colour or white temperature takes that colour), a speaker badge marks a room with music playing. Format and drawing: [FLOORPLAN.md](FLOORPLAN.md).
 
 | Gesture | Effect |
 |---|---|
 | tap a room | opens the room popup: media card, horizontal light cards, fan controls, scene chips, thermostat dial |
 | tap a light icon or strip | toggles it |
-| hold a light icon or strip (0.5 s) | opens its level slider |
+| hold a light icon or strip (0.5 s) | opens its popup: level, and white temperature, colour and effects when the light has them |
 | tap a fan icon | opens the fan popup (speed, power, optional presets/oscillate/direction, plus the linked light's controls when the device has one) |
 | tap a shade, garage door or gate (its icon, or a door or window linked to it) | opens its popup: position, Open / Stop / Close, tilt. Garage doors and gates ask first, with the action PIN when one is set; Stop never asks |
 | tap a lock icon | opens the lock popup; nothing locks or unlocks from the plan itself |
@@ -106,6 +106,7 @@ The Media page lists the players the host knows ([MEDIA-HA.md](MEDIA-HA.md), [ME
 - **Volume**: the player's own volume slider (only for players that report one). On a room's media card, a device that can only step its volume (many TVs) has **-** and **+** buttons instead.
 - **Power off** (Home now-playing card, top-right): a round power button turns off the TV or amp that is on and plays this player (or every source based zone playing it); for an always-on speaker carrying TV audio it turns off the TV in the same room; for an always-on speaker playing music or a line-in, or a standalone player, it sends stop. It is hidden when nothing is on or playing.
 - **Room controls order**: media first, then lights and scenes, then the thermostat. A wide popup puts media in a left column and the thermostat under the lights on the right. A media card shows now playing, the transport buttons, volume and grouping, with the sources or playlists below them.
+- **Light colour**: a light with white temperature, colour or effects has a palette button on its card, with a dot in the current colour; it opens the light's popup. Under the level slider are the tabs the light supports: **White** (a temperature slider in Kelvin and presets from Candle to Cool, only those the light can make), **Colour** (hue, saturation and swatches) and **Effects**. They are disabled while the light is off, because setting a colour would switch it on.
 - **Watch / Listen** (a room with a TV and a speaker): when nothing plays (no player playing or paused on media, the TV off or on a screensaver / the launcher) the room shows two big buttons instead of a card. **Watch** switches the TV on and shows its card with the Shield remote; **Listen** shows the speaker card. The `Watch / Listen` chip next to the device tabs goes back while nothing plays. Once something plays the room opens on that device. Used in the room popup, the tablet side panels and the Studio left panel; Home only shows now-playing text and opens the room.
 - **TV remote**: for a TV player with a remote (`hasRemote`) the card shows a D-pad, Back, Home, play/pause and app shortcuts while nothing rich plays; the **Remote** button toggles it.
 - **Line-in sources** (a turntable on a Sonos Port, `kind: "sonosLineIn"` in players.json): listed at the top of a Sonos speaker's Media page with a turntable icon; playing one shows `Turntable` and the icon in the now-playing card. It is not a speaker and has no room card.

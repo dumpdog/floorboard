@@ -2,7 +2,7 @@
   import { fractionHorizontal } from '../lib/slider-math';
   // Touch slider: pointer events, fill uses a transform; the thumb sits on a zero width wrapper at left: X% so it never widens the page. Shows the local value while dragging and for a moment after release,
   // so deltas that arrive late do not make the thumb jump back.
-  let { value, onchange, label, disabled = false, thick = false }: { value: number; onchange: (v: number, final: boolean) => void; label: string; disabled?: boolean; thick?: boolean } = $props();
+  let { value, onchange, label, disabled = false, thick = false, valueText }: { value: number; onchange: (v: number, final: boolean) => void; label: string; disabled?: boolean; thick?: boolean; valueText?: string } = $props();
 
   let local = $state<number | null>(null);
   let el: HTMLDivElement;
@@ -57,7 +57,7 @@
 </script>
 
 <div class="slider" class:thick class:zero={thick && shown <= 0} class:disabled bind:this={el} style={thick ? '--v: ' + shown : undefined} role="slider" tabindex={disabled ? -1 : 0} aria-label={label}
-  aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(shown * 100)}
+  aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(shown * 100)} aria-valuetext={valueText}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onkeydown={key}>
   <div class="rail-bar"><div class="fill" style={thick ? undefined : 'transform: scaleX(' + shown + ')'}></div></div>
   <div class="thumb-wrap" style={thick ? undefined : 'left: ' + shown * 100 + '%'}><div class="thumb"></div></div>

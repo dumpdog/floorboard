@@ -19,6 +19,12 @@ const lightDefs = [['Living Room Lights', 'Living Room', 1], ['Kitchen Pendant',
 const extraLights = [['Plug-In Outlet Switch', 'Living Room', 0], ['Dining Table Light', 'Living Room', 1], ['Floor Lamp', 'Living Room', 0], ['dimmer_unit_0000000000A1 Ceiling Fixture', 'Living Room', 0],
   ['Under Cabinet', 'Kitchen', 1], ['Island Pendants', 'Kitchen', 1], ['Sink Spot', 'Kitchen', 0], ['Hallway Strip', 'Kitchen', 0], ['Desk Strip', 'Office', 1], ['Bookshelf', 'Office', 0], ['Bedside Left', 'Bedroom', 0], ['Bedside Right', 'Bedroom', 1], ['Mirror', 'Bathroom', 0]];
 const lights = [...lightDefs, ...extraLights].map(([name, room, on], i) => ({ id: 100 + i, name, roomId: roomId(room), level: on ? 0.8 : 0, on: !!on, online: true }));
+// v1.23: a white + colour light with effects, and one that is off
+const colorProps = { colorModes: ['ct', 'hs'], kelvin: null, kelvinMin: 2000, kelvinMax: 6500, hs: null, effect: '', effects: ['Rainbow', 'Candle', 'Fireplace', 'Slow Fade', 'Aurora', 'Party'] };
+const colorOf = new Map();   // what a light goes back to when it is switched on again
+for (const [name, c] of [['Under Cabinet', { kelvin: 2700, hs: [28.4, 65.2] }], ['Bedside Left', { hs: [255, 85] }]]) {
+  const l = lights.find((x) => x.name === name); Object.assign(l, colorProps, l.on ? c : {}); colorOf.set(l.id, { kelvin: null, hs: null, effect: '', ...c });
+}
 const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0 }));
 // quick actions (v1.21): a script that asks for confirmation and runs for 4 s, and a button; both without a room
 scenes.push({ id: 320, name: 'Close Up The House', roomId: 0, type: 'script', active: false, confirm: true, running: false }, { id: 321, name: 'Doorbell Chime', roomId: 0, type: 'button', active: false, confirm: false, running: false });
@@ -79,7 +85,20 @@ const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;
   l.on = on; l.level = on ? (level ?? (l.level || 1)) : 0;
-  broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [{ k: 'light', id, prop: 'on', value: l.on }, { k: 'light', id, prop: 'level', value: l.level }] });
+  const color = !colorOf.has(id) ? {} : on ? colorOf.get(id) : { kelvin: null, hs: null, effect: '' };
+  Object.assign(l, color);
+  broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries({ on: l.on, level: l.level, ...color }).map(([prop, value]) => ({ k: 'light', id, prop, value })) });
+}
+// light.color (v1.23): exactly one of kelvin, hs, effect; switches the light on, like Home Assistant
+function setLightColor(sock, c) {
+  const refuse = (message) => wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message }));
+  const l = lights.find((x) => x.id === c.id); if (!l) return refuse('unknown light ' + c.id);
+  if (['kelvin', 'hs', 'effect'].filter((k) => c[k] != null).length !== 1) return refuse('light.color needs exactly one of kelvin, hs or effect');
+  const cur = colorOf.get(l.id);
+  if (c.kelvin != null) { if (!cur || !(c.kelvin >= l.kelvinMin && c.kelvin <= l.kelvinMax)) return refuse('kelvin is not possible'); Object.assign(cur, { kelvin: c.kelvin, hs: null }); }
+  else if (c.hs != null) { if (!cur) return refuse('light ' + l.id + ' has no colour'); Object.assign(cur, { kelvin: null, hs: c.hs }); }
+  else { if (!l.effects?.includes(c.effect)) return refuse('light ' + l.id + ' does not have effect ' + c.effect); cur.effect = c.effect; }
+  setLight(l.id, true);
 }
 // group.run (v1.22): the rules of the host's GroupActions.cs. FB_MOCK_FAIL=<name> makes that device fail.
 function groupRun(sock, c) {
@@ -201,6 +220,7 @@ function onText(sock, text) {
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);
   if (c.cmd === 'light.set') return setLight(c.id, c.level > 0, c.level);
+  if (c.cmd === 'light.color') return setLightColor(sock, c);
   if (c.cmd === 'floorplan.get') return wsSend(sock, frame({ v: 1, type: 'floorplan', rev, reqId: c.reqId }));
   if (c.cmd === 'floorplan.save') { planJson = c.json; rev++; broadcast({ v: 1, type: 'floorplan', rev }); }
 }

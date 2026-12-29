@@ -2,7 +2,7 @@ import { BusClient } from './bus-client';
 import { BrowseController, type BrowseState } from './browse';
 import type { ZoneOp } from './zones';
 import { emptyModel, linkedPlayerId, lightsOnIds, sourceName, type ModelData } from './model';
-import type { CommandInput, GroupAction, GroupResultMsg, GroupScope, HostState, MediaRoom, Player, TvKey } from './protocol';
+import type { CommandInput, GroupAction, GroupResultMsg, GroupScope, HostState, Light, MediaRoom, Player, TvKey } from './protocol';
 import { groupResultText, needsConfirm, scopeKey } from './actions';
 import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
@@ -192,6 +192,18 @@ class Store {
   }
   /** Switch off every light that is on in a room (the quick "all off" of the Rooms view). */
   roomLightsOff(roomId: number): void { this.used({ roomId }); for (const id of lightsOnIds(this.data, roomId)) { this.send({ cmd: 'light.off', id }); const l = this.data.lights.find((x) => x.id === id); if (l) { l.on = false; l.level = 0; } } }
+  // ---- light color (v1.23): one limiter per light, so a newer white, colour or effect replaces one that still waits ----
+  // Home Assistant switches a light on when its colour is set, so nothing is sent for a light that is off.
+  setLightKelvin(id: number, kelvin: number, final = false): void { this.lightColor(id, { kelvin }, (l) => { l.kelvin = kelvin; l.hs = null; }, final); }
+  /** hs: [hue 0..360, saturation 0..100] */
+  setLightHs(id: number, hs: [number, number], final = false): void { this.lightColor(id, { hs }, (l) => { l.hs = hs; l.kelvin = null; }, final); }
+  setLightEffect(id: number, effect: string): void { this.lightColor(id, { effect }, (l) => { l.effect = effect; }, true); }
+  private lightColor(id: number, value: { kelvin: number } | { hs: [number, number] } | { effect: string }, apply: (l: Light) => void, final: boolean): void {
+    const l = this.data.lights.find((x) => x.id === id); if (!l || !l.on) return;
+    this.used(l); apply(l);
+    this.sendLimited('lightcolor' + id, { cmd: 'light.color', id, ...value });
+    if (final) this.flush('lightcolor' + id);
+  }
   // ---- fans (v1.17) ----
   private fan(id: number) { const f = this.data.fans.find((x) => x.id === id); if (f) this.used(f); return f; }
   fanPower(id: number, on: boolean): void { const f = this.fan(id); if (!f) return; f.on = on; this.send({ cmd: 'fan.power', id, on }); }

@@ -309,7 +309,9 @@ namespace Floorboard.Core.Ha
                     {
                         bool on = state == "on"; double lvl = 0;
                         if (on) { var b = Dbl(Attr(st, "brightness")); lvl = b.HasValue && Domain(eid) == "light" ? Math.Round(Math.Max(0, Math.Min(255, b.Value)) / 255.0, 3) : 1.0; }
-                        return new Light { Id = id, Name = name, RoomId = RoomOf(eid), On = on, Level = lvl, Online = !unavailable, Dimmable = Domain(eid) == "light" && IsDimmable(st) };
+                        var light = new Light { Id = id, Name = name, RoomId = RoomOf(eid), On = on, Level = lvl, Online = !unavailable, Dimmable = Domain(eid) == "light" && IsDimmable(st) };
+                        if (Domain(eid) == "light") PopulateLightColor(light, st);
+                        return light;
                     }
                 case "fan": return BuildFan(id, eid, st, name, state);
                 case "lock": return BuildLock(id, eid, st, name, state);
