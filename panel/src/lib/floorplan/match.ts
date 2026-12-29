@@ -1,5 +1,6 @@
 import type { ModelData } from '../model';
-import type { DeviceMap, FloorPlanDoc, MatchedDevice, MatchedRoom, RoomMap, Warning } from './types';
+import type { Cover } from '../protocol';
+import type { DeviceMap, FloorPlanDoc, MatchedDevice, MatchedRoom, Opening, RoomMap, Warning } from './types';
 
 export const norm = (s: string | undefined | null): string => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -23,7 +24,8 @@ export function matchDevice(d: DeviceMap, m: ModelData): { id: number | null; re
     case 'scene': items = m.scenes; break;
     case 'media': items = m.media; break;
     case 'thermostat': items = m.thermostats; break;
-    default: return { id: null, reason: d.kind + ' devices are not on the state bus yet' };
+    case 'shade': items = m.covers; break;
+    case 'lock': items = m.locks; break;
   }
   if (d.id !== undefined && items.some((i) => i.id === d.id)) return { id: d.id, reason: '' };
   const n = norm(d.name);
@@ -39,6 +41,12 @@ export function matchDevice(d: DeviceMap, m: ModelData): { id: number | null; re
   return { id: found[0].id, reason: '' };
 }
 
+/** The cover in an opening: the entity id when the bus reports one (and the opening names one), else the name, case-insensitively. */
+export function matchCover(o: Pick<Opening, 'cover' | 'coverEntity'>, covers: Cover[]): Cover | undefined {
+  const ent = norm(o.coverEntity), n = norm(o.cover);
+  return (ent ? covers.find((c) => norm(c.entityId) === ent) : undefined) ?? (n ? covers.find((c) => norm(c.name) === n) : undefined);
+}
+
 export interface MatchResult { rooms: MatchedRoom[]; devices: MatchedDevice[]; warnings: Warning[] }
 
 export function matchAll(doc: FloorPlanDoc, m: ModelData): MatchResult {
@@ -52,13 +60,15 @@ export function matchAll(doc: FloorPlanDoc, m: ModelData): MatchResult {
   return { rooms, devices, warnings };
 }
 
-/** Home system lights, fans, media rooms, scenes and thermostats that no placed device points at yet. */
+/** Home system lights, fans, shades, locks, media rooms, scenes and thermostats that no placed device points at yet. */
 export function unplaced(doc: FloorPlanDoc, m: ModelData, devices: MatchedDevice[]) {
   const used = (k: string) => new Set(devices.filter((d) => d.map.kind === k && d.id !== null).map((d) => d.id));
-  const ul = used('light'), um = used('media'), us = used('scene'), ut = used('thermostat'), uf = used('fan');
+  const ul = used('light'), um = used('media'), us = used('scene'), ut = used('thermostat'), uf = used('fan'), uc = used('shade'), uk = used('lock');
   return {
     lights: m.lights.filter((l) => !ul.has(l.id)),
     fans: m.fans.filter((f) => !uf.has(f.id)),
+    covers: m.covers.filter((c) => !uc.has(c.id)),
+    locks: m.locks.filter((l) => !uk.has(l.id)),
     media: m.media.filter((x) => !um.has(x.id)),
     scenes: m.scenes.filter((s) => !us.has(s.id)),
     thermostats: m.thermostats.filter((t) => !ut.has(t.id)),

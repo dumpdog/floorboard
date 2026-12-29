@@ -103,6 +103,8 @@ namespace Floorboard.Core
     public sealed class Cover : Entity
     {
         public string Name = ""; public int RoomId; public bool Online = true;
+        /// <summary>Home Assistant entity id (cover.living_room_shade); floor plan openings link to a cover by it.</summary>
+        public string EntityId = "";
         public string DeviceClass = "";
         /// <summary>open, opening, closed, closing, stopped, unknown.</summary>
         public string State = "unknown";
@@ -113,6 +115,8 @@ namespace Floorboard.Core
         public bool Guarded; public bool CanOpenAccess; public bool NeedsPin;
         public override string Kind { get { return "cover"; } }
         public Cover Clone() { return (Cover)MemberwiseClone(); }
+        /// <summary>Would moving to this position open the cover further? An unknown position counts as closed, so a guarded cover then asks for the opening checks.</summary>
+        public bool IsOpeningTo(int position) { return position > (Position ?? 0) || (State == "closed" && position > 0); }
         public override IDictionary<string, object> Props()
         {
             return new Dictionary<string, object>
@@ -121,7 +125,7 @@ namespace Floorboard.Core
                 { "state", State }, { "position", Position }, { "tilt", Tilt },
                 { "canOpen", CanOpen }, { "canClose", CanClose }, { "canStop", CanStop },
                 { "canPosition", CanPosition }, { "canTilt", CanTilt },
-                { "guarded", Guarded }, { "canOpenAccess", CanOpenAccess }, { "needsPin", NeedsPin },
+                { "guarded", Guarded }, { "canOpenAccess", CanOpenAccess }, { "needsPin", NeedsPin }, { "entityId", EntityId ?? "" },
             };
         }
     }

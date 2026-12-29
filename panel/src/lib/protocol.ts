@@ -40,6 +40,8 @@ export interface Cover {
   state: CoverState | string; position: number | null; tilt: number | null;
   canOpen: boolean; canClose: boolean; canStop: boolean; canPosition: boolean; canTilt: boolean;
   guarded: boolean; canOpenAccess: boolean; needsPin: boolean;
+  /** Home Assistant entity id (cover.living_room_shade); floor plan openings can link to a cover by it. */
+  entityId?: string;
 }
 export interface MediaSource { id: number; name: string; playerId?: string }
 export interface MediaRoom {
@@ -138,10 +140,10 @@ export type Command =
   | { cmd: 'fan.direction'; id: number; direction: 'forward' | 'reverse' }
   | { cmd: 'lock.lock'; id: number; code?: string }
   | { cmd: 'lock.unlock'; id: number; confirm: true; code?: string; pin?: string }
-  | { cmd: 'cover.open'; id: number; confirm?: boolean; pin?: string }
-  | { cmd: 'cover.close'; id: number; confirm?: boolean }
+  | { cmd: 'cover.open'; id: number; confirm?: boolean; pin?: string; reqId?: string }
+  | { cmd: 'cover.close'; id: number; confirm?: boolean; reqId?: string }
   | { cmd: 'cover.stop'; id: number }
-  | { cmd: 'cover.position'; id: number; position: number; confirm?: boolean; pin?: string }
+  | { cmd: 'cover.position'; id: number; position: number; confirm?: boolean; pin?: string; reqId?: string }
   | { cmd: 'cover.tilt'; id: number; tilt: number }
   | { cmd: 'scene.recall'; id: number; confirm?: boolean; pin?: string }
   | { cmd: 'group.run'; action: GroupAction; scope: GroupScope; level?: number; confirm?: boolean }

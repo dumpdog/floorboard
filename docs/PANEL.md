@@ -49,7 +49,7 @@ Quick actions you pin: a **scene**, a **light** (tap toggles), a room's **all li
 | Page | Address | What it shows |
 |---|---|---|
 | Home | `#/home` | the floor plan, or on phones the Rooms list; see below |
-| Devices | `#/devices` | a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), fans (tap to open fan + linked light controls), thermostats and media rooms (tap to open), scenes (tap to recall) |
+| Devices | `#/devices` | a tile grid per room: lights (tap to toggle, hold or `Shift+F10` for the level), fans (tap to open fan + linked light controls), shades, garage doors and gates (tap to open), thermostats and media rooms (tap to open), scenes (tap to recall) |
 | Media | `#/media` | players, now playing, the music library: see [Media](#media) |
 | Climate | `#/climate` | one thermostat dial per thermostat. In the navigation only when the host reports a thermostat |
 | Security | `#/security` | alarm, cameras, the floor plan with doors and windows, sensors: [SECURITY.md](SECURITY.md) |
@@ -71,6 +71,8 @@ The plan is drawn from your SVG; a room whose lights are on glows warm yellow, a
 | tap a light icon or strip | toggles it |
 | hold a light icon or strip (0.5 s) | opens its level slider |
 | tap a fan icon | opens the fan popup (speed, power, optional presets/oscillate/direction, plus the linked light's controls when the device has one) |
+| tap a shade, garage door or gate (its icon, or a door or window linked to it) | opens its popup: position, Open / Stop / Close, tilt. Garage doors and gates ask first, with the action PIN when one is set; Stop never asks |
+| tap a lock icon | opens the lock popup; nothing locks or unlocks from the plan itself |
 | tap a media or thermostat icon | opens its popup |
 | tap a scene icon | recalls the scene |
 | drag, pinch, mouse wheel | pan and zoom (1x to 6x) |

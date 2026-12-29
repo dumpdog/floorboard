@@ -62,6 +62,10 @@ export interface Opening {
   sensor?: string;
   /** Entity id of the linked sensor (binary_sensor.front_door); wins over the name when the bus reports entity ids. */
   sensorEntity?: string;
+  /** Name of the cover (garage door, gate or shade) in this opening, case-insensitive. */
+  cover?: string;
+  /** Entity id of that cover (cover.garage_door); wins over the name when the bus reports entity ids. */
+  coverEntity?: string;
   label?: string;
   /** Doors: swing to the other side of the wall. */
   flip?: boolean;

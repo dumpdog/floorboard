@@ -90,6 +90,8 @@ namespace Floorboard.Core.Bus
                             string dir = Str(o["direction"]); if (dir != "forward" && dir != "reverse") throw new BusException("direction must be forward or reverse");
                             await g.FanDirectionAsync(f.Id, dir, ct).ConfigureAwait(false); break;
                         }
+                    case "cover.open": case "cover.close": case "cover.stop": case "cover.position": case "cover.tilt":
+                        await DispatchCoverAsync(r.Cmd, o, clientKey, ct).ConfigureAwait(false); break;
                     case "scene.recall":
                         {
                             int id = Id(o); var sc = _engine.Model.Scenes.FirstOrDefault(s => s.Id == id);

@@ -50,9 +50,11 @@ const locks = [
 ];
 const covers = [
   { id: 950, name: 'Living Room Shade', roomId: roomId('Living Room'), online: true, deviceClass: 'shade', state: 'open', position: 75, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: false, guarded: false, canOpenAccess: false, needsPin: false },
+  { id: 953, name: 'Living Room Drapes', roomId: roomId('Living Room'), online: true, deviceClass: 'curtain', state: 'closed', position: null, tilt: null, canOpen: true, canClose: true, canStop: false, canPosition: false, canTilt: false, guarded: false, canOpenAccess: false, needsPin: false },
   { id: 951, name: 'Office Blinds', roomId: roomId('Office'), online: true, deviceClass: 'blind', state: 'open', position: 50, tilt: 45, canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: true, guarded: false, canOpenAccess: false, needsPin: false },
-  { id: 952, name: 'Garage Door', roomId: roomId('Garden Shed'), online: true, deviceClass: 'garage', state: 'closed', position: 0, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: false, canTilt: false, guarded: true, canOpenAccess: true, needsPin: false },
+  { id: 952, name: 'Garage Door', roomId: roomId('Garden Shed'), online: true, deviceClass: 'garage', state: 'closed', position: 0, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: false, canTilt: false, guarded: true, canOpenAccess: process.env.FB_MOCK_NO_ACCESS !== '1', needsPin: process.env.FB_MOCK_PIN === '1' },
 ];
+const coverTimers = new Map();
 let seq = 1, rev = 1;
 let planJson = fs.readFileSync(path.join(fixture, 'floorplan.json'), 'utf8');
 const clients = new Set();
@@ -110,6 +112,23 @@ function onText(sock, text) {
     const set = { 'fan.power': { on: c.on }, 'fan.speed': { on: c.percentage > 0, percentage: c.percentage }, 'fan.preset': { presetMode: c.presetMode }, 'fan.oscillate': { oscillating: c.oscillating }, 'fan.direction': { direction: c.direction } }[c.cmd] ?? {};
     Object.assign(f, set);
     return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries(set).map(([k, v]) => ch('fan', f.id, k, v)) });
+  }
+  if (String(c.cmd).startsWith('cover.')) {   // moves take a moment (opening / closing, then the end position); guarded covers follow the host's rules
+    const v = covers.find((x) => x.id === c.id);
+    const fail = (message) => wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message }));
+    if (!v) return fail('unknown cover ' + c.id);
+    const set = (p) => { Object.assign(v, p); broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries(p).map(([k, x]) => ch('cover', v.id, k, x)) }); };
+    if (c.cmd === 'cover.tilt') return set({ tilt: c.tilt });
+    if (c.cmd === 'cover.stop') { clearTimeout(coverTimers.get(v.id)); return set({ state: v.state === 'closed' ? 'closed' : 'open' }); }
+    const to = c.cmd === 'cover.open' ? 100 : c.cmd === 'cover.close' ? 0 : c.position;
+    const opening = to > (v.position ?? 0) || (v.state === 'closed' && to > 0);
+    if (v.guarded && opening && !v.canOpenAccess) return fail('opening garage doors and gates from the panel is disabled (security.allowOpenAccess is false)');
+    if (v.guarded && c.confirm !== true) return fail((opening ? 'opening' : 'closing') + ' requires confirmation');
+    if (v.guarded && opening && v.needsPin && c.pin !== '1234') return fail(c.pin ? 'wrong PIN' : 'PIN required');   // FB_MOCK_PIN=1
+    set({ state: opening ? 'opening' : 'closing' });
+    clearTimeout(coverTimers.get(v.id));
+    coverTimers.set(v.id, setTimeout(() => set({ position: to, state: to === 0 ? 'closed' : 'open' }), 1200));
+    return;
   }
   if (c.cmd === 'light.on') return setLight(c.id, true);
   if (c.cmd === 'light.off') return setLight(c.id, false);

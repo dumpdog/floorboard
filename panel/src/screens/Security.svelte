@@ -6,7 +6,7 @@
   import FloorIndicator from '../lib/floorplan/FloorIndicator.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
   import { indicatorItems, type Dir } from '../lib/floorplan/floors';
-  import { matchAll } from '../lib/floorplan/match';
+  import { matchAll, matchCover } from '../lib/floorplan/match';
   import { agoText, anyArmed, matchSensor, motionRoomIds, openingState, placedRooms, roomPolygons, stateWord, TYPE_LABEL, type RoomPoly } from '../lib/floorplan/openings';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -51,6 +51,8 @@
     return stateWord(popState, popOpening) + (ago ? (ago === 'just now' ? ' just now' : ' for ' + ago.replace(/ ago$/, '')) : '');
   });
   function openingTap(index: number, at: { x: number; y: number }) {
+    const o = doc?.openings?.[index], cover = o ? matchCover(o, d.covers) : undefined;
+    if (cover) { pop = null; ui.open({ t: 'cover', id: cover.id }); return; }   // a garage door, gate or shade: its controls
     const r = fpBox?.getBoundingClientRect(); if (!r) return;
     nowMs = Date.now();
     pop = { index, x: Math.min(Math.max(at.x - r.left, 130), Math.max(130, r.width - 130)), y: at.y - r.top };

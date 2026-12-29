@@ -1,8 +1,9 @@
 import shipped from '../../../public/floorplans/floorplan.json?raw';
 import { describe, expect, it } from 'vitest';
 import { emptyModel, type ModelData } from '../model';
-import { matchAll, matchDevice, matchRoom, unplaced } from './match';
-import { lightGlow, mediaIndicator, roomTint } from './style';
+import { matchAll, matchCover, matchDevice, matchRoom, unplaced } from './match';
+import { lightGlow, lockLook, mediaIndicator, roomTint } from './style';
+import type { Cover, Lock } from '../protocol';
 import { clampView, contentToSvg, HOME, MAX_SCALE, pinch, toContent, zoomAt } from './panzoom';
 import { addDevice, addStripPoint, assignRoom, deleteDevice, isStripDevice, loadLocal, moveDevice, moveDevicePoint, parseDoc, removeStripPoint, setDeviceIcon, stripPoints, saveLocal, serializeDoc, STORAGE_KEY } from './edit';
 import type { FloorPlanDoc } from './types';
@@ -247,5 +248,45 @@ describe('strip lights', () => {
     expect(dev(removeStripPoint(three, 0)).points).toEqual([[100, 50], [200, 50]]);
     expect(dev(removeStripPoint(three, 0, 0))).toMatchObject({ x: 150, points: [[150, 50], [200, 50]] });
     expect(removeStripPoint(two, 0).devices).toEqual(two.devices);
+  });
+});
+
+describe('shades and locks on the plan', () => {
+  const cover = (p: Partial<Cover> = {}): Cover => ({ id: 50, name: 'Test Shade', roomId: 1, online: true, deviceClass: 'shade', state: 'open', position: 75, tilt: null,
+    canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: false, guarded: false, canOpenAccess: false, needsPin: false, entityId: 'cover.test_shade', ...p });
+  const lock = (p: Partial<Lock> = {}): Lock => ({ id: 60, name: 'Front', roomId: 1, online: true, state: 'locked', canUnlock: true, needsPin: false, codeFormat: '', battery: null, changedBy: null, ...p });
+  const home = () => { const m = model(); m.covers = [cover(), cover({ id: 51, name: 'Test Garage', deviceClass: 'garage', guarded: true, state: 'closed', position: 0, entityId: 'cover.test_garage' })]; m.locks = [lock(), lock({ id: 61, roomId: 2 })]; return m; };
+  const at = { x: 1, y: 1, floorId: 'f1' };
+
+  it('matches shades to covers and locks to locks, by name and room', () => {
+    expect(matchDevice({ kind: 'shade', name: 'test GARAGE', ...at }, home())).toEqual({ id: 51, reason: '' });
+    expect(matchDevice({ kind: 'lock', name: 'Front', ...at }, home()).id).toBe(60);
+    expect(matchDevice({ kind: 'lock', name: 'Front', room: 'Test Devices', ...at }, home()).id).toBe(61);
+    expect(matchDevice({ kind: 'shade', name: 'Front', ...at }, home())).toEqual({ id: null, reason: 'no shade named "Front" in the home system' });
+  });
+  it('lists the unplaced ones and keeps placed ones through save and load', () => {
+    const d = addDevice(addDevice(doc(), { kind: 'shade', name: 'Test Shade', ...at }), { kind: 'lock', name: 'Front', room: 'Living Room', ...at });
+    const back = parseDoc(JSON.parse(serializeDoc(d))); expect(back).toEqual(d);
+    const u = unplaced(back, home(), matchAll(back, home()).devices);
+    expect(u.covers.map((c) => c.id)).toEqual([51]); expect(u.locks.map((l) => l.id)).toEqual([61]);
+  });
+  it('names the state for screen readers', () => {
+    const say = (kind: 'shade' | 'lock', id: number | null, m = home()) => planDeviceLabel({ id, map: { kind, name: 'X', ...at } }, m);
+    expect(say('shade', 50)).toBe('X, open 75%'); expect(say('shade', 51)).toBe('X, closed'); expect(say('shade', null)).toBe('X, not found');
+    expect(say('lock', 60)).toBe('X, locked');
+    const m = home(); m.locks[0].state = 'jammed'; m.locks[1].online = false; m.covers[0].state = 'closing';
+    expect(say('lock', 60, m)).toBe('X, jammed'); expect(say('lock', 61, m)).toBe('X, offline'); expect(say('shade', 50, m)).toBe('X, closing');
+  });
+  it('shows a lock as locked only when it is', () => {
+    expect(['locked', 'unlocked', 'locking', 'unlocking', 'open', 'opening', 'jammed', 'unknown', 'odd'].map((state) => lockLook({ online: true, state })))
+      .toEqual(['locked', 'unlocked', 'unlocked', 'unlocked', 'unlocked', 'unlocked', 'jammed', 'unknown', 'unknown']);
+    expect(lockLook({ online: false, state: 'locked' })).toBe('unknown'); expect(lockLook(undefined)).toBe('unknown');
+  });
+  it('finds the cover of an opening: entity id first, then the name', () => {
+    const cs = home().covers;
+    expect(matchCover({ coverEntity: 'cover.test_garage', cover: 'Test Shade' }, cs)?.id).toBe(51);
+    expect(matchCover({ coverEntity: 'cover.gone', cover: ' test shade' }, cs)?.id).toBe(50);
+    expect(matchCover({ coverEntity: 'cover.gone' }, cs)).toBeUndefined(); expect(matchCover({}, cs)).toBeUndefined();
+    expect(matchCover({ coverEntity: 'cover.x' }, [cover({ entityId: undefined })])).toBeUndefined();
   });
 });

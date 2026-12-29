@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Shades, blinds, garage doors and gates** (STATE-BUS 1.19)
+- Home Assistant `cover.*` entities appear in Room controls, on Devices and on the floor plan, with a popup for position, Open / Stop / Close and tilt. A room with two or more shades gets an "All shades" row.
+- Garage doors, gates and doors are guarded: opening needs `security.allowOpenAccess`, a confirmation and the action PIN when one is set; closing needs a confirmation; Stop is always one tap.
+- Floor plan: `shade` and `lock` devices are matched and drawn with their state, and an opening can name a `cover` / `coverEntity`.
+
 **Floor plan polish, horizontal light cards, strip lighting, and media-off cleanup** (no bus change)
 - **Horizontal light cards:** room and light popups now stack full-width horizontal cards (name, state, amber toggle switch, and a thick horizontal pill brightness slider for dimmable lights) instead of narrow vertical columns.
 - **Borderless floor-plan icons & strip lights:** device markers on the floor plan drop their circular border to show clean bare icons; lights can now be switched in edit mode to a draggable **Strip line** (`icon: "strip"` with `x2`/`y2` or multi-corner `points` in `floorplan.json`).

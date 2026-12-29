@@ -33,6 +33,14 @@ export function lightGlow(l: Pick<Light, 'on' | 'level' | 'online'> | undefined)
   return Math.round((0.3 + 0.7 * clamp01(l.level)) * 1000) / 1000;
 }
 
+export type LockLook = 'locked' | 'unlocked' | 'jammed' | 'unknown';
+/** The shape of a lock marker. Anything on its way (locking, unlocking) is not locked yet, so it shows the open padlock. */
+export function lockLook(l: { online: boolean; state: string } | undefined): LockLook {
+  if (!l || !l.online) return 'unknown';
+  if (l.state === 'locked' || l.state === 'jammed') return l.state;
+  return ['unlocked', 'locking', 'unlocking', 'open', 'opening'].includes(l.state) ? 'unlocked' : 'unknown';
+}
+
 export type MediaIndicator = 'off' | 'on' | 'playing';
 
 export function mediaIndicator(m: MediaRoom | undefined, players: Pick<Player, 'id' | 'state'>[]): MediaIndicator {

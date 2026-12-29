@@ -121,6 +121,7 @@ The host reads states and the area, device and entity registries over the WebSoc
 | `light.*` | light | level = `brightness` / 255, 1 when on without brightness; `dimmable` is `false` when `supported_color_modes` is only `["onoff"]` |
 | `switch.*` | light (on/off only) | only when the entity id or friendly name contains `light` or `bulb` (`dimmable: false`). Never when the id ends in `_led`, the name ends in ` led`, or the id or name contains `motion` or `cam` |
 | `fan.*` | fan | power, speed (`percentage` / `percentage_step`), optional preset modes, oscillation and direction; auto-links `lightId` to a mapped `light.*` on the same Home Assistant device |
+| `cover.*` | cover | open, close, stop, position and tilt as the entity supports them. Garage doors, gates and doors (device class) ask for confirmation, and open only when `security.allowOpenAccess` is on |
 | `scene.*` | scene | recalled with `scene.turn_on`. `script.*` is not mapped. Scenes are never shown as active |
 | `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C) |
 | `media_player.*` | media room | **skipped when it has no area.** Volume needs VOLUME_SET, mute needs VOLUME_MUTE, sources need SELECT_SOURCE and a `source_list`; `group_members` with two or more members form an audio group |
