@@ -17,6 +17,9 @@ namespace Floorboard.Host
         /// <summary>ha.actions / ha.confirmActions: opt-in globs for script/button quick actions and actions requiring confirmation (STATE-BUS v1.21).</summary>
         public System.Collections.Generic.List<string> HaActions = new System.Collections.Generic.List<string>();
         public System.Collections.Generic.List<string> HaConfirmActions = new System.Collections.Generic.List<string>();
+        /// <summary>ha.switches: opt-in globs for non-light switches/outlets (STATE-BUS v1.25). ha.lightSwitches: explicit override for switch-as-light (null = name heuristic).</summary>
+        public System.Collections.Generic.List<string> HaSwitches = new System.Collections.Generic.List<string>();
+        public System.Collections.Generic.List<string> HaLightSwitches;
         /// <summary>security.allowArm / allowDisarm / allowUnlock / allowOpenAccess / allowedOrigins.</summary>
         public bool AllowArm = true, AllowDisarm = true;
         public bool AllowUnlock = false, AllowOpenAccess = false;
@@ -61,6 +64,8 @@ namespace Floorboard.Host
             HaExclude = new System.Collections.Generic.List<string>(other.HaExclude ?? new System.Collections.Generic.List<string>());
             HaActions = new System.Collections.Generic.List<string>(other.HaActions ?? new System.Collections.Generic.List<string>());
             HaConfirmActions = new System.Collections.Generic.List<string>(other.HaConfirmActions ?? new System.Collections.Generic.List<string>());
+            HaSwitches = new System.Collections.Generic.List<string>(other.HaSwitches ?? new System.Collections.Generic.List<string>());
+            HaLightSwitches = other.HaLightSwitches == null ? null : new System.Collections.Generic.List<string>(other.HaLightSwitches);
             AllowArm = other.AllowArm;
             AllowDisarm = other.AllowDisarm;
             AllowUnlock = other.AllowUnlock;
@@ -113,6 +118,8 @@ namespace Floorboard.Host
                 var ex = ha["exclude"] as JArray; if (ex != null) foreach (var e in ex) c.HaExclude.Add((string)e);
                 var ac = ha["actions"] as JArray; if (ac != null) foreach (var e in ac) c.HaActions.Add((string)e);
                 var ca = ha["confirmActions"] as JArray; if (ca != null) foreach (var e in ca) c.HaConfirmActions.Add((string)e);
+                var sw = ha["switches"] as JArray; if (sw != null) foreach (var e in sw) c.HaSwitches.Add((string)e);
+                var ls = ha["lightSwitches"] as JArray; if (ls != null) { c.HaLightSwitches = new System.Collections.Generic.List<string>(); foreach (var e in ls) c.HaLightSwitches.Add((string)e); }
             }
             var sec = j["security"] as JObject;
             if (sec != null)

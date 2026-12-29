@@ -89,6 +89,19 @@ namespace Floorboard.Core
         Task SetSwingModeAsync(int id, string mode, CancellationToken ct);
     }
 
+    /// <summary>Optional: light colour temperature (Kelvin), HS colour, and effects (STATE-BUS v1.23).</summary>
+    public interface ILightColorControl
+    {
+        Task SetLightColorAsync(int id, int? kelvin, double? hue, double? sat, string effect, CancellationToken ct);
+    }
+
+    /// <summary>Optional: opt-in non-light switches and outlets (STATE-BUS v1.25).</summary>
+    public interface ISwitchControl
+    {
+        Task SwitchOnAsync(int id, CancellationToken ct);
+        Task SwitchOffAsync(int id, CancellationToken ct);
+    }
+
     /// <summary>Optional host-level action PIN verifier for risky commands (unlock, guarded cover open). Never logs or echoes the PIN.</summary>
     public interface IActionPinVerifier
     {

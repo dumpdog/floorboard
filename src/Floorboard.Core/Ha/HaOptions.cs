@@ -34,6 +34,8 @@ namespace Floorboard.Core.Ha
         public List<string> Actions = new List<string>();
         /// <summary>Entity id glob patterns for scenes/actions that require explicit confirmation (STATE-BUS v1.21).</summary>
         public List<string> ConfirmActions = new List<string>();
+        /// <summary>Opt-in entity id glob patterns for non-light switch.* and input_boolean.* entities (STATE-BUS v1.25).</summary>
+        public List<string> Switches = new List<string>();
         /// <summary>Test seam for camera fetches (path relative to HA, stream or snapshot). Default: HttpWebRequest with the bearer token.</summary>
         public Func<string, bool, System.Threading.CancellationToken, System.Threading.Tasks.Task<CameraResponse>> CameraOpen;
         public TimeSpan CallTimeout = TimeSpan.FromSeconds(30);

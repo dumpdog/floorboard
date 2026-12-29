@@ -5,7 +5,14 @@ export interface Room { id: number; name: string }
 export interface Light { id: number; name: string; roomId: number; level: number; on: boolean; online: boolean;
   /** v1.17: false = on/off only (no dimmer). Absent on older hosts = dimmable. */
   dimmable?: boolean;
+  /** v1.23: supported colour modes ("ct", "hs"), Kelvin value/bounds, HS pair [hue 0..360, sat 0..100], and effects. */
+  colorModes?: string[];
+  kelvin?: number | null; kelvinMin?: number | null; kelvinMax?: number | null;
+  hs?: [number, number] | null;
+  effect?: string; effects?: string[];
 }
+/** STATE-BUS v1.25: opt-in non-light switch, outlet, or input_boolean. */
+export interface SwitchEntity { id: number; name: string; roomId: number; online: boolean; on: boolean; deviceClass: string }
 /** STATE-BUS v1.17. */
 export interface Fan {
   id: number;
@@ -64,6 +71,13 @@ export interface Thermostat {
   swingMode?: string; swingModes?: string[];
   minTemp?: number | null; maxTemp?: number | null;
 }
+/** STATE-BUS v1.24: custom TV app shortcut and speaker audio setting (EQ, night sound, speech enhancement, sub, surround). */
+export interface TvAppDef { name: string; app: string }
+export interface PlayerAudioSetting {
+  key: string; label: string; type: 'bool' | 'number' | 'select';
+  value: boolean | number | string;
+  min?: number; max?: number; step?: number; options?: string[];
+}
 export interface Player {
   id: string; name: string; kind: string; online: boolean; state: 'playing' | 'paused' | 'stopped';
   title: string; artist: string; album: string; artUrl: string | null; durationMs: number; positionMs: number; positionAt: number;
@@ -74,18 +88,25 @@ export interface Player {
   hasRemote?: boolean; tvIdle?: boolean;
   /** STATE-BUS v1.16: the line-in source this player is playing (its `title` is then the source's name); '' or absent = none. */
   sourceId?: string; sourceIcon?: string;
+  /** STATE-BUS v1.24: custom TV app shortcuts and device-linked speaker audio settings. */
+  tvApps?: TvAppDef[]; audio?: PlayerAudioSetting[];
 }
 /** STATE-BUS v1.16: a line-in source (a turntable on a Sonos Port) every Sonos player can play. Not a player. */
 export interface SourceDef { id: string; name: string; kind: 'lineIn' | string; icon: string }
-/** STATE-BUS v1.15 keys of `player.tvKey` (Android TV Remote). */
-export type TvKey = 'DPAD_UP' | 'DPAD_DOWN' | 'DPAD_LEFT' | 'DPAD_RIGHT' | 'DPAD_CENTER' | 'BACK' | 'HOME' | 'MEDIA_PLAY_PAUSE';
+/** STATE-BUS v1.15 / v1.24 keys of `player.tvKey` (Android TV Remote). */
+export type TvKey =
+  | 'DPAD_UP' | 'DPAD_DOWN' | 'DPAD_LEFT' | 'DPAD_RIGHT' | 'DPAD_CENTER' | 'BACK' | 'HOME' | 'MEDIA_PLAY_PAUSE'
+  | 'VOLUME_UP' | 'VOLUME_DOWN' | 'MUTE' | 'POWER' | 'MENU' | 'INFO' | 'CHANNEL_UP' | 'CHANNEL_DOWN' | 'CAPTIONS' | 'MEDIA_REWIND' | 'MEDIA_FAST_FORWARD';
 
 /** STATE-BUS v1.8 (docs/SECURITY-CONTRACT.md). */
 export type AlarmState = 'disarmed' | 'armed_home' | 'armed_away' | 'armed_night' | 'armed_vacation' | 'armed_custom_bypass' | 'arming' | 'pending' | 'disarming' | 'triggered' | 'unavailable';
 export type AlarmMode = 'away' | 'home' | 'night' | 'vacation' | 'custom_bypass';
+/** STATE-BUS v1.26: AI/motion detection sensor on a camera device. */
+export interface CameraDetection { type: string; on: boolean; changed: number }
 export interface Camera {
   id: number; name: string; roomId: number; online: boolean; state: string;
   stream: boolean; snapshotUrl: string; streamUrl: string;
+  detections?: CameraDetection[];
 }
 export interface Alarm {
   id: number; name: string; roomId: number; online: boolean; state: AlarmState | string;
@@ -102,15 +123,15 @@ export interface Weather {
   windSpeed: number | null; windUnit: string; pressure: number | null; pressureUnit: string; daily: ForecastDay[]; hourly: ForecastHour[];
 }
 
-export type Kind = 'room' | 'light' | 'fan' | 'lock' | 'cover' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
+export type Kind = 'room' | 'light' | 'fan' | 'lock' | 'cover' | 'switch' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
 export interface Change { k: Kind | string; id: number | string; prop: string; value: unknown }
 
 /** STATE-BUS v1.11 / v1.13: server-wide default panel style, color mode, and home view mode. */
 export interface PanelDefaults { style?: string; theme?: string; homeMode?: HomeMode }
-/** STATE-BUS v1.13: whether the host has a configured source, admin enabled, and whether the sample plan is still active. */
-export interface HostState { configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
+/** STATE-BUS v1.13+: whether the host has a configured source, admin enabled, sample plan active, and optional Action PIN set. */
+export interface HostState { configured: boolean; adminEnabled: boolean; isSamplePlan: boolean; hasActionPin?: boolean }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; fans?: Fan[]; locks?: Lock[]; covers?: Cover[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; fans?: Fan[]; locks?: Lock[]; covers?: Cover[]; switches?: SwitchEntity[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
@@ -120,19 +141,24 @@ export interface Browse { v: 1; type: 'browse'; reqId: string; player: string; p
 export interface FloorplanMsg { v: 1; type: 'floorplan'; rev: number; reqId?: string }
 /** Server-wide default panel style, color mode, or home view mode changed on the host (STATE-BUS v1.11 / v1.13). */
 export interface PanelDefaultsMsg { v: 1; type: 'panelDefaults'; style?: string; theme?: string; homeMode?: HomeMode }
-/** Host setup/configuration state changed on the host (STATE-BUS v1.13). */
-export interface HostStateMsg { v: 1; type: 'hostState'; configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
+/** Host setup/configuration state changed on the host (STATE-BUS v1.13+). */
+export interface HostStateMsg { v: 1; type: 'hostState'; configured: boolean; adminEnabled: boolean; isSamplePlan: boolean; hasActionPin?: boolean }
 /** STATE-BUS v1.22: whole-house / floor / room group action result, sent to the requester only. */
 export type GroupAction = 'lightsOff' | 'lightsOn' | 'lightsLevel' | 'shadesOpen' | 'shadesClose' | 'mediaOff' | 'lockAll';
 export type GroupScope = { all: true } | { roomIds: number[] };
 export interface GroupFailedItem { k: string; id: number; name: string }
 export interface GroupResultMsg { v: 1; type: 'groupResult'; reqId?: string; total: number; ok: number; failed: GroupFailedItem[] }
-export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg | HostStateMsg | GroupResultMsg;
+/** Host PIN verification reply for settings lock. */
+export interface PinResultMsg { v: 1; type: 'pinResult'; reqId?: string; ok: boolean }
+export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg | HostStateMsg | GroupResultMsg | PinResultMsg;
 
 export type Command =
   | { cmd: 'hello'; client: string }
   | { cmd: 'light.set'; id: number; level: number }
   | { cmd: 'light.on' | 'light.off'; id: number }
+  | { cmd: 'light.color'; id: number; kelvin?: number; hs?: [number, number]; effect?: string }
+  | { cmd: 'switch.on' | 'switch.off'; id: number }
+  | { cmd: 'pin.verify'; pin?: string }
   | { cmd: 'fan.power'; id: number; on: boolean }
   | { cmd: 'fan.speed'; id: number; percentage: number }
   | { cmd: 'fan.preset'; id: number; presetMode: string }
@@ -169,6 +195,7 @@ export type Command =
   | { cmd: 'player.playSource'; player: string; sourceId: string }
   | { cmd: 'player.tvKey'; player: string; key: TvKey }
   | { cmd: 'player.tvLaunch'; player: string; app: string }
+  | { cmd: 'player.audio'; player: string; key: string; value: boolean | number | string }
   | { cmd: 'alarm.arm'; id: number; mode: string; code?: string }
   | { cmd: 'alarm.disarm'; id: number; code?: string }
   | { cmd: 'floorplan.get' }

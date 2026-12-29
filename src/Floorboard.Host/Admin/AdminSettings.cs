@@ -66,10 +66,11 @@ namespace Floorboard.Host.Admin
     public sealed class ConfigEdit
     {
         public string Source, HaUrl, CrestronHost;
-        public List<string> HaExclude, HaActions, HaConfirmActions, AllowedOrigins;
+        public List<string> HaExclude, HaActions, HaConfirmActions, HaSwitches, HaLightSwitches, AllowedOrigins;
+        public bool ClearHaLightSwitches;
         public bool? AllowArm, AllowDisarm, AllowUnlock, AllowOpenAccess, SetupCompleted;
         public string PanelStyle, PanelTheme, PanelHomeMode;
-        public bool NeedsRestart { get { return Source != null || HaUrl != null || HaExclude != null || HaActions != null || HaConfirmActions != null || AllowArm != null || AllowDisarm != null || AllowUnlock != null || AllowOpenAccess != null || AllowedOrigins != null || CrestronHost != null; } }
+        public bool NeedsRestart { get { return Source != null || HaUrl != null || HaExclude != null || HaActions != null || HaConfirmActions != null || HaSwitches != null || HaLightSwitches != null || ClearHaLightSwitches || AllowArm != null || AllowDisarm != null || AllowUnlock != null || AllowOpenAccess != null || AllowedOrigins != null || CrestronHost != null; } }
     }
 
     public static class ConfigEditor
@@ -83,7 +84,11 @@ namespace Floorboard.Host.Admin
             return new JObject
             {
                 ["source"] = c.Source,
-                ["ha"] = new JObject { ["url"] = c.HaUrl, ["exclude"] = new JArray(c.HaExclude), ["actions"] = new JArray(c.HaActions), ["confirmActions"] = new JArray(c.HaConfirmActions) },
+                ["ha"] = new JObject
+                {
+                    ["url"] = c.HaUrl, ["exclude"] = new JArray(c.HaExclude), ["actions"] = new JArray(c.HaActions), ["confirmActions"] = new JArray(c.HaConfirmActions),
+                    ["switches"] = new JArray(c.HaSwitches), ["lightSwitches"] = c.HaLightSwitches == null ? JValue.CreateNull() : (JToken)new JArray(c.HaLightSwitches),
+                },
                 ["security"] = new JObject { ["allowArm"] = c.AllowArm, ["allowDisarm"] = c.AllowDisarm, ["allowUnlock"] = c.AllowUnlock, ["allowOpenAccess"] = c.AllowOpenAccess, ["allowedOrigins"] = new JArray(c.AllowedOrigins) },
                 ["crestron"] = new JObject { ["host"] = c.CrestronHost },
                 ["port"] = c.Port, ["playersFile"] = c.PlayersFile, ["floorplansDir"] = c.FloorplansDir,
@@ -112,6 +117,12 @@ namespace Floorboard.Host.Admin
                 ParseGlobs(ha["exclude"], "ha.exclude", errs, out edit.HaExclude);
                 ParseGlobs(ha["actions"], "ha.actions", errs, out edit.HaActions);
                 ParseGlobs(ha["confirmActions"], "ha.confirmActions", errs, out edit.HaConfirmActions);
+                ParseGlobs(ha["switches"], "ha.switches", errs, out edit.HaSwitches);
+                if (ha["lightSwitches"] != null)
+                {
+                    if (ha["lightSwitches"].Type == JTokenType.Null) edit.ClearHaLightSwitches = true;
+                    else ParseGlobs(ha["lightSwitches"], "ha.lightSwitches", errs, out edit.HaLightSwitches);
+                }
             }
             var sec = body["security"] as JObject;
             if (body["security"] != null && sec == null) errs.Add("security must be an object");
@@ -234,13 +245,16 @@ namespace Floorboard.Host.Admin
             try { j = File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : Config.Defaults(dataDir).ToJson(); }
             catch (Exception) { throw new InvalidOperationException("config.json on disk is not valid JSON: fix or delete it first"); }
             if (e.Source != null) j["source"] = e.Source;
-            if (e.HaUrl != null || e.HaExclude != null || e.HaActions != null || e.HaConfirmActions != null)
+            if (e.HaUrl != null || e.HaExclude != null || e.HaActions != null || e.HaConfirmActions != null || e.HaSwitches != null || e.HaLightSwitches != null || e.ClearHaLightSwitches)
             {
                 var ha = j["ha"] as JObject; if (ha == null) j["ha"] = ha = new JObject();
                 if (e.HaUrl != null) ha["url"] = e.HaUrl;
                 if (e.HaExclude != null) ha["exclude"] = new JArray(e.HaExclude);
                 if (e.HaActions != null) ha["actions"] = new JArray(e.HaActions);
                 if (e.HaConfirmActions != null) ha["confirmActions"] = new JArray(e.HaConfirmActions);
+                if (e.HaSwitches != null) ha["switches"] = new JArray(e.HaSwitches);
+                if (e.ClearHaLightSwitches) ha.Remove("lightSwitches");
+                else if (e.HaLightSwitches != null) ha["lightSwitches"] = new JArray(e.HaLightSwitches);
             }
             if (e.AllowArm != null || e.AllowDisarm != null || e.AllowUnlock != null || e.AllowOpenAccess != null || e.AllowedOrigins != null)
             {

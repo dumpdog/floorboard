@@ -44,7 +44,7 @@ namespace Floorboard.Core.Ha
         private Dictionary<string, string> _playerLinks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<JObject> _buffer = new List<JObject>();
         private bool _loaded; private volatile HaConnection _conn; private int _reloadPending;
-        private List<Regex> _inc, _exc, _act, _confirmAct;
+        private List<Regex> _inc, _exc, _act, _confirmAct, _sw;
         // weather forecasts pushed by weather/subscribe_forecast: entity id -> (daily, hourly); subscriptions are per connection
         private readonly Dictionary<string, JArray> _daily = new Dictionary<string, JArray>(StringComparer.Ordinal), _hourly = new Dictionary<string, JArray>(StringComparer.Ordinal);
         private readonly HashSet<string> _forecastSubs = new HashSet<string>(StringComparer.Ordinal);
@@ -55,6 +55,7 @@ namespace Floorboard.Core.Ha
             _o = o ?? new HaOptions(); _log = _o.Log ?? (s => { });
             _inc = (_o.Include ?? new List<string>()).Select(Glob).ToList(); _exc = (_o.Exclude ?? new List<string>()).Select(Glob).ToList();
             _act = (_o.Actions ?? new List<string>()).Select(Glob).ToList(); _confirmAct = (_o.ConfirmActions ?? new List<string>()).Select(Glob).ToList();
+            _sw = (_o.Switches ?? new List<string>()).Select(Glob).ToList();
         }
 
         public HomeModel Model { get { return _model; } }
@@ -493,7 +494,7 @@ namespace Floorboard.Core.Ha
             }
         }
 
-        private static readonly string[] EntityKinds = { "light", "fan", "lock", "cover", "scene", "thermostat", "media", "camera", "alarm", "sensor", "weather" };
+        private static readonly string[] EntityKinds = { "light", "fan", "lock", "cover", "switch", "scene", "thermostat", "media", "camera", "alarm", "sensor", "weather" };
 
         /// <summary>Full rebuild of the model from the caches. Caller holds the lock.</summary>
         private void Rebuild()
@@ -528,6 +529,7 @@ namespace Floorboard.Core.Ha
                 case "fan": return _model.Fans;
                 case "lock": return _model.Locks;
                 case "cover": return _model.Covers;
+                case "switch": return _model.Switches;
                 case "scene": return _model.Scenes;
                 case "media": return _model.Media;
                 case "camera": return _model.Cameras;
@@ -565,6 +567,8 @@ namespace Floorboard.Core.Ha
 
         private void RemoveByDomain(int id, string dom, string eid)
         {
+            if (dom == "switch") { _model.Remove(new Light { Id = id }); _model.Remove(new SwitchEntity { Id = id }); return; }
+            if (dom == "input_boolean") { _model.Remove(new SwitchEntity { Id = id }); return; }
             var stub = StubForDomain(id, dom);
             if (stub != null) _model.Remove(stub);
             if (dom == "light") RefreshFansOfDevice(eid);

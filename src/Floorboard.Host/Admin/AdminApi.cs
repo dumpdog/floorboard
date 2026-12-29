@@ -295,6 +295,9 @@ namespace Floorboard.Host.Admin
                     if (edit.HaExclude != null) _c.Cfg.HaExclude = new List<string>(edit.HaExclude);
                     if (edit.HaActions != null) _c.Cfg.HaActions = new List<string>(edit.HaActions);
                     if (edit.HaConfirmActions != null) _c.Cfg.HaConfirmActions = new List<string>(edit.HaConfirmActions);
+                    if (edit.HaSwitches != null) _c.Cfg.HaSwitches = new List<string>(edit.HaSwitches);
+                    if (edit.ClearHaLightSwitches) _c.Cfg.HaLightSwitches = null;
+                    else if (edit.HaLightSwitches != null) _c.Cfg.HaLightSwitches = new List<string>(edit.HaLightSwitches);
                     if (edit.AllowArm != null) _c.Cfg.AllowArm = edit.AllowArm.Value;
                     if (edit.AllowDisarm != null) _c.Cfg.AllowDisarm = edit.AllowDisarm.Value;
                     if (edit.AllowUnlock != null) _c.Cfg.AllowUnlock = edit.AllowUnlock.Value;
@@ -670,6 +673,7 @@ namespace Floorboard.Host.Admin
                 ["fans"] = new JArray(model.Fans.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["locks"] = new JArray(model.Locks.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["covers"] = new JArray(model.Covers.Select(x => row(x.Id, x.Name, x.RoomId))),
+                ["switches"] = new JArray(model.Switches.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["scenes"] = new JArray(model.Scenes.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["thermostats"] = new JArray(model.Thermostats.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["media"] = new JArray(model.Media.Select(x => row(x.Id, x.Name, x.RoomId))),
@@ -827,7 +831,7 @@ namespace Floorboard.Host.Admin
             return Ok(new JObject
             {
                 ["version"] = _c.Version, ["uptimeSeconds"] = (long)(_c.Now() - _c.Started).TotalSeconds, ["source"] = _c.SourceName(), ["sourceHealth"] = _c.SourceHealth(),
-                ["counts"] = new JObject { ["rooms"] = m.Rooms.Count, ["lights"] = m.Lights.Count, ["fans"] = m.Fans.Count, ["locks"] = m.Locks.Count, ["covers"] = m.Covers.Count, ["scenes"] = m.Scenes.Count, ["media"] = m.Media.Count, ["thermostats"] = m.Thermostats.Count, ["cameras"] = m.Cameras.Count, ["alarms"] = m.Alarms.Count, ["sensors"] = m.Sensors.Count },
+                ["counts"] = new JObject { ["rooms"] = m.Rooms.Count, ["lights"] = m.Lights.Count, ["fans"] = m.Fans.Count, ["locks"] = m.Locks.Count, ["covers"] = m.Covers.Count, ["switches"] = m.Switches.Count, ["scenes"] = m.Scenes.Count, ["media"] = m.Media.Count, ["thermostats"] = m.Thermostats.Count, ["cameras"] = m.Cameras.Count, ["alarms"] = m.Alarms.Count, ["sensors"] = m.Sensors.Count },
                 ["players"] = _c.PlayerCount(), ["floorplanRev"] = _c.Floorplans.Rev, ["restartNeeded"] = _restartNeeded, ["text"] = _c.StatusText(),
             });
         }

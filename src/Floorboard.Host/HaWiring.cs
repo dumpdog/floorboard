@@ -31,6 +31,8 @@ namespace Floorboard.Host
                 Exclude = new System.Collections.Generic.List<string>(c.HaExclude),
                 Actions = new System.Collections.Generic.List<string>(c.HaActions),
                 ConfirmActions = new System.Collections.Generic.List<string>(c.HaConfirmActions),
+                Switches = new System.Collections.Generic.List<string>(c.HaSwitches),
+                LightSwitches = c.HaLightSwitches == null ? null : new System.Collections.Generic.List<string>(c.HaLightSwitches),
                 AllowArm = c.AllowArm, AllowDisarm = c.AllowDisarm,
                 AllowUnlock = c.AllowUnlock, AllowOpenAccess = c.AllowOpenAccess,
                 NeedsActionPin = needsActionPin,

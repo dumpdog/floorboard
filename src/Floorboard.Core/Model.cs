@@ -31,11 +31,46 @@ namespace Floorboard.Core
         public string Name = ""; public int RoomId; public double Level; public bool On; public bool Online = true;
         /// <summary>False for on/off only lights and switches (STATE-BUS v1.17).</summary>
         public bool Dimmable = true;
+        /// <summary>STATE-BUS v1.23: supported colour modes ("ct", "hs"), Kelvin bounds/value, HS pair [hue 0..360, sat 0..100], and effects.</summary>
+        public List<string> ColorModes = new List<string>();
+        public int? Kelvin, KelvinMin, KelvinMax;
+        public double[] Hs;
+        public string Effect = "";
+        public List<string> Effects = new List<string>();
         public override string Kind { get { return "light"; } }
-        public Light Clone() { return (Light)MemberwiseClone(); }
+        public Light Clone()
+        {
+            var c = (Light)MemberwiseClone();
+            c.ColorModes = new List<string>(ColorModes ?? new List<string>());
+            c.Effects = new List<string>(Effects ?? new List<string>());
+            c.Hs = Hs == null ? null : (double[])Hs.Clone();
+            return c;
+        }
         public override IDictionary<string, object> Props()
         {
-            return new Dictionary<string, object> { { "name", Name }, { "roomId", RoomId }, { "level", Level }, { "on", On }, { "online", Online }, { "dimmable", Dimmable } };
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "level", Level }, { "on", On }, { "online", Online }, { "dimmable", Dimmable },
+                { "colorModes", new List<string>(ColorModes ?? new List<string>()) },
+                { "kelvin", Kelvin }, { "kelvinMin", KelvinMin }, { "kelvinMax", KelvinMax },
+                { "hs", Hs == null ? null : (object)new List<double>(Hs) },
+                { "effect", Effect ?? "" }, { "effects", new List<string>(Effects ?? new List<string>()) },
+            };
+        }
+    }
+
+    /// <summary>Opt-in non-light switch, outlet or input_boolean (STATE-BUS v1.25).</summary>
+    public sealed class SwitchEntity : Entity
+    {
+        public string Name = ""; public int RoomId; public bool On; public bool Online = true; public string DeviceClass = "";
+        public override string Kind { get { return "switch"; } }
+        public SwitchEntity Clone() { return (SwitchEntity)MemberwiseClone(); }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "on", On }, { "online", Online }, { "deviceClass", DeviceClass ?? "" },
+            };
         }
     }
 
@@ -170,10 +205,18 @@ namespace Floorboard.Core
         }
     }
 
+    /// <summary>AI/motion detection binary sensor attached to a camera device (STATE-BUS v1.26).</summary>
+    public sealed class CameraDetection
+    {
+        public string Type = ""; public bool On; public long Changed;
+    }
+
     /// <summary>Security camera (STATE-BUS v1.8). The URLs are host routes; the panel never sees Home Assistant.</summary>
     public sealed class Camera : Entity
     {
         public string Name = ""; public int RoomId; public bool Online = true; public string State = "idle"; public bool Stream;
+        /// <summary>STATE-BUS v1.26: person, vehicle, animal, package, motion detections on this camera's device.</summary>
+        public List<CameraDetection> Detections = new List<CameraDetection>();
         public override string Kind { get { return "camera"; } }
         public override IDictionary<string, object> Props()
         {
@@ -181,6 +224,7 @@ namespace Floorboard.Core
             {
                 { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "state", State }, { "stream", Stream },
                 { "snapshotUrl", CameraRoute.Snapshot(Id) }, { "streamUrl", CameraRoute.Stream(Id) },
+                { "detections", (Detections ?? new List<CameraDetection>()).Select(x => (object)new Dictionary<string, object> { { "type", x.Type }, { "on", x.On }, { "changed", x.Changed } }).ToList() },
             };
         }
     }
@@ -248,7 +292,7 @@ namespace Floorboard.Core
             { "room", new Dictionary<int, Entity>() }, { "light", new Dictionary<int, Entity>() },
             { "scene", new Dictionary<int, Entity>() }, { "media", new Dictionary<int, Entity>() }, { "thermostat", new Dictionary<int, Entity>() },
             { "camera", new Dictionary<int, Entity>() }, { "alarm", new Dictionary<int, Entity>() }, { "sensor", new Dictionary<int, Entity>() }, { "weather", new Dictionary<int, Entity>() },
-            { "fan", new Dictionary<int, Entity>() }, { "lock", new Dictionary<int, Entity>() }, { "cover", new Dictionary<int, Entity>() },
+            { "fan", new Dictionary<int, Entity>() }, { "lock", new Dictionary<int, Entity>() }, { "cover", new Dictionary<int, Entity>() }, { "switch", new Dictionary<int, Entity>() },
         };
         private long _seq;
 
@@ -323,6 +367,7 @@ namespace Floorboard.Core
         public Fan GetFan(int id) { lock (_gate) { Entity e; return _t["fan"].TryGetValue(id, out e) ? ((Fan)e).Clone() : null; } }
         public Lock GetLock(int id) { lock (_gate) { Entity e; return _t["lock"].TryGetValue(id, out e) ? ((Lock)e).Clone() : null; } }
         public Cover GetCover(int id) { lock (_gate) { Entity e; return _t["cover"].TryGetValue(id, out e) ? ((Cover)e).Clone() : null; } }
+        public SwitchEntity GetSwitch(int id) { lock (_gate) { Entity e; return _t["switch"].TryGetValue(id, out e) ? ((SwitchEntity)e).Clone() : null; } }
         public MediaRoom GetMedia(int id) { lock (_gate) { Entity e; return _t["media"].TryGetValue(id, out e) ? (MediaRoom)e : null; } }
         public List<int> LightIds() { lock (_gate) return _t["light"].Keys.ToList(); }
 
@@ -331,6 +376,7 @@ namespace Floorboard.Core
         public List<Fan> Fans { get { lock (_gate) return _t["fan"].Values.Cast<Fan>().OrderBy(x => x.Id).ToList(); } }
         public List<Lock> Locks { get { lock (_gate) return _t["lock"].Values.Cast<Lock>().OrderBy(x => x.Id).ToList(); } }
         public List<Cover> Covers { get { lock (_gate) return _t["cover"].Values.Cast<Cover>().OrderBy(x => x.Id).ToList(); } }
+        public List<SwitchEntity> Switches { get { lock (_gate) return _t["switch"].Values.Cast<SwitchEntity>().OrderBy(x => x.Id).ToList(); } }
         public List<Scene> Scenes { get { lock (_gate) return _t["scene"].Values.Cast<Scene>().OrderBy(x => x.Id).ToList(); } }
         public List<MediaRoom> Media { get { lock (_gate) return _t["media"].Values.Cast<MediaRoom>().OrderBy(x => x.Id).ToList(); } }
         public List<Floorboard.Core.Climate.Thermostat> Thermostats { get { lock (_gate) return _t["thermostat"].Values.Cast<Floorboard.Core.Climate.Thermostat>().OrderBy(x => x.Id).ToList(); } }

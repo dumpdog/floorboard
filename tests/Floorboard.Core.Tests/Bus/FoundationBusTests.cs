@@ -89,6 +89,25 @@ namespace Floorboard.Core.Tests.Bus
         }
 
         [Fact]
+        public async Task PinVerifyValidatesAgainstHostPin()
+        {
+            var home = new FakeHome();
+            var pin = new FakePin { Required = true, Expected = "2468" };
+            var d = new CommandDispatcher(home, pin: pin);
+
+            var bad = await d.DispatchAsync("{\"cmd\":\"pin.verify\",\"reqId\":\"p1\",\"pin\":\"0000\"}");
+            Assert.False(bad.Ok);
+            Assert.Equal("wrong PIN", bad.Error);
+
+            var ok = await d.DispatchAsync("{\"cmd\":\"pin.verify\",\"reqId\":\"p2\",\"pin\":\"2468\"}");
+            Assert.True(ok.Ok);
+            var j = JObject.Parse(ok.ReplyJson);
+            Assert.Equal("pinResult", (string)j["type"]);
+            Assert.Equal("p2", (string)j["reqId"]);
+            Assert.True((bool)j["ok"]);
+        }
+
+        [Fact]
         public void HaSourceRefreshRemovesEntityWhenItStopsQualifying()
         {
             var ha = HaSource.Create(new HaOptions { Url = "http://ha.local:8123", Token = "tok" });

@@ -1,18 +1,18 @@
 import { groupMembers, zonesFor } from './zones';
-import type { Alarm, Camera, Change, Cover, Delta, Fan, Kind, Light, Lock, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, Thermostat, Weather } from './protocol';
+import type { Alarm, Camera, Change, Cover, Delta, Fan, Kind, Light, Lock, MediaRoom, Player, Room, Scene, SecuritySensor, Snapshot, SourceDef, SwitchEntity, Thermostat, Weather } from './protocol';
 import { alarmLook, securityLevel } from './security';
 
 export interface ModelData {
   loaded: boolean;
   seq: number;
-  rooms: Room[]; lights: Light[]; fans: Fan[]; locks: Lock[]; covers: Cover[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
+  rooms: Room[]; lights: Light[]; fans: Fan[]; locks: Lock[]; covers: Cover[]; switches: SwitchEntity[]; scenes: Scene[]; media: MediaRoom[]; thermostats: Thermostat[]; players: Player[];
   cameras: Camera[]; alarms: Alarm[]; sensors: SecuritySensor[]; weather: Weather[];
   /** Line-in sources (v1.16); absent on older hosts. */
   sources: SourceDef[];
 }
 
 export function emptyModel(): ModelData {
-  return { loaded: false, seq: 0, rooms: [], lights: [], fans: [], locks: [], covers: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [], sources: [] };
+  return { loaded: false, seq: 0, rooms: [], lights: [], fans: [], locks: [], covers: [], switches: [], scenes: [], media: [], thermostats: [], players: [], cameras: [], alarms: [], sensors: [], weather: [], sources: [] };
 }
 
 export function applySnapshot(m: ModelData, s: Snapshot): void {
@@ -21,13 +21,14 @@ export function applySnapshot(m: ModelData, s: Snapshot): void {
   m.fans = s.fans ?? [];   // absent before v1.17
   m.locks = s.locks ?? [];   // absent before v1.18
   m.covers = s.covers ?? [];   // absent before v1.19
+  m.switches = s.switches ?? [];   // absent before v1.25
   m.weather = s.weather ?? [];   // absent before v1.9
   m.sources = s.sources ?? [];   // absent before v1.16
   m.seq = s.seq; m.loaded = true;
 }
 
-const tables: Record<Kind, 'rooms' | 'lights' | 'fans' | 'locks' | 'covers' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors' | 'weather'> = {
-  room: 'rooms', light: 'lights', fan: 'fans', lock: 'locks', cover: 'covers', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors', weather: 'weather',
+const tables: Record<Kind, 'rooms' | 'lights' | 'fans' | 'locks' | 'covers' | 'switches' | 'scenes' | 'media' | 'thermostats' | 'players' | 'cameras' | 'alarms' | 'sensors' | 'weather'> = {
+  room: 'rooms', light: 'lights', fan: 'fans', lock: 'locks', cover: 'covers', switch: 'switches', scene: 'scenes', media: 'media', thermostat: 'thermostats', player: 'players', camera: 'cameras', alarm: 'alarms', sensor: 'sensors', weather: 'weather',
 };
 
 export type DeltaResult = 'ok' | 'stale' | 'gap' | 'unknown' | 'notloaded';
@@ -74,6 +75,7 @@ export function lightsOn(m: ModelData, roomId: number): { on: number; total: num
 export function roomFans(m: ModelData, roomId: number): Fan[] { return m.fans.filter((f) => f.roomId === roomId); }
 export function roomLocks(m: ModelData, roomId: number): Lock[] { return m.locks.filter((l) => l.roomId === roomId); }
 export function roomCovers(m: ModelData, roomId: number): Cover[] { return m.covers.filter((c) => c.roomId === roomId); }
+export function roomSwitches(m: ModelData, roomId: number): SwitchEntity[] { return m.switches.filter((s) => s.roomId === roomId); }
 
 const sameName = (a: string, b: string): boolean => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 

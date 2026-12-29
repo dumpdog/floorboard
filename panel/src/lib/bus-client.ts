@@ -1,6 +1,6 @@
 import { encodeFrames, FrameAssembler } from './frames';
 import { applyDelta, applySnapshot, type ModelData } from './model';
-import type { CommandInput, GroupResultMsg, HostState, Message, PanelDefaults } from './protocol';
+import type { CommandInput, GroupResultMsg, HostState, Message, PanelDefaults, PinResultMsg } from './protocol';
 import type { Transport } from './transport';
 
 export interface BusEvents {
@@ -19,6 +19,8 @@ export interface BusEvents {
   hostState?(h: HostState): void;
   /** Result of a `group.run` command (STATE-BUS v1.22). */
   groupResult?(m: GroupResultMsg): void;
+  /** Result of a `pin.verify` command. */
+  pinResult?(m: PinResultMsg): void;
 }
 
 /** Commands longer than this go out as HP1 frames (a serial join is not meant for 100 KB strings). */
@@ -82,11 +84,13 @@ export class BusClient {
         if (typeof m.floorplanRev === 'number') this.ev.floorplan?.(m.floorplanRev);
         if (m.panelDefaults && typeof m.panelDefaults === 'object') this.ev.panelDefaults?.(m.panelDefaults);
         if (m.hostState && typeof m.hostState === 'object') {
-          this.ev.hostState?.({
+          const hs: HostState = {
             configured: !!m.hostState.configured,
             adminEnabled: !!m.hostState.adminEnabled,
             isSamplePlan: !!m.hostState.isSamplePlan,
-          });
+          };
+          if (typeof m.hostState.hasActionPin === 'boolean') hs.hasActionPin = m.hostState.hasActionPin;
+          this.ev.hostState?.(hs);
         }
         break;
       case 'floorplan': if (typeof m.rev === 'number') this.ev.floorplan?.(m.rev); break;
@@ -96,13 +100,16 @@ export class BusClient {
         this.ev.panelDefaults?.(pd);
         break;
       }
-      case 'hostState':
-        this.ev.hostState?.({
+      case 'hostState': {
+        const hs: HostState = {
           configured: !!m.configured,
           adminEnabled: !!m.adminEnabled,
           isSamplePlan: !!m.isSamplePlan,
-        });
+        };
+        if (typeof m.hasActionPin === 'boolean') hs.hasActionPin = m.hasActionPin;
+        this.ev.hostState?.(hs);
         break;
+      }
       case 'delta': {
         const r = applyDelta(this.model, m);
         if (r === 'gap' || r === 'unknown' || r === 'notloaded') this.hello();
@@ -111,6 +118,7 @@ export class BusClient {
       case 'error': this.ev.error?.(m.message, m.reqId); break;
       case 'browse': this.ev.browse?.(m); break;
       case 'groupResult': this.ev.groupResult?.(m); break;
+      case 'pinResult': this.ev.pinResult?.(m); break;
     }
     this.ev.message?.(m);
   }

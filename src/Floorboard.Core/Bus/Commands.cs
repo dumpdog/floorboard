@@ -213,6 +213,14 @@ namespace Floorboard.Core.Bus
                             var res = _fp.SaveSvg((string)n, (string)s); if (!res.Ok) throw new BusException(res.Error);
                             r.BroadcastJson = FloorplanMsg(res.Rev, null); break;
                         }
+                    case "pin.verify":
+                        {
+                            RequirePin(o, clientKey);
+                            var m = new JObject { ["v"] = 1, ["type"] = "pinResult", ["ok"] = true };
+                            if (r.ReqId != null) m["reqId"] = r.ReqId;
+                            r.ReplyJson = m.ToString(Newtonsoft.Json.Formatting.None);
+                            break;
+                        }
                     case "": throw new BusException("missing cmd");
                     default: throw new BusException("unknown command " + r.Cmd);
                 }
@@ -293,6 +301,7 @@ namespace Floorboard.Core.Bus
         private Light Light(int id) { var l = _engine.Model.GetLight(id); if (l == null) throw new BusException("unknown light " + id); return l; }
         private Lock LockEntity(int id) { var l = _engine.Model.GetLock(id); if (l == null) throw new BusException("unknown lock " + id); return l; }
         private Cover CoverEntity(int id) { var c = _engine.Model.GetCover(id); if (c == null) throw new BusException("unknown cover " + id); return c; }
+        private SwitchEntity SwitchEntity(int id) { var s = _engine.Model.GetSwitch(id); if (s == null) throw new BusException("unknown switch " + id); return s; }
         private Climate.Thermostat Thermo(int id) { var t = _engine.Model.Thermostats.FirstOrDefault(x => x.Id == id); if (t == null) throw new BusException("unknown thermostat " + id); return t; }
         private IFanControl Fans() { var g = _engine as IFanControl; if (g == null) throw new BusException("this source has no fans"); return g; }
         private Fan Fan(int id) { var f = _engine.Model.GetFan(id); if (f == null) throw new BusException("unknown fan " + id); return f; }

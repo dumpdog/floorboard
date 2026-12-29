@@ -35,6 +35,7 @@ namespace Floorboard.Core
                 ["fans"] = new JArray(m.Fans.Select(Obj)),
                 ["locks"] = new JArray(m.Locks.Select(Obj)),
                 ["covers"] = new JArray(m.Covers.Select(Obj)),
+                ["switches"] = new JArray(m.Switches.Select(Obj)),
                 ["scenes"] = new JArray(m.Scenes.Select(Obj)),
                 ["media"] = new JArray(m.Media.Select(Obj)),
                 ["thermostats"] = new JArray(m.Thermostats.Select(Obj)),
@@ -51,14 +52,14 @@ namespace Floorboard.Core
             return o.ToString(Formatting.None);
         }
 
-        public static JObject HostStateObj(bool configured, bool adminEnabled, bool isSamplePlan)
+        public static JObject HostStateObj(bool configured, bool adminEnabled, bool isSamplePlan, bool hasActionPin = false)
         {
-            return new JObject { ["configured"] = configured, ["adminEnabled"] = adminEnabled, ["isSamplePlan"] = isSamplePlan };
+            return new JObject { ["configured"] = configured, ["adminEnabled"] = adminEnabled, ["isSamplePlan"] = isSamplePlan, ["hasActionPin"] = hasActionPin };
         }
 
-        public static string HostStateMsg(bool configured, bool adminEnabled, bool isSamplePlan)
+        public static string HostStateMsg(bool configured, bool adminEnabled, bool isSamplePlan, bool hasActionPin = false)
         {
-            return new JObject { ["v"] = 1, ["type"] = "hostState", ["configured"] = configured, ["adminEnabled"] = adminEnabled, ["isSamplePlan"] = isSamplePlan }.ToString(Formatting.None);
+            return new JObject { ["v"] = 1, ["type"] = "hostState", ["configured"] = configured, ["adminEnabled"] = adminEnabled, ["isSamplePlan"] = isSamplePlan, ["hasActionPin"] = hasActionPin }.ToString(Formatting.None);
         }
 
         public static string PanelDefaultsMsg(string style, string theme, string homeMode = null)
@@ -88,6 +89,7 @@ namespace Floorboard.Core
                 case "fans": a = new JArray(m.Fans.Select(Obj)); break;
                 case "locks": a = new JArray(m.Locks.Select(Obj)); break;
                 case "covers": a = new JArray(m.Covers.Select(Obj)); break;
+                case "switches": a = new JArray(m.Switches.Select(Obj)); break;
                 case "scenes": a = new JArray(m.Scenes.Select(Obj)); break;
                 case "media": a = new JArray(m.Media.Select(Obj)); break;
                 case "thermostats": a = new JArray(m.Thermostats.Select(Obj)); break;

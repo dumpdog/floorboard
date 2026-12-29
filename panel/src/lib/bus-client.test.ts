@@ -88,6 +88,25 @@ describe('BusClient', () => {
       { style: 'studio', theme: 'light', homeMode: 'plan' },
     ]);
   });
+
+  it('delivers hasActionPin on hostState and pinResult messages', () => {
+    const t = new Fake();
+    const states: Array<{ configured: boolean; adminEnabled: boolean; isSamplePlan: boolean; hasActionPin?: boolean }> = [];
+    const pins: Array<{ reqId?: string; ok: boolean }> = [];
+    const c = new BusClient(t, emptyModel(), {
+      hostState: (h) => states.push(h),
+      pinResult: (r) => pins.push({ reqId: r.reqId, ok: r.ok }),
+    });
+    c.start();
+    for (const f of frames(1, JSON.stringify({
+      ...snapshot,
+      hostState: { configured: true, adminEnabled: true, isSamplePlan: false, hasActionPin: true },
+    }))) t.h.onFrame(f);
+    for (const f of frames(2, JSON.stringify({ v: 1, type: 'pinResult', reqId: 'p1', ok: true }))) t.h.onFrame(f);
+
+    expect(states).toEqual([{ configured: true, adminEnabled: true, isSamplePlan: false, hasActionPin: true }]);
+    expect(pins).toEqual([{ reqId: 'p1', ok: true }]);
+  });
 });
 
 describe('route', () => {

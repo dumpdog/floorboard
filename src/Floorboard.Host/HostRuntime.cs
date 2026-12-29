@@ -97,13 +97,13 @@ namespace Floorboard.Host
 
         public JObject HostStateJson()
         {
-            return Wire.HostStateObj(IsConfigured, _cfg.AdminEnabled, FloorplanStarter.IsSamplePlan(_fps));
+            return Wire.HostStateObj(IsConfigured, _cfg.AdminEnabled, FloorplanStarter.IsSamplePlan(_fps), _actionPin.IsRequired);
         }
 
         public void BroadcastHostState()
         {
             var bus = _bus;
-            if (bus != null) bus.Broadcast(Wire.HostStateMsg(IsConfigured, _cfg.AdminEnabled, FloorplanStarter.IsSamplePlan(_fps)));
+            if (bus != null) bus.Broadcast(Wire.HostStateMsg(IsConfigured, _cfg.AdminEnabled, FloorplanStarter.IsSamplePlan(_fps), _actionPin.IsRequired));
         }
 
         public void BroadcastPanelDefaults()
