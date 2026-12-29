@@ -617,7 +617,8 @@ namespace Floorboard.Host.Tests
                                 appEntities = new[] { "media_player.living_room_shield", "media_player.living_room_shield_cast", "remote.living_room_shield" },
                                 mediaEntities = new[] { "media_player.plex_*living_room_shield*", "media_player.*jellyfin*living_room*" },
                                 sources = new[] { "TV" },
-                                when = "tv"
+                                when = "tv",
+                                apps = new[] { new { name = "Radio", app = "com.example.radio" } }
                             }
                         }
                     }
@@ -627,6 +628,10 @@ namespace Floorboard.Host.Tests
                 Assert.Equal("media_player.living_room_shield", (string)got["players"][0]["tv"]["appEntities"][0]);
                 Assert.Equal("media_player.plex_*living_room_shield*", (string)got["players"][0]["tv"]["mediaEntities"][0]);
                 Assert.Equal("tv", (string)got["players"][0]["tv"]["when"]);
+
+                Assert.Equal("com.example.radio", (string)got["players"][0]["tv"]["apps"][0]["app"]);
+                foreach (var apps in new object[] { "x", new[] { new { name = "", app = "com.example.radio" } }, new[] { new { name = "Radio", app = "no spaces allowed" } }, new[] { new { name = new string('x', 41), app = "com.example.radio" } } })
+                    Assert.Equal(422, t.Call("PUT", "players", new { players = new object[] { new { id = "sonos-living", kind = "ha", entityId = "media_player.living_room_sonos", tv = new { apps } } } }).Status);
 
                 // Over the 32-entry cap is rejected
                 var tooMany = Enumerable.Range(0, 33).Select(i => "media_player.tv_" + i).ToArray();

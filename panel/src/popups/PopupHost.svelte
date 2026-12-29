@@ -13,6 +13,7 @@
   import ScenesPopup from './ScenesPopup.svelte';
   import AlbumsPopup from './AlbumsPopup.svelte';
   import ZonesPopup from './ZonesPopup.svelte';
+  import PlayerAudioSheet from '../components/PlayerAudioSheet.svelte';
   import KeypadPopup from './KeypadPopup.svelte';
   import CameraPopup from './CameraPopup.svelte';
   import WeatherCard from '../components/WeatherCard.svelte';
@@ -30,6 +31,7 @@
     : p.t === 'media' ? (d.media.find((m) => m.id === p.id)?.name ?? 'Media')
     : p.t === 'keypad' ? (d.alarms.find((a) => a.id === p.alarmId)?.name ?? 'Alarm')
     : p.t === 'camera' ? (d.cameras.find((c) => c.id === p.id)?.name ?? 'Camera')
+    : p.t === 'sound' ? 'Sound · ' + (d.players.find((x) => x.id === p.player)?.name ?? 'Speaker')
     : p.t === 'weather' ? 'Weather'
     : p.t === 'favourites' ? 'Favourites'
     : p.t === 'scenes' ? 'Scenes and actions' : p.t === 'zones' ? 'Audio zones' : 'Library');
@@ -85,6 +87,7 @@
           {:else if p.t === 'camera'}<CameraPopup id={p.id} />
           {:else if p.t === 'weather'}<WeatherCard popup />
           {:else if p.t === 'favourites'}<FavouritesEditor />
+          {:else if p.t === 'sound'}<PlayerAudioSheet player={p.player} />
           {:else if p.t === 'zones'}<ZonesPopup player={p.player} />
           {:else}<ScenesPopup />{/if}
         </div>

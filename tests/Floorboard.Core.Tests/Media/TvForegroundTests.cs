@@ -172,7 +172,7 @@ namespace Floorboard.Core.Tests.Media
             var r = new Rig();
             var msgs = new List<JObject>();
             r.P.Message += m => msgs.Add(m);
-            await r.P.HandleCommandAsync(new JObject { ["cmd"] = "player.tvKey", ["player"] = "tv-living", ["key"] = "POWER" }, CancellationToken.None);
+            await r.P.HandleCommandAsync(new JObject { ["cmd"] = "player.tvKey", ["player"] = "tv-living", ["key"] = "FACTORY_RESET" }, CancellationToken.None);
             await r.P.HandleCommandAsync(new JObject { ["cmd"] = "player.tvKey", ["player"] = "tv-living", ["key"] = "DPAD_UP; reboot" }, CancellationToken.None);
             Assert.Equal(2, msgs.Count(m => (string)m["type"] == "error"));
             Assert.Empty(r.Link.Services);

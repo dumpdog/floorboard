@@ -184,6 +184,15 @@ namespace Floorboard.Core.Bus
                     case "player.tvKey": case "player.tvLaunch":
                         if (_players == null) throw new BusException("no media players are available");
                         await _players.HandleAsync(o, ct).ConfigureAwait(false); break;
+                    case "player.audio":
+                        {
+                            if (_players == null) throw new BusException("no media players are available");
+                            string pid = Str(o["player"]), key = Str(o["key"]); var v = o["value"];
+                            if (pid == "" || pid.Length > 64) throw new BusException("missing or invalid player");
+                            if (key == "" || key.Length > 64) throw new BusException("missing or invalid key");
+                            if (v == null || !(v.Type == JTokenType.Boolean || v.Type == JTokenType.Integer || v.Type == JTokenType.Float || v.Type == JTokenType.String)) throw new BusException("missing or invalid value");
+                            await _players.HandleAsync(o, ct).ConfigureAwait(false); break;
+                        }
                     case "player.playSource":
                         {
                             if (_players == null) throw new BusException("no media players are available");

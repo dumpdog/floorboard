@@ -1,7 +1,7 @@
 // Mock Floorboard host with a full invented house for working on layouts: `node tools/mock-home-host.mjs [port] [fixtureDir]` (default 8095, tools/fixtures/three-floors).
 // Like mock-floors-host.mjs (same rooms and plan), plus many lights (some with very long names, for the Devices page), scenes, media rooms,
 // two thermostats, two players (one playing, with generated cover art at /api/art/<id>), a weather entity and an alarm. Handles light.*, fan.*, lock.*, scene.recall, group.run,
-// player.transport, media.power and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
+// player.transport, player.audio, player.tvKey, media.power / volume / mute and climate.*; everything else is ignored. Serves the built panel from ../dist (run `npm run build` first). No real data.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -32,10 +32,14 @@ const nThermos = Math.min(thermoDefs.length, Math.max(1, Number(process.env.FB_M
 const thermostats = thermoDefs.slice(0, nThermos).map(([name, room, t, modes, kind], i) => ({ id: 500 + i, name, roomId: room ? roomId(room) : 0, currentTemp: t, setpoint: kind === 'pair' ? null : 21, setpointHeat: kind === 'pair' ? 20 : null, setpointCool: kind === 'pair' ? 24 : null, mode: modes.includes('heat') ? 'heat' : modes[0], availableModes: modes, units: 'C', step: 0.5, online: true, action: i === 0 ? 'heating' : 'idle', humidity: 44 + i * 2, fanMode: i === 0 ? 'auto' : '', fanModes: i === 0 ? ['auto', 'low', 'medium', 'high'] : [], presetMode: i === 0 ? 'home' : '', presetModes: i === 0 ? ['home', 'away', 'eco'] : [], swingMode: '', swingModes: [], minTemp: 10, maxTemp: 30 }));
 const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: process.env.FB_MOCK_ART === 'none' ? '' : process.env.FB_MOCK_ART === 'tall' ? '/api/art/tall' : '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 },
   // a Sonos speaker; the Turntable (a Sonos Port line-in) is a SOURCE on it (see `sources`), not a player and not a media room
-  { id: 'sonos-1', name: 'Kitchen Sonos', kind: 'ha', online: true, state: 'stopped', title: '', artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: 0.3, sourceId: '', sourceIcon: '' }];
+  { id: 'sonos-1', name: 'Kitchen Sonos', kind: 'ha', online: true, state: 'stopped', title: '', artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: 0.3, sourceId: '', sourceIcon: '',
+    audio: [{ key: 'bass', label: 'Bass', type: 'number', value: 2, min: -10, max: 10, step: 1 }, { key: 'treble', label: 'Treble', type: 'number', value: -1, min: -10, max: 10, step: 1 },
+      { key: 'loudness', label: 'Loudness', type: 'bool', value: true }, { key: 'night_sound', label: 'Night sound', type: 'bool', value: false },
+      { key: 'speech_enhancement', label: 'Speech enhancement', type: 'select', value: 'low', options: ['off', 'low', 'medium', 'high', 'max'] }] }];
 const sources = [{ id: 'turntable', name: 'Turntable', kind: 'lineIn', icon: 'turntable' }];
 const idleBase = { kind: 'ha', online: true, state: 'stopped', title: '', artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: false, canPrev: false };
-players.push({ ...idleBase, id: 'tv-bed', name: 'Bedroom TV', volume: null, appId: 'com.neilturner.aerialviews', appName: 'Aerial Views', hasRemote: true, tvIdle: true },
+players.push({ ...idleBase, id: 'tv-bed', name: 'Bedroom TV', volume: null, appId: 'com.neilturner.aerialviews', appName: 'Aerial Views', hasRemote: true, tvIdle: true,
+  tvApps: [{ name: 'YouTube', app: 'com.google.android.youtube.tv' }, { name: 'Plex', app: 'com.plexapp.android' }, { name: 'Local Radio', app: 'com.example.radio' }] },
   { ...idleBase, id: 'spk-bed', name: 'Bedroom Speaker', volume: 0.3, appId: '', appName: '' });
 const weather = [{ id: 600, name: 'Home', condition: 'partlycloudy', temperature: 18.4, unit: 'C', humidity: 62, windSpeed: 14, windUnit: 'km/h', pressure: 1014, pressureUnit: 'hPa',
   daily: Array.from({ length: 6 }, (_, i) => ({ time: new Date(Date.now() + i * 86400000).toISOString(), condition: ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'sunny'][i], high: 20 - i, low: 11 - i, precipitation: null, precipitationProbability: i === 2 ? 70 : 10 })),
@@ -106,6 +110,8 @@ function groupRun(sock, c) {
   if (changes.length > 0) broadcast({ v: 1, type: 'delta', seq: ++seq, changes });
   wsSend(sock, frame({ v: 1, type: 'groupResult', reqId: c.reqId, total: targets.length, ok: targets.length - failed.length, failed }));
 }
+const TV_KEYS = ('DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT DPAD_CENTER BACK HOME MEDIA_PLAY_PAUSE VOLUME_UP VOLUME_DOWN MUTE POWER MENU INFO CHANNEL_UP CHANNEL_DOWN '
+  + 'CAPTIONS MEDIA_REWIND MEDIA_FAST_FORWARD').split(' ');
 const frames = new Map();   // HP1 uplink reassembly for long commands (floorplan.save)
 function onText(sock, text) {
   const m = /^HP1\|([^|]*)\|(\d+)\|(\d+)\|([\s\S]*)$/.exec(text);
@@ -145,6 +151,20 @@ function onText(sock, text) {
   if (c.cmd === 'group.run') return groupRun(sock, c);
   if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
   if (c.cmd === 'player.transport') { const p = players.find((x) => x.id === c.player) ?? players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
+  if (c.cmd === 'player.audio') {   // the checks of the host's HaSpeakerAudio.cs
+    const p = players.find((x) => x.id === c.player), s = p?.audio?.find((x) => x.key === c.key);
+    const good = s && (s.type === 'bool' ? typeof c.value === 'boolean' : s.type === 'number' ? typeof c.value === 'number' && c.value >= s.min && c.value <= s.max : s.options.includes(c.value));
+    if (!good) return wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message: s ? s.label + ' has an invalid value' : 'sound setting ' + c.key + ' is not available' }));
+    s.value = c.value; console.log('[mock] player.audio ' + c.player + ' ' + c.key + ' ' + c.value);
+    return broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'audio', p.audio)] });
+  }
+  if (c.cmd === 'player.tvKey' && !TV_KEYS.includes(c.key)) return wsSend(sock, frame({ v: 1, type: 'error', reqId: c.reqId, message: 'unknown TV key ' + c.key }));
+  if (c.cmd === 'media.mute' || c.cmd === 'media.volume' || c.cmd === 'media.volumeStep') {
+    const m = media.find((x) => x.id === c.id); if (!m) return;
+    if (c.cmd === 'media.volumeStep') return console.log('[mock] media.volumeStep ' + m.name + ' ' + c.dir);
+    const prop = c.cmd === 'media.mute' ? 'muted' : 'volume'; m[prop] = c[prop];
+    return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('media', m.id, prop, m[prop])] });
+  }
   if (c.cmd === 'player.tvKey' || c.cmd === 'player.tvLaunch') { console.log('[mock] ' + c.cmd + ' ' + c.player + ' ' + (c.key ?? c.app)); return; }
   if (c.cmd === 'media.power') { const m = media.find((x) => x.id === c.id); if (m) { m.power = c.on ? 'on' : 'off'; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('media', m.id, 'power', m.power)] }); } return; }
   if (String(c.cmd).startsWith('fan.')) {

@@ -10,6 +10,7 @@
   import { sourceIconName } from '../lib/media-icons';
   import { lineInActive, lineInChoices } from '../lib/line-in';
   import { formatTime, interpolatePosition, linkedPlayerId, tvRemoteAuto } from '../lib/model';
+  import { hasSound } from '../lib/player-audio';
   import { ui } from '../lib/ui.svelte';
   import { groupMembers, zonesFor } from '../lib/zones';
   import type { MediaRoom } from '../lib/protocol';
@@ -64,6 +65,7 @@
       <button class="btn icon-only" aria-label="Stop" disabled={!lp.online || lp.state === 'stopped' || !store.online} onclick={() => store.playerTransport(lp.id, 'stop')}><Icon name="stop" /></button>
       <button class="btn icon-only" aria-label="Next" disabled={!lp.online || !lp.canNext || !store.online} onclick={() => store.playerTransport(lp.id, 'next')}><Icon name="next" /></button>
       {#if lp.hasRemote}<button class="btn" class:selected={showRemote} aria-pressed={showRemote} data-testid="remote-toggle" disabled={!awake} onclick={() => (remoteForce = !showRemote)}><Icon name="tv" size="sm" />Remote</button>{/if}
+      {#if hasSound(lp)}<button class="btn" data-testid="sound-open" disabled={!lp.online} onclick={() => ui.open({ t: 'sound', player: lp.id })}><Icon name="sliders" size="sm" />Sound</button>{/if}
       <button class="btn open" onclick={() => store.go({ page: 'media' })}>Open Media</button>
     </div>
   {/if}

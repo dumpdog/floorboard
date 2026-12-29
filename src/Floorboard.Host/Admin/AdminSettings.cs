@@ -465,6 +465,16 @@ namespace Floorboard.Host.Admin
                     }
                 }
             }
+            var appsTok = tv["apps"];
+            if (appsTok != null && appsTok.Type != JTokenType.Null)
+            {
+                var arr = appsTok as JArray;
+                if (arr == null) errs.Add(at + ".tv.apps must be an array of {name, app}");
+                else if (arr.Count > MaxTvEntries) errs.Add(at + ".tv.apps: too many entries (limit " + MaxTvEntries + ")");
+                else
+                    for (int i = 0; i < arr.Count; i++)   // what name and app must look like is checked by PlayersConfig
+                        if (arr[i] is JObject app && app["name"] is JValue { Type: JTokenType.String } n && ((string)n).Trim().Length > 40) errs.Add(at + ".tv.apps[" + i + "].name is longer than 40 characters");
+            }
             var whenTok = tv["when"];
             if (whenTok != null && whenTok.Type != JTokenType.Null)
             {

@@ -37,7 +37,12 @@ namespace Floorboard.Core.Media
         public List<string> Sources = new List<string>();
         /// <summary>"tv" (default: activate when primary speaker is in TV mode) or "always" (activate whenever primary speaker is online and not off/standby).</summary>
         public string When = "tv";
+        /// <summary>App shortcuts of the panel's TV remote. null (key absent) = the panel's own list, empty = none.</summary>
+        public List<TvAppConfig> Apps;
     }
+
+    /// <summary>One app shortcut: what the button says, and the package id or link <see cref="HaMediaPlayer.TvActivityFor"/> accepts.</summary>
+    public sealed class TvAppConfig { public string Name = "", App = ""; }
 
     public static class PlayersConfig
     {
@@ -153,8 +158,31 @@ namespace Floorboard.Core.Media
                 if (w != "" && w != "tv" && w != "always") throw new FormatException("player " + playerId + ": tv.when must be \"tv\" or \"always\"");
                 tv.When = w == "" ? "tv" : w;
             }
+            tv.Apps = ParseTvApps(o["apps"], "player " + playerId + ": tv.apps");
             return tv;
         }
+
+        private static List<TvAppConfig> ParseTvApps(JToken tok, string label)
+        {
+            if (tok == null || tok.Type == JTokenType.Null) return null;
+            var arr = tok as JArray;
+            if (arr == null) throw new FormatException(label + " must be an array of {name, app}");
+            var res = new List<TvAppConfig>();
+            for (int i = 0; i < arr.Count; i++)
+            {
+                var o = arr[i] as JObject; string at = label + "[" + i + "]";
+                if (o == null) throw new FormatException(at + " must be an object with name and app");
+                string name = Text(o["name"]), app = Text(o["app"]);
+                if (name == "") throw new FormatException(at + " needs a name");
+                if (app == "") throw new FormatException(at + " needs an app (package id or link)");
+                try { HaMediaPlayer.TvActivityFor(app); }
+                catch (MediaException) { throw new FormatException(at + ".app must be an Android package id or an http(s), market, plex or vnd.youtube link"); }
+                res.Add(new TvAppConfig { Name = name, App = app });
+            }
+            return res;
+        }
+
+        private static string Text(JToken t) { return t == null || t.Type != JTokenType.String ? "" : ((string)t).Trim(); }
 
         private static void ReadStringList(JToken tok, List<string> target, string label)
         {

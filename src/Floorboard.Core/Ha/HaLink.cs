@@ -23,7 +23,7 @@ namespace Floorboard.Core.Ha
         event Action Connected;
         /// <summary>Raised when the session is lost.</summary>
         event Action Disconnected;
-        /// <summary>Calls onState with the current state object ({entity_id, state, attributes...}) now when known and on every change; null when the entity does not exist. Dispose to stop.</summary>
+        /// <summary>Calls onState with the current state object ({entity_id, state, attributes...}) now when known and on every change; null when the entity does not exist. For media_player, remote, number, switch and select entities. Dispose to stop.</summary>
         IDisposable Watch(string entityId, Action<JObject> onState);
         /// <summary>Calls onState(entityId, state) for every media_player.* or remote.* entity matching the case-insensitive * glob pattern (now for cached matches when connected, and on every subsequent connect or state_changed; state is null when removed). Dispose to stop.</summary>
         IDisposable WatchPattern(string pattern, Action<string, JObject> onState);
@@ -39,7 +39,7 @@ namespace Floorboard.Core.Ha
         private readonly object _gate = new object();
         private readonly Dictionary<string, List<Action<JObject>>> _watch = new Dictionary<string, List<Action<JObject>>>(StringComparer.Ordinal);
         private readonly List<PatternWatcher> _patternWatch = new List<PatternWatcher>();
-        private readonly Dictionary<string, JObject> _cache = new Dictionary<string, JObject>(StringComparer.Ordinal);   // media_player.* and remote.* states
+        private readonly Dictionary<string, JObject> _cache = new Dictionary<string, JObject>(StringComparer.Ordinal);   // states of the tracked domains
         private volatile HaConnection _conn; private volatile bool _up;
         private CancellationTokenSource _cts; private Task _run;
         public string LastError = "";
@@ -90,7 +90,7 @@ namespace Floorboard.Core.Ha
                 if (_up)
                 {
                     initial = new List<KeyValuePair<string, JObject>>();
-                    foreach (var kv in _cache) if (pw.Regex.IsMatch(kv.Key)) initial.Add(kv);
+                    foreach (var kv in _cache) if (pw.Matches(kv.Key)) initial.Add(kv);
                 }
             }
             if (initial != null)
@@ -105,16 +105,23 @@ namespace Floorboard.Core.Ha
             return new Regex("^" + Regex.Escape((pattern ?? "").Trim()).Replace("\\*", ".*") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
         }
 
-        private static bool IsTrackedEntity(string id)
+        private static bool IsPlayerEntity(string id)
         {
             return id != null && (id.StartsWith("media_player.", StringComparison.Ordinal) || id.StartsWith("remote.", StringComparison.Ordinal));
         }
 
+        /// <summary>Players and remotes, plus the domains a speaker's sound settings live in (<see cref="HaSpeakerAudio"/>).</summary>
+        private static bool IsTrackedEntity(string id)
+        {
+            return IsPlayerEntity(id) || (id != null && (id.StartsWith("number.", StringComparison.Ordinal) || id.StartsWith("switch.", StringComparison.Ordinal) || id.StartsWith("select.", StringComparison.Ordinal)));
+        }
+
         private sealed class PatternWatcher
         {
-            public readonly Regex Regex;
+            private readonly Regex Regex;
             public readonly Action<string, JObject> Callback;
             public PatternWatcher(string pattern, Action<string, JObject> cb) { Regex = CompileGlob(pattern); Callback = cb; }
+            public bool Matches(string entityId) { return IsPlayerEntity(entityId) && Regex.IsMatch(entityId); }
         }
 
         private sealed class Unwatch : IDisposable { private Action _a; public Unwatch(Action a) { _a = a; } public void Dispose() { var a = Interlocked.Exchange(ref _a, null); if (a != null) a(); } }
@@ -189,8 +196,8 @@ namespace Floorboard.Core.Ha
                 foreach (var kv in _watch) { JObject st; _cache.TryGetValue(kv.Key, out st); foreach (var a in kv.Value) calls.Add(new KeyValuePair<Action<JObject>, JObject>(a, st)); }
                 foreach (var pw in _patternWatch)
                 {
-                    foreach (var kv in _cache) if (pw.Regex.IsMatch(kv.Key)) pcalls.Add(new KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>(pw.Callback, kv));
-                    foreach (var oldId in prev) if (!_cache.ContainsKey(oldId) && pw.Regex.IsMatch(oldId)) pcalls.Add(new KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>(pw.Callback, new KeyValuePair<string, JObject>(oldId, null)));
+                    foreach (var kv in _cache) if (pw.Matches(kv.Key)) pcalls.Add(new KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>(pw.Callback, kv));
+                    foreach (var oldId in prev) if (!_cache.ContainsKey(oldId) && pw.Matches(oldId)) pcalls.Add(new KeyValuePair<Action<string, JObject>, KeyValuePair<string, JObject>>(pw.Callback, new KeyValuePair<string, JObject>(oldId, null)));
                 }
             }
             foreach (var c in calls) { try { c.Key(c.Value); } catch (Exception) { } }
@@ -212,7 +219,7 @@ namespace Floorboard.Core.Ha
                 if (_watch.TryGetValue(id, out w) && w.Count > 0) list = w.ToList();
                 foreach (var pw in _patternWatch)
                 {
-                    if (pw.Regex.IsMatch(id))
+                    if (pw.Matches(id))
                     {
                         if (plist == null) plist = new List<Action<string, JObject>>();
                         plist.Add(pw.Callback);

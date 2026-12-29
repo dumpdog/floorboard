@@ -39,7 +39,8 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 12. Companion app updates on real phones (commit `aaabbae`): Android 17 `ACCESS_LOCAL_NETWORK` permission prompt/denial recovery, DayNight system theme & status-bar contrast, WebView error recovery, `floorboard://setup` deep link, and 2x font scale; iOS dynamic tint contrast, system Light/Dark startup, Cancel mid-check, and VoiceOver on Security/Status tabs.
 13. Covers (STATE-BUS 1.19) on a real shade and, with the owner watching, a real garage door: position and tilt direction, stop while moving, confirm and PIN. Tested on the mock server only.
 14. Group actions (STATE-BUS 1.22) and scripts / buttons (1.21) on a real home: one room's **All off** first; only seen on the mock host so far.
-15. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
+15. TV remote, volume routing and speaker sound settings (STATE-BUS 1.24) on a real Shield and Sonos: the new keys (mute, captions, channel), one small bass change and back, and that Sonos app changes show up in the Sound popup. Tested on the mock host and scripted Home Assistant sessions only.
+16. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
 
 ## Next: to build
 

@@ -1,3 +1,5 @@
+import type { MediaRoom, Player } from './protocol';
+
 export type TvAppKey =
   | 'plex'
   | 'plezy'
@@ -59,7 +61,7 @@ const MATCHERS: { key: TvAppKey; test: (s: string) => boolean }[] = [
 ];
 
 /** Launch shortcuts of the TV remote: label and Android package id (the host turns a package into a launch link). */
-export const TV_LAUNCHERS: { label: string; app: string }[] = [
+export const TV_LAUNCHERS: TvLauncher[] = [
   { label: 'YouTube', app: 'com.google.android.youtube.tv' },
   { label: 'Netflix', app: 'com.netflix.ninja' },
   { label: 'Plex', app: 'com.plexapp.android' },
@@ -67,6 +69,44 @@ export const TV_LAUNCHERS: { label: string; app: string }[] = [
   { label: 'Disney+', app: 'com.disney.disneyplus' },
   { label: 'Prime Video', app: 'com.amazon.amazonvideo.livingroom' },
 ];
+
+export interface TvLauncher { label: string; app: string }
+
+/** The app shortcuts of a player's remote: the host's `tvApps` when it sends them (an empty list means none), else the built-in ones. One button per app. */
+export function tvLaunchers(p: Pick<Player, 'tvApps'> | undefined): TvLauncher[] {
+  if (!Array.isArray(p?.tvApps)) return TV_LAUNCHERS;
+  const seen = new Set<string>();
+  return p.tvApps.filter((a) => !!a.name && !!a.app && !seen.has(a.app) && !!seen.add(a.app)).map((a) => ({ label: a.name, app: a.app }));
+}
+
+// Shortcuts hidden on this device, per player.
+const hiddenKey = (playerId: string) => 'fb_hidden_tv_apps:' + playerId;
+export function parseHiddenApps(raw: string | null | undefined): string[] {
+  try { const v: unknown = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []; } catch { return []; }
+}
+export function loadHiddenApps(playerId: string): string[] {
+  try { return parseHiddenApps(localStorage.getItem(hiddenKey(playerId))); } catch { return []; }
+}
+export function saveHiddenApps(playerId: string, apps: string[]): void {
+  try { if (apps.length > 0) localStorage.setItem(hiddenKey(playerId), JSON.stringify(apps)); else localStorage.removeItem(hiddenKey(playerId)); } catch { /* storage may be blocked */ }
+}
+
+export type TvVolumeAction = 'up' | 'down' | 'mute';
+export type TvVolumeTarget =
+  | { to: 'step'; id: number; dir: 'up' | 'down' }
+  | { to: 'level'; id: number; volume: number }
+  | { to: 'mute'; id: number; muted: boolean }
+  | { to: 'key'; key: 'VOLUME_UP' | 'VOLUME_DOWN' | 'MUTE' };
+const LEVEL_STEP = 0.03;
+
+/** Where a volume button of the remote goes: the media room of this player (whatever makes its sound), else the TV box itself. */
+export function tvVolumeTarget(media: MediaRoom[], playerId: string, action: TvVolumeAction): TvVolumeTarget {
+  const m = media.find((r) => r.playerId === playerId && (r.canVolumeStep || r.volumeControl === 'discrete' || r.volumeControl === 'relative'));
+  if (!m || (action === 'mute' && !m.canMute)) return { to: 'key', key: action === 'up' ? 'VOLUME_UP' : action === 'down' ? 'VOLUME_DOWN' : 'MUTE' };
+  if (action === 'mute') return { to: 'mute', id: m.id, muted: !m.muted };
+  if (m.canVolumeStep || m.volumeControl === 'relative') return { to: 'step', id: m.id, dir: action };
+  return { to: 'level', id: m.id, volume: Math.min(1, Math.max(0, Math.round((m.volume + (action === 'up' ? LEVEL_STEP : -LEVEL_STEP)) * 100) / 100)) };
+}
 
 export const TV_APP_FALLBACK: TvAppMeta = APPS.tv;
 

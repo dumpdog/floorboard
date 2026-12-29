@@ -4,6 +4,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Full TV remote, your own app shortcuts and speaker sound settings** (STATE-BUS 1.24)
+- The TV remote has power, mute, menu, info, volume, channel, rewind, fast forward and captions. Volume and mute go to the speaker that makes the room's sound when Floorboard knows it, else to the TV box.
+- Choose the app shortcuts per TV with `tv.apps` in `players.json`. Hold a shortcut (or press Shift+F10) to hide it on one device; **Restore hidden apps** brings it back.
+- A **Sound** button on Home Assistant speakers that have sound settings: bass, treble, balance, sub and surround levels, loudness, night sound, speech enhancement, subwoofer, surround and crossfade. They are matched by Home Assistant device, so entity names do not matter.
+
 **Quick actions and whole-house buttons** (STATE-BUS 1.21 and 1.22)
 - Home Assistant scripts and buttons can sit next to the scenes. Choose them in Admin, Home Assistant, **Quick actions**; none show until you do. A script shows a spinner while it runs, and actions marked **Confirm** ask for a second tap everywhere they appear.
 - Whole-house buttons at the top of the Rooms view and the Scenes popup: lights off, media off, lock all, open and close shades, with live counts. Garage doors, gates and doors never move with the shades, and there is no unlock-all. If a device fails, its name is shown.

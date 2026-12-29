@@ -360,6 +360,14 @@ class Store {
   tvKey(player: string, key: TvKey): void { this.send({ cmd: 'player.tvKey', player, key }); }
   /** v1.15: open an app (package id or link) on the player's Android TV. */
   tvLaunch(player: string, app: string): void { this.send({ cmd: 'player.tvLaunch', player, app }); }
+  // ---- player audio (v1.24): the speaker's sound settings ----
+  /** Optimistic; the next `audio` delta shows the truth. Sliders pass final=false while they move (rate limited) and true on release. */
+  setPlayerAudio(player: string, key: string, value: boolean | number | string, final = true): void {
+    const s = this.data.players.find((x) => x.id === player)?.audio?.find((x) => x.key === key); if (!s) return;
+    const lim = 'audio' + player + ':' + key;
+    if (s.value !== value) { s.value = value; this.sendLimited(lim, { cmd: 'player.audio', player, key, value }); }   // a drag reports the same step many times
+    if (final) this.flush(lim);
+  }
   /** Seek to a fraction (0..1) of the current track: optimistic position, then the transport command. */
   playerSeek(player: string, fraction: number): void {
     const p = this.data.players.find((x) => x.id === player); if (!p || p.durationMs <= 0) return;
