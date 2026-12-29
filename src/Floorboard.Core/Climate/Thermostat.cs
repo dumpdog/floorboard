@@ -14,13 +14,25 @@ namespace Floorboard.Core.Climate
         public string Mode = "";
         public List<string> AvailableModes = new List<string>();
         public string Units = "F"; public double Step = 1; public bool Online = true;
+        /// <summary>STATE-BUS v1.20 additive climate telemetry and controls.</summary>
+        public string Action = "";
+        public double? Humidity;
+        public string FanMode = ""; public List<string> FanModes = new List<string>();
+        public string PresetMode = ""; public List<string> PresetModes = new List<string>();
+        public string SwingMode = ""; public List<string> SwingModes = new List<string>();
+        public double? MinTemp, MaxTemp;
         public override string Kind { get { return "thermostat"; } }
         public override IDictionary<string, object> Props()
         {
             return new Dictionary<string, object>
             {
                 { "name", Name }, { "roomId", RoomId }, { "currentTemp", CurrentTemp }, { "setpoint", Setpoint }, { "setpointHeat", SetpointHeat }, { "setpointCool", SetpointCool },
-                { "mode", Mode }, { "availableModes", new List<string>(AvailableModes) }, { "units", Units }, { "step", Step }, { "online", Online }
+                { "mode", Mode }, { "availableModes", new List<string>(AvailableModes) }, { "units", Units }, { "step", Step }, { "online", Online },
+                { "action", Action ?? "" }, { "humidity", Humidity },
+                { "fanMode", FanMode ?? "" }, { "fanModes", new List<string>(FanModes) },
+                { "presetMode", PresetMode ?? "" }, { "presetModes", new List<string>(PresetModes) },
+                { "swingMode", SwingMode ?? "" }, { "swingModes", new List<string>(SwingModes) },
+                { "minTemp", MinTemp }, { "maxTemp", MaxTemp },
             };
         }
     }

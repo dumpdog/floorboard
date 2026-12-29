@@ -27,6 +27,7 @@ namespace Floorboard.Core.Bus
 
         private readonly object _runtimeLock = new object();
         private IHomeControl _engine; private CommandDispatcher _dispatch; private IPlayerHook _players; private readonly Floorplan.FloorplanStore _fp; private readonly Action<string> _log;
+        private readonly IActionPinVerifier _pin; private readonly Func<bool> _allowUnlock; private readonly Func<bool> _allowOpenAccess;
         private readonly Dictionary<IBusClient, Info> _clients = new Dictionary<IBusClient, Info>();
         private readonly BlockingCollection<Item> _queue = new BlockingCollection<Item>(new ConcurrentQueue<Item>());
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
@@ -40,9 +41,12 @@ namespace Floorboard.Core.Bus
         public Func<JObject> HostState { get; set; }
         public long MessagesSent, FramesSent, CommandsReceived, CommandErrors;
 
-        public PanelBus(IHomeControl engine, Action<string> log = null, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null)
+        public PanelBus(IHomeControl engine, Action<string> log = null, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null,
+            IActionPinVerifier pin = null, Func<bool> allowUnlock = null, Func<bool> allowOpenAccess = null)
         {
-            _engine = engine; _players = players; _fp = floorplans; _log = log ?? (s => { }); _dispatch = new CommandDispatcher(engine, players, floorplans, climate);
+            _engine = engine; _players = players; _fp = floorplans; _log = log ?? (s => { });
+            _pin = pin; _allowUnlock = allowUnlock; _allowOpenAccess = allowOpenAccess;
+            _dispatch = new CommandDispatcher(engine, players, floorplans, climate, pin, allowUnlock, allowOpenAccess);
         }
 
         public void Start()
@@ -66,7 +70,7 @@ namespace Floorboard.Core.Bus
                 if (_started && _engine != null) _engine.Model.Changed -= OnModelChanged;
                 _engine = engine;
                 _players = players;
-                _dispatch = new CommandDispatcher(engine, players, _fp, climate);
+                _dispatch = new CommandDispatcher(engine, players, _fp, climate, _pin, _allowUnlock, _allowOpenAccess);
                 _wasReady = false;
                 if (_started) _engine.Model.Changed += OnModelChanged;
                 if (_engine.Model.Rooms.Count > 0) { _wasReady = true; fireReady = true; }
@@ -143,7 +147,7 @@ namespace Floorboard.Core.Bus
             CommandDispatcher dispatch;
             lock (_runtimeLock) dispatch = _dispatch;
             DispatchResult r;
-            try { r = await dispatch.DispatchAsync(json, _cts.Token).ConfigureAwait(false); }
+            try { r = await dispatch.DispatchAsync(json, ClientKey(c), _cts.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { r = new DispatchResult { Error = "internal error: " + ex.Message }; }
             if (r.Hello)
@@ -165,6 +169,21 @@ namespace Floorboard.Core.Bus
                 if (r.ReqId != null) e["reqId"] = r.ReqId;
                 _queue.Add(new Item { Client = c, Json = e.ToString(Newtonsoft.Json.Formatting.None) });
             }
+        }
+
+        /// <summary>Stable rate-limit key for a client: strip ephemeral port from "ws#N@ip:port" so reconnecting does not reset PIN lockouts.</summary>
+        private static string ClientKey(IBusClient c)
+        {
+            string n = c == null ? "" : (c.Name ?? "");
+            int at = n.IndexOf('@');
+            if (at >= 0)
+            {
+                string addr = n.Substring(at + 1);
+                int colon = addr.LastIndexOf(':');
+                if (colon > addr.LastIndexOf(']')) addr = addr.Substring(0, colon);
+                return addr;
+            }
+            return n;
         }
 
         /// <summary>Error message addressed to a client, for use by the media module's browse failures etc.</summary>

@@ -67,10 +67,62 @@ namespace Floorboard.Core
     public sealed class Scene : Entity
     {
         public string Name = ""; public string Type = ""; public int RoomId; public bool Active;
+        /// <summary>STATE-BUS v1.21: true when recalling requires explicit confirmation; Running is true while a script is executing.</summary>
+        public bool Confirm; public bool Running;
         public override string Kind { get { return "scene"; } }
         public override IDictionary<string, object> Props()
         {
-            return new Dictionary<string, object> { { "name", Name }, { "type", Type }, { "roomId", RoomId }, { "active", Active } };
+            return new Dictionary<string, object> { { "name", Name }, { "type", Type }, { "roomId", RoomId }, { "active", Active }, { "confirm", Confirm }, { "running", Running } };
+        }
+    }
+
+    /// <summary>Door lock (STATE-BUS v1.18), from Home Assistant lock.*.</summary>
+    public sealed class Lock : Entity
+    {
+        public string Name = ""; public int RoomId; public bool Online = true;
+        /// <summary>locked, unlocked, locking, unlocking, open, opening, jammed, unknown.</summary>
+        public string State = "unknown";
+        public bool CanUnlock; public bool NeedsPin;
+        /// <summary>"number", "text", or "" when no lock code is needed.</summary>
+        public string CodeFormat = "";
+        public int? Battery; public string ChangedBy;
+        public override string Kind { get { return "lock"; } }
+        public Lock Clone() { return (Lock)MemberwiseClone(); }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "state", State },
+                { "canUnlock", CanUnlock }, { "needsPin", NeedsPin }, { "codeFormat", CodeFormat ?? "" },
+                { "battery", Battery }, { "changedBy", ChangedBy },
+            };
+        }
+    }
+
+    /// <summary>Shade, blind, curtain, garage door or gate (STATE-BUS v1.19), from Home Assistant cover.*.</summary>
+    public sealed class Cover : Entity
+    {
+        public string Name = ""; public int RoomId; public bool Online = true;
+        public string DeviceClass = "";
+        /// <summary>open, opening, closed, closing, stopped, unknown.</summary>
+        public string State = "unknown";
+        /// <summary>0 (closed) to 100 (open), or null when unknown.</summary>
+        public int? Position; public int? Tilt;
+        public bool CanOpen, CanClose, CanStop, CanPosition, CanTilt;
+        /// <summary>True for garage, gate, and door covers that require confirmation/permission.</summary>
+        public bool Guarded; public bool CanOpenAccess; public bool NeedsPin;
+        public override string Kind { get { return "cover"; } }
+        public Cover Clone() { return (Cover)MemberwiseClone(); }
+        public override IDictionary<string, object> Props()
+        {
+            return new Dictionary<string, object>
+            {
+                { "name", Name }, { "roomId", RoomId }, { "online", Online }, { "deviceClass", DeviceClass ?? "" },
+                { "state", State }, { "position", Position }, { "tilt", Tilt },
+                { "canOpen", CanOpen }, { "canClose", CanClose }, { "canStop", CanStop },
+                { "canPosition", CanPosition }, { "canTilt", CanTilt },
+                { "guarded", Guarded }, { "canOpenAccess", CanOpenAccess }, { "needsPin", NeedsPin },
+            };
         }
     }
 
@@ -192,7 +244,7 @@ namespace Floorboard.Core
             { "room", new Dictionary<int, Entity>() }, { "light", new Dictionary<int, Entity>() },
             { "scene", new Dictionary<int, Entity>() }, { "media", new Dictionary<int, Entity>() }, { "thermostat", new Dictionary<int, Entity>() },
             { "camera", new Dictionary<int, Entity>() }, { "alarm", new Dictionary<int, Entity>() }, { "sensor", new Dictionary<int, Entity>() }, { "weather", new Dictionary<int, Entity>() },
-            { "fan", new Dictionary<int, Entity>() },
+            { "fan", new Dictionary<int, Entity>() }, { "lock", new Dictionary<int, Entity>() }, { "cover", new Dictionary<int, Entity>() },
         };
         private long _seq;
 
@@ -265,12 +317,16 @@ namespace Floorboard.Core
 
         public Light GetLight(int id) { lock (_gate) { Entity e; return _t["light"].TryGetValue(id, out e) ? ((Light)e).Clone() : null; } }
         public Fan GetFan(int id) { lock (_gate) { Entity e; return _t["fan"].TryGetValue(id, out e) ? ((Fan)e).Clone() : null; } }
+        public Lock GetLock(int id) { lock (_gate) { Entity e; return _t["lock"].TryGetValue(id, out e) ? ((Lock)e).Clone() : null; } }
+        public Cover GetCover(int id) { lock (_gate) { Entity e; return _t["cover"].TryGetValue(id, out e) ? ((Cover)e).Clone() : null; } }
         public MediaRoom GetMedia(int id) { lock (_gate) { Entity e; return _t["media"].TryGetValue(id, out e) ? (MediaRoom)e : null; } }
         public List<int> LightIds() { lock (_gate) return _t["light"].Keys.ToList(); }
 
         public List<Room> Rooms { get { lock (_gate) return _t["room"].Values.Cast<Room>().OrderBy(x => x.Name).ToList(); } }
         public List<Light> Lights { get { lock (_gate) return _t["light"].Values.Cast<Light>().OrderBy(x => x.Id).ToList(); } }
         public List<Fan> Fans { get { lock (_gate) return _t["fan"].Values.Cast<Fan>().OrderBy(x => x.Id).ToList(); } }
+        public List<Lock> Locks { get { lock (_gate) return _t["lock"].Values.Cast<Lock>().OrderBy(x => x.Id).ToList(); } }
+        public List<Cover> Covers { get { lock (_gate) return _t["cover"].Values.Cast<Cover>().OrderBy(x => x.Id).ToList(); } }
         public List<Scene> Scenes { get { lock (_gate) return _t["scene"].Values.Cast<Scene>().OrderBy(x => x.Id).ToList(); } }
         public List<MediaRoom> Media { get { lock (_gate) return _t["media"].Values.Cast<MediaRoom>().OrderBy(x => x.Id).ToList(); } }
         public List<Floorboard.Core.Climate.Thermostat> Thermostats { get { lock (_gate) return _t["thermostat"].Values.Cast<Floorboard.Core.Climate.Thermostat>().OrderBy(x => x.Id).ToList(); } }

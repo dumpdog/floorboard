@@ -33,12 +33,23 @@ namespace Floorboard.Core.Bus
     }
 
     /// <summary>Parses panel commands (STATE-BUS.md) and runs them on the <see cref="IHomeControl"/>.</summary>
-    public sealed class CommandDispatcher
+    public sealed partial class CommandDispatcher
     {
         private readonly IHomeControl _engine; private readonly IPlayerHook _players; private readonly Floorplan.FloorplanStore _fp; private readonly IClimateControl _climate;
-        public CommandDispatcher(IHomeControl engine, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null) { _engine = engine; _players = players; _fp = floorplans; _climate = climate; }
+        private readonly IActionPinVerifier _pin; private readonly Func<bool> _allowUnlock; private readonly Func<bool> _allowOpenAccess;
+        public CommandDispatcher(IHomeControl engine, IPlayerHook players = null, Floorplan.FloorplanStore floorplans = null, IClimateControl climate = null,
+            IActionPinVerifier pin = null, Func<bool> allowUnlock = null, Func<bool> allowOpenAccess = null)
+        {
+            _engine = engine; _players = players; _fp = floorplans; _climate = climate;
+            _pin = pin; _allowUnlock = allowUnlock; _allowOpenAccess = allowOpenAccess;
+        }
 
-        public async Task<DispatchResult> DispatchAsync(string json, CancellationToken ct = default(CancellationToken))
+        public Task<DispatchResult> DispatchAsync(string json, CancellationToken ct = default(CancellationToken))
+        {
+            return DispatchAsync(json, "", ct);
+        }
+
+        public async Task<DispatchResult> DispatchAsync(string json, string clientKey, CancellationToken ct = default(CancellationToken))
         {
             var r = new DispatchResult();
             JObject o;
@@ -81,7 +92,18 @@ namespace Floorboard.Core.Bus
                         }
                     case "scene.recall":
                         {
-                            int id = Id(o); if (!_engine.Model.Scenes.Any(s => s.Id == id)) throw new BusException("unknown scene " + id);
+                            int id = Id(o); var sc = _engine.Model.Scenes.FirstOrDefault(s => s.Id == id);
+                            if (sc == null) throw new BusException("unknown scene " + id);
+                            if (string.Equals(sc.Type, "Unlock", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (_allowUnlock == null || !_allowUnlock()) throw new BusException("unlocking from the panel is disabled (security.allowUnlock is false)");
+                                RequireConfirm(o, "unlocking");
+                                RequirePin(o, clientKey);
+                            }
+                            else if (sc.Confirm)
+                            {
+                                RequireConfirm(o, "this action");
+                            }
                             await _engine.RecallSceneAsync(id, ct).ConfigureAwait(false); break;
                         }
                     case "media.power": { var m = Media(Id(o)); await _engine.MediaPowerAsync(m.Id, Bool(o, "on"), ct).ConfigureAwait(false); break; }
@@ -227,6 +249,29 @@ namespace Floorboard.Core.Bus
             return (bool)t;
         }
 
+        private static void RequireConfirm(JObject o, string action)
+        {
+            var t = o["confirm"];
+            if (t == null || t.Type != JTokenType.Boolean || !(bool)t) throw new BusException(action + " requires confirmation");
+        }
+
+        private void RequirePin(JObject o, string clientKey)
+        {
+            if (_pin == null || !_pin.IsRequired) return;
+            string err = _pin.Verify(clientKey ?? "", Pin(o));
+            if (err != null) throw new BusException(err);
+        }
+
+        /// <summary>The optional host action PIN (max 32 chars). Never put it into a message or log.</summary>
+        private static string Pin(JObject o)
+        {
+            var t = o["pin"]; if (t == null || t.Type == JTokenType.Null) return null;
+            if (t.Type != JTokenType.String && t.Type != JTokenType.Integer) throw new BusException("invalid pin");
+            string c = t.Type == JTokenType.String ? (string)t : t.ToString();
+            if (c.Length > 32) throw new BusException("invalid pin");
+            return c == "" ? null : c;
+        }
+
         private AlarmPanel Alarm(int id) { var a = _engine.Model.Alarms.FirstOrDefault(x => x.Id == id); if (a == null) throw new BusException("unknown alarm " + id); return a; }
 
         /// <summary>The optional code: a string (or a number), at most 32 chars. Never put it into a message.</summary>
@@ -240,6 +285,8 @@ namespace Floorboard.Core.Bus
         }
 
         private Light Light(int id) { var l = _engine.Model.GetLight(id); if (l == null) throw new BusException("unknown light " + id); return l; }
+        private Lock LockEntity(int id) { var l = _engine.Model.GetLock(id); if (l == null) throw new BusException("unknown lock " + id); return l; }
+        private Cover CoverEntity(int id) { var c = _engine.Model.GetCover(id); if (c == null) throw new BusException("unknown cover " + id); return c; }
         private Climate.Thermostat Thermo(int id) { var t = _engine.Model.Thermostats.FirstOrDefault(x => x.Id == id); if (t == null) throw new BusException("unknown thermostat " + id); return t; }
         private IFanControl Fans() { var g = _engine as IFanControl; if (g == null) throw new BusException("this source has no fans"); return g; }
         private Fan Fan(int id) { var f = _engine.Model.GetFan(id); if (f == null) throw new BusException("unknown fan " + id); return f; }

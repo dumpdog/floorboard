@@ -25,8 +25,15 @@ namespace Floorboard.Core.Ha
         public TimeSpan ReconnectMin = TimeSpan.FromSeconds(1), ReconnectMax = TimeSpan.FromSeconds(30);
         /// <summary>Delay before a registry change triggers a full re-read.</summary>
         public TimeSpan ReloadDelay = TimeSpan.FromSeconds(2);
-        /// <summary>Security (STATE-BUS v1.8): when false, alarm.arm / alarm.disarm are refused before anything is sent to Home Assistant.</summary>
+        /// <summary>Security (STATE-BUS v1.8+): when false, alarm.arm / alarm.disarm / lock.unlock / guarded cover.open are refused before anything is sent to Home Assistant.</summary>
         public bool AllowArm = true, AllowDisarm = true;
+        public bool AllowUnlock = false, AllowOpenAccess = false;
+        /// <summary>Optional delegate reporting whether the host requires an action PIN for risky actions (reflected on Lock.NeedsPin / Cover.NeedsPin).</summary>
+        public Func<bool> NeedsActionPin;
+        /// <summary>Opt-in entity id glob patterns for script.*, button.*, input_button.* quick actions (STATE-BUS v1.21).</summary>
+        public List<string> Actions = new List<string>();
+        /// <summary>Entity id glob patterns for scenes/actions that require explicit confirmation (STATE-BUS v1.21).</summary>
+        public List<string> ConfirmActions = new List<string>();
         /// <summary>Test seam for camera fetches (path relative to HA, stream or snapshot). Default: HttpWebRequest with the bearer token.</summary>
         public Func<string, bool, System.Threading.CancellationToken, System.Threading.Tasks.Task<CameraResponse>> CameraOpen;
         public TimeSpan CallTimeout = TimeSpan.FromSeconds(30);

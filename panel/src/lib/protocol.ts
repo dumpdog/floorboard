@@ -22,7 +22,25 @@ export interface Fan {
   lightId: number | null;      // linked sibling light on the same HA device, or null
   online: boolean;
 }
-export interface Scene { id: number; name: string; roomId: number; type: string; active: boolean }
+export interface Scene { id: number; name: string; roomId: number; type: string; active: boolean;
+  /** STATE-BUS v1.21: true when recalling needs explicit confirmation; running is true while a script runs. */
+  confirm?: boolean; running?: boolean;
+}
+/** STATE-BUS v1.18: Home Assistant lock.*. */
+export type LockState = 'locked' | 'unlocked' | 'locking' | 'unlocking' | 'open' | 'opening' | 'jammed' | 'unknown';
+export interface Lock {
+  id: number; name: string; roomId: number; online: boolean; state: LockState | string;
+  canUnlock: boolean; needsPin: boolean; codeFormat: '' | 'number' | 'text' | string;
+  battery: number | null; changedBy: string | null;
+}
+/** STATE-BUS v1.19: Home Assistant cover.* (shades, blinds, curtains, garage doors, gates). */
+export type CoverState = 'open' | 'opening' | 'closed' | 'closing' | 'stopped' | 'unknown';
+export interface Cover {
+  id: number; name: string; roomId: number; online: boolean; deviceClass: string;
+  state: CoverState | string; position: number | null; tilt: number | null;
+  canOpen: boolean; canClose: boolean; canStop: boolean; canPosition: boolean; canTilt: boolean;
+  guarded: boolean; canOpenAccess: boolean; needsPin: boolean;
+}
 export interface MediaSource { id: number; name: string; playerId?: string }
 export interface MediaRoom {
   id: number; roomId: number; name: string; power: 'on' | 'off'; sourceId: number; volume: number; muted: boolean;
@@ -37,6 +55,12 @@ export interface Thermostat {
   id: number; name: string; roomId: number; currentTemp: number | null;
   setpoint: number | null; setpointHeat: number | null; setpointCool: number | null;
   mode: string; availableModes: string[]; units: 'F' | 'C'; step: number; online: boolean;
+  /** STATE-BUS v1.20 additive telemetry & controls. */
+  action?: string; humidity?: number | null;
+  fanMode?: string; fanModes?: string[];
+  presetMode?: string; presetModes?: string[];
+  swingMode?: string; swingModes?: string[];
+  minTemp?: number | null; maxTemp?: number | null;
 }
 export interface Player {
   id: string; name: string; kind: string; online: boolean; state: 'playing' | 'paused' | 'stopped';
@@ -76,15 +100,15 @@ export interface Weather {
   windSpeed: number | null; windUnit: string; pressure: number | null; pressureUnit: string; daily: ForecastDay[]; hourly: ForecastHour[];
 }
 
-export type Kind = 'room' | 'light' | 'fan' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
-export interface Change { k: Kind; id: number | string; prop: string; value: unknown }
+export type Kind = 'room' | 'light' | 'fan' | 'lock' | 'cover' | 'scene' | 'media' | 'thermostat' | 'player' | 'camera' | 'alarm' | 'sensor' | 'weather';
+export interface Change { k: Kind | string; id: number | string; prop: string; value: unknown }
 
 /** STATE-BUS v1.11 / v1.13: server-wide default panel style, color mode, and home view mode. */
 export interface PanelDefaults { style?: string; theme?: string; homeMode?: HomeMode }
 /** STATE-BUS v1.13: whether the host has a configured source, admin enabled, and whether the sample plan is still active. */
 export interface HostState { configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
 
-export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; fans?: Fan[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
+export interface Snapshot { v: 1; type: 'snapshot'; seq: number; rooms: Room[]; lights: Light[]; scenes: Scene[]; media: MediaRoom[]; thermostats?: Thermostat[]; players: Player[]; fans?: Fan[]; locks?: Lock[]; covers?: Cover[]; sources?: SourceDef[]; cameras?: Camera[]; alarms?: Alarm[]; sensors?: SecuritySensor[]; weather?: Weather[]; floorplanRev?: number; panelDefaults?: PanelDefaults; hostState?: HostState }
 /** seq is absent on player deltas (STATE-BUS v1.1): they are applied at once and do not move the model seq. */
 export interface Delta { v: 1; type: 'delta'; seq?: number; changes: Change[] }
 export interface BusError { v: 1; type: 'error'; reqId?: string; message: string }
@@ -96,7 +120,12 @@ export interface FloorplanMsg { v: 1; type: 'floorplan'; rev: number; reqId?: st
 export interface PanelDefaultsMsg { v: 1; type: 'panelDefaults'; style?: string; theme?: string; homeMode?: HomeMode }
 /** Host setup/configuration state changed on the host (STATE-BUS v1.13). */
 export interface HostStateMsg { v: 1; type: 'hostState'; configured: boolean; adminEnabled: boolean; isSamplePlan: boolean }
-export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg | HostStateMsg;
+/** STATE-BUS v1.22: whole-house / floor / room group action result, sent to the requester only. */
+export type GroupAction = 'lightsOff' | 'lightsOn' | 'lightsLevel' | 'shadesOpen' | 'shadesClose' | 'mediaOff' | 'lockAll';
+export type GroupScope = { all: true } | { roomIds: number[] };
+export interface GroupFailedItem { k: string; id: number; name: string }
+export interface GroupResultMsg { v: 1; type: 'groupResult'; reqId?: string; total: number; ok: number; failed: GroupFailedItem[] }
+export type Message = Snapshot | Delta | BusError | Browse | FloorplanMsg | PanelDefaultsMsg | HostStateMsg | GroupResultMsg;
 
 export type Command =
   | { cmd: 'hello'; client: string }
@@ -107,7 +136,15 @@ export type Command =
   | { cmd: 'fan.preset'; id: number; presetMode: string }
   | { cmd: 'fan.oscillate'; id: number; oscillating: boolean }
   | { cmd: 'fan.direction'; id: number; direction: 'forward' | 'reverse' }
-  | { cmd: 'scene.recall'; id: number }
+  | { cmd: 'lock.lock'; id: number; code?: string }
+  | { cmd: 'lock.unlock'; id: number; confirm: true; code?: string; pin?: string }
+  | { cmd: 'cover.open'; id: number; confirm?: boolean; pin?: string }
+  | { cmd: 'cover.close'; id: number; confirm?: boolean }
+  | { cmd: 'cover.stop'; id: number }
+  | { cmd: 'cover.position'; id: number; position: number; confirm?: boolean; pin?: string }
+  | { cmd: 'cover.tilt'; id: number; tilt: number }
+  | { cmd: 'scene.recall'; id: number; confirm?: boolean; pin?: string }
+  | { cmd: 'group.run'; action: GroupAction; scope: GroupScope; level?: number; confirm?: boolean }
   | { cmd: 'media.power'; id: number; on: boolean }
   | { cmd: 'media.source'; id: number; sourceId: number }
   | { cmd: 'media.join'; id: number; targetId: number }
@@ -118,6 +155,9 @@ export type Command =
   | { cmd: 'media.volumeStep'; id: number; dir: 'up' | 'down' }
   | { cmd: 'climate.setpoint'; id: number; value: number; which?: 'single' | 'heat' | 'cool' }
   | { cmd: 'climate.mode'; id: number; mode: string }
+  | { cmd: 'climate.fanMode'; id: number; mode: string }
+  | { cmd: 'climate.preset'; id: number; mode: string }
+  | { cmd: 'climate.swing'; id: number; mode: string }
   | { cmd: 'player.transport'; player: string; action: 'play' | 'pause' | 'playPause' | 'stop' | 'next' | 'prev' | 'seek'; positionMs?: number }
   | { cmd: 'player.mode'; player: string; shuffle?: boolean; repeat?: 'off' | 'one' | 'all' }
   | { cmd: 'player.browse'; player: string; reqId: string; path: string; start: number; count: number }

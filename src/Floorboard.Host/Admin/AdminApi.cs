@@ -39,7 +39,7 @@ namespace Floorboard.Host.Admin
         public string Version = "0";
         public DateTime Started = DateTime.UtcNow;
         public Func<DateTime> Now = () => DateTime.UtcNow;
-        public AdminAccount Account; public SessionStore Sessions; public RateLimiter Limiter; public SecretStore Secrets; public LogRing Logs;
+        public AdminAccount Account; public SessionStore Sessions; public RateLimiter Limiter; public SecretStore Secrets; public ActionPin ActionPin; public LogRing Logs;
         public FloorplanStore Floorplans;
         public Func<HomeModel> Model; public Func<string> SourceName, SourceHealth, StatusText; public Func<int> PlayerCount;
         public Action<long> FloorplanChanged = rev => { };
@@ -131,7 +131,8 @@ namespace Floorboard.Host.Admin
 
             // ---- settings
             if (route == "config") { if (m == "GET") return GetConfig(); if (m == "PUT") return await PutConfig(r).ConfigureAwait(false); }
-            if (route == "secrets" && m == "GET") return Ok(new JObject { ["secrets"] = _c.Secrets.Status() });
+            if (route == "secrets" && m == "GET") return Ok(new JObject { ["secrets"] = SecretsStatus() });
+            if (route == "secret/action-pin" && m == "DELETE") return await DeleteActionPin().ConfigureAwait(false);
             if (route.StartsWith("secret/", StringComparison.Ordinal) && m == "PUT") return await PutSecret(route.Substring(7), r).ConfigureAwait(false);
             if (route == "test/ha" && m == "POST") return await TestHa(r).ConfigureAwait(false);
 
@@ -292,8 +293,13 @@ namespace Floorboard.Host.Admin
                     if (edit.Source != null) _c.Cfg.Source = edit.Source;
                     if (edit.HaUrl != null) _c.Cfg.HaUrl = edit.HaUrl;
                     if (edit.HaExclude != null) _c.Cfg.HaExclude = new List<string>(edit.HaExclude);
+                    if (edit.HaActions != null) _c.Cfg.HaActions = new List<string>(edit.HaActions);
+                    if (edit.HaConfirmActions != null) _c.Cfg.HaConfirmActions = new List<string>(edit.HaConfirmActions);
                     if (edit.AllowArm != null) _c.Cfg.AllowArm = edit.AllowArm.Value;
                     if (edit.AllowDisarm != null) _c.Cfg.AllowDisarm = edit.AllowDisarm.Value;
+                    if (edit.AllowUnlock != null) _c.Cfg.AllowUnlock = edit.AllowUnlock.Value;
+                    if (edit.AllowOpenAccess != null) _c.Cfg.AllowOpenAccess = edit.AllowOpenAccess.Value;
+                    if (edit.AllowedOrigins != null) _c.Cfg.AllowedOrigins = new List<string>(edit.AllowedOrigins);
                     if (edit.CrestronHost != null) _c.Cfg.CrestronHost = edit.CrestronHost;
                     await _c.Reload().ConfigureAwait(false);
                     reloaded = true;
@@ -307,11 +313,36 @@ namespace Floorboard.Host.Admin
             return GetConfig(reloaded);
         }
 
+        private ActionPin PinStore() { return _c.ActionPin ?? new ActionPin(_c.Cfg.ActionPinFile); }
+
+        private JArray SecretsStatus()
+        {
+            var a = _c.Secrets.Status();
+            var pin = PinStore();
+            a.Add(new JObject { ["name"] = "action-pin", ["present"] = pin.IsSet, ["updated"] = pin.UpdatedUtc });
+            return a;
+        }
+
+        private async Task<AdminResponse> DeleteActionPin()
+        {
+            string err = PinStore().Clear();
+            if (err != null) return Err(500, err);
+            bool reloaded = false;
+            if (_c.Reload != null) { await _c.Reload().ConfigureAwait(false); reloaded = true; }
+            _c.Log("INFO admin: action PIN cleared");
+            return Ok(new JObject { ["secrets"] = SecretsStatus(), ["restartNeeded"] = _restartNeeded, ["reloaded"] = reloaded });
+        }
+
         private async Task<AdminResponse> PutSecret(string name, AdminRequest r)
         {
             var b = Body(r) as JObject; if (b == null) return Err(400, "body must be a JSON object");
             string err;
-            if (name == "ha-token" || name == "plex-token") err = _c.Secrets.SetToken(name, b["value"] != null && b["value"].Type == JTokenType.String ? (string)b["value"] : null);
+            if (name == "action-pin")
+            {
+                string val = b["value"] != null && b["value"].Type == JTokenType.String ? (string)b["value"] : null;
+                err = string.IsNullOrEmpty(val) ? PinStore().Clear() : PinStore().Set(val);
+            }
+            else if (name == "ha-token" || name == "plex-token") err = _c.Secrets.SetToken(name, b["value"] != null && b["value"].Type == JTokenType.String ? (string)b["value"] : null);
             else if (name == "crestron") err = _c.Secrets.SetCrestron(Str(b, "user"), Str(b, "password"));
             else return Err(404, "unknown secret");
             if (err != null) return Err(400, err);
@@ -320,7 +351,7 @@ namespace Floorboard.Host.Admin
             if (_c.Reload != null) { await _c.Reload().ConfigureAwait(false); reloaded = true; }
             else _restartNeeded = true;
             _c.Log("INFO admin: secret '" + name + "' replaced (value not shown)");
-            return Ok(new JObject { ["secrets"] = _c.Secrets.Status(), ["restartNeeded"] = _restartNeeded, ["reloaded"] = reloaded });
+            return Ok(new JObject { ["secrets"] = SecretsStatus(), ["restartNeeded"] = _restartNeeded, ["reloaded"] = reloaded });
         }
 
         private async Task<AdminResponse> PostSetupConnectHa(AdminRequest r)
@@ -637,6 +668,8 @@ namespace Floorboard.Host.Admin
                 ["rooms"] = new JArray(model.Rooms.Select(x => new JObject { ["id"] = x.Id, ["name"] = x.Name })),
                 ["lights"] = new JArray(model.Lights.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["fans"] = new JArray(model.Fans.Select(x => row(x.Id, x.Name, x.RoomId))),
+                ["locks"] = new JArray(model.Locks.Select(x => row(x.Id, x.Name, x.RoomId))),
+                ["covers"] = new JArray(model.Covers.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["scenes"] = new JArray(model.Scenes.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["thermostats"] = new JArray(model.Thermostats.Select(x => row(x.Id, x.Name, x.RoomId))),
                 ["media"] = new JArray(model.Media.Select(x => row(x.Id, x.Name, x.RoomId))),
@@ -794,7 +827,7 @@ namespace Floorboard.Host.Admin
             return Ok(new JObject
             {
                 ["version"] = _c.Version, ["uptimeSeconds"] = (long)(_c.Now() - _c.Started).TotalSeconds, ["source"] = _c.SourceName(), ["sourceHealth"] = _c.SourceHealth(),
-                ["counts"] = new JObject { ["rooms"] = m.Rooms.Count, ["lights"] = m.Lights.Count, ["fans"] = m.Fans.Count, ["scenes"] = m.Scenes.Count, ["media"] = m.Media.Count, ["thermostats"] = m.Thermostats.Count, ["cameras"] = m.Cameras.Count, ["alarms"] = m.Alarms.Count, ["sensors"] = m.Sensors.Count },
+                ["counts"] = new JObject { ["rooms"] = m.Rooms.Count, ["lights"] = m.Lights.Count, ["fans"] = m.Fans.Count, ["locks"] = m.Locks.Count, ["covers"] = m.Covers.Count, ["scenes"] = m.Scenes.Count, ["media"] = m.Media.Count, ["thermostats"] = m.Thermostats.Count, ["cameras"] = m.Cameras.Count, ["alarms"] = m.Alarms.Count, ["sensors"] = m.Sensors.Count },
                 ["players"] = _c.PlayerCount(), ["floorplanRev"] = _c.Floorplans.Rev, ["restartNeeded"] = _restartNeeded, ["text"] = _c.StatusText(),
             });
         }

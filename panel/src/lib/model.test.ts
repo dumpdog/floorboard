@@ -30,12 +30,14 @@ describe('model', () => {
     expect(applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'light', id: 5, prop: 'level', value: 0.3 }, { k: 'light', id: 5, prop: 'on', value: true }] })).toBe('ok');
     expect(m.lights[0].level).toBe(0.3); expect(m.seq).toBe(11);
   });
-  it('ignores stale deltas, flags gaps and unknown ids', () => {
+  it('ignores stale deltas, flags gaps and unknown ids, and tolerates unknown entity kinds', () => {
     const m = emptyModel(); applySnapshot(m, snap());
     expect(applyDelta(m, { v: 1, type: 'delta', seq: 10, changes: [{ k: 'light', id: 5, prop: 'level', value: 1 }] })).toBe('stale');
     expect(m.lights[0].level).toBe(0);
-    expect(applyDelta(m, { v: 1, type: 'delta', seq: 12, changes: [] })).toBe('gap');
-    expect(applyDelta(m, { v: 1, type: 'delta', seq: 13, changes: [{ k: 'light', id: 99, prop: 'level', value: 1 }] })).toBe('unknown');
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 11, changes: [{ k: 'future_kind', id: 1, prop: 'on', value: true }] })).toBe('ok');
+    expect(m.seq).toBe(11);
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 13, changes: [] })).toBe('gap');
+    expect(applyDelta(m, { v: 1, type: 'delta', seq: 14, changes: [{ k: 'light', id: 99, prop: 'level', value: 1 }] })).toBe('unknown');
   });
   it('removes entities', () => {
     const m = emptyModel(); applySnapshot(m, snap());

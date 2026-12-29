@@ -164,18 +164,53 @@ namespace Floorboard.Host.Admin
 
         public static bool IsSafeMethod(string method) { return method == "GET" || method == "HEAD"; }
 
+        /// <summary>True when <paramref name="origin"/> is an http(s) origin matching <paramref name="host"/> (host and port).</summary>
+        public static bool SameOrigin(string origin, string host)
+        {
+            if (string.IsNullOrEmpty(origin) || string.IsNullOrEmpty(host)) return false;
+            Uri o; if (!Uri.TryCreate(origin, UriKind.Absolute, out o) || (o.Scheme != "http" && o.Scheme != "https")) return false;
+            Uri h; if (!Uri.TryCreate("http://" + host, UriKind.Absolute, out h)) return false;
+            if (!string.Equals(o.Host, h.Host, StringComparison.OrdinalIgnoreCase)) return false;
+            bool explicitPort = host.LastIndexOf(':') > host.LastIndexOf(']') && host.LastIndexOf(':') >= 0;
+            return explicitPort ? o.Port == h.Port : (o.Port == 80 || o.Port == 443);
+        }
+
+        /// <summary>Normalise an http(s) origin to "scheme://host:port" (with default port omitted), or null when invalid.</summary>
+        public static string NormalizeOrigin(string origin)
+        {
+            if (string.IsNullOrWhiteSpace(origin)) return null;
+            Uri u; if (!Uri.TryCreate(origin.Trim(), UriKind.Absolute, out u)) return null;
+            if ((u.Scheme != "http" && u.Scheme != "https") || string.IsNullOrEmpty(u.Host)) return null;
+            if (!string.IsNullOrEmpty(u.UserInfo) || !string.IsNullOrEmpty(u.Query) || !string.IsNullOrEmpty(u.Fragment)) return null;
+            if (u.AbsolutePath != "/" && u.AbsolutePath != "") return null;
+            bool defPort = (u.Scheme == "http" && u.Port == 80) || (u.Scheme == "https" && u.Port == 443);
+            string host = u.HostNameType == UriHostNameType.IPv6 ? "[" + u.Host.Trim('[', ']') + "]" : u.Host.ToLowerInvariant();
+            return defPort ? u.Scheme + "://" + host : u.Scheme + "://" + host + ":" + u.Port;
+        }
+
+        /// <summary>WebSocket Origin check: missing Origin is allowed (non-browser tools), otherwise it must match Host or an explicit entry in <paramref name="allowedOrigins"/>.</summary>
+        public static bool CheckOrigin(string origin, string host, IEnumerable<string> allowedOrigins = null)
+        {
+            if (string.IsNullOrEmpty(origin)) return true;
+            if (SameOrigin(origin, host)) return true;
+            if (allowedOrigins == null) return false;
+            string norm = NormalizeOrigin(origin);
+            if (norm == null) return false;
+            foreach (var a in allowedOrigins)
+            {
+                string an = NormalizeOrigin(a);
+                if (an != null && string.Equals(norm, an, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
         /// <param name="host">the request's Host header</param>
         public static bool Check(string method, string headerValue, string origin, string host)
         {
             if (IsSafeMethod(method)) return true;
             if (headerValue != "1") return false;
             if (string.IsNullOrEmpty(origin)) return true;
-            Uri o; if (!Uri.TryCreate(origin, UriKind.Absolute, out o) || (o.Scheme != "http" && o.Scheme != "https")) return false;
-            if (string.IsNullOrEmpty(host)) return false;
-            Uri h; if (!Uri.TryCreate("http://" + host, UriKind.Absolute, out h)) return false;
-            if (!string.Equals(o.Host, h.Host, StringComparison.OrdinalIgnoreCase)) return false;
-            bool explicitPort = host.LastIndexOf(':') > host.LastIndexOf(']') && host.LastIndexOf(':') >= 0;
-            return explicitPort ? o.Port == h.Port : (o.Port == 80 || o.Port == 443);
+            return SameOrigin(origin, host);
         }
     }
 

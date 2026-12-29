@@ -64,6 +64,39 @@ namespace Floorboard.Core
         Task DisarmAsync(int id, string code, CancellationToken ct);
     }
 
+    /// <summary>Optional: a source with door locks (Home Assistant lock.*, STATE-BUS v1.18). Codes are never logged, stored or echoed.</summary>
+    public interface ILockControl
+    {
+        Task LockAsync(int id, string code, CancellationToken ct);
+        Task UnlockAsync(int id, string code, CancellationToken ct);
+    }
+
+    /// <summary>Optional: a source with shades, blinds, garage doors and gates (Home Assistant cover.*, STATE-BUS v1.19).</summary>
+    public interface ICoverControl
+    {
+        Task OpenCoverAsync(int id, CancellationToken ct);
+        Task CloseCoverAsync(int id, CancellationToken ct);
+        Task StopCoverAsync(int id, CancellationToken ct);
+        Task SetCoverPositionAsync(int id, int position, CancellationToken ct);
+        Task SetCoverTiltAsync(int id, int tilt, CancellationToken ct);
+    }
+
+    /// <summary>Optional: thermostat fan, preset and swing modes (STATE-BUS v1.20).</summary>
+    public interface IClimateExtras
+    {
+        Task SetFanModeAsync(int id, string mode, CancellationToken ct);
+        Task SetPresetModeAsync(int id, string mode, CancellationToken ct);
+        Task SetSwingModeAsync(int id, string mode, CancellationToken ct);
+    }
+
+    /// <summary>Optional host-level action PIN verifier for risky commands (unlock, guarded cover open). Never logs or echoes the PIN.</summary>
+    public interface IActionPinVerifier
+    {
+        bool IsRequired { get; }
+        /// <summary>Null when allowed (either no PIN is set or the PIN matches); otherwise a user-safe rejection reason.</summary>
+        string Verify(string clientKey, string pin);
+    }
+
     public sealed class FloorboardException : Exception
     {
         public int Status;

@@ -46,15 +46,17 @@ namespace Floorboard.Host
 
         private readonly PanelBus _bus; private readonly FloorplanStore _fp; private readonly Func<PlayerHubHook> _hook; private readonly Func<CameraProxy> _cameras; private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly string _www; private readonly int _port; private readonly Func<string> _status; private readonly Action<string> _log; private readonly AdminApi _admin;
+        private readonly Func<IEnumerable<string>> _allowedOrigins;
+        private readonly HashSet<string> _loggedForeignOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int _n;
         public long Requests, NotFound;
 
-        public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log, CameraProxy cameras = null, AdminApi admin = null)
-            : this(bus, fp, () => hook, wwwDir, port, status, log, () => cameras, admin)
+        public HostServer(PanelBus bus, FloorplanStore fp, PlayerHubHook hook, string wwwDir, int port, Func<string> status, Action<string> log, CameraProxy cameras = null, AdminApi admin = null, Func<IEnumerable<string>> allowedOrigins = null)
+            : this(bus, fp, () => hook, wwwDir, port, status, log, () => cameras, admin, allowedOrigins)
         { }
 
-        public HostServer(PanelBus bus, FloorplanStore fp, Func<PlayerHubHook> hook, string wwwDir, int port, Func<string> status, Action<string> log, Func<CameraProxy> cameras, AdminApi admin = null)
-        { _admin = admin; _cameras = cameras ?? (() => null); _bus = bus; _fp = fp; _hook = hook ?? (() => null); _www = wwwDir; _port = port; _status = status; _log = log; }
+        public HostServer(PanelBus bus, FloorplanStore fp, Func<PlayerHubHook> hook, string wwwDir, int port, Func<string> status, Action<string> log, Func<CameraProxy> cameras, AdminApi admin = null, Func<IEnumerable<string>> allowedOrigins = null)
+        { _admin = admin; _cameras = cameras ?? (() => null); _bus = bus; _fp = fp; _hook = hook ?? (() => null); _www = wwwDir; _port = port; _status = status; _log = log; _allowedOrigins = allowedOrigins ?? (() => null); }
 
         public async Task RunAsync(CancellationToken ct)
         {
@@ -77,6 +79,16 @@ namespace Floorboard.Host
 
         private async Task ServeWs(HttpListenerContext ctx, int id, CancellationToken ct)
         {
+            string origin = ctx.Request.Headers["Origin"];
+            string host = ctx.Request.Headers["Host"];
+            if (!Csrf.CheckOrigin(origin, host, _allowedOrigins()))
+            {
+                bool first;
+                lock (_loggedForeignOrigins) first = _loggedForeignOrigins.Count < 200 && _loggedForeignOrigins.Add(origin ?? "");
+                if (first) _log("WARN ws rejected foreign origin: " + (origin ?? ""));
+                try { ctx.Response.StatusCode = 403; ctx.Response.Close(); } catch (Exception) { }
+                return;
+            }
             WebSocket ws = null; WsClient c = null;
             try
             {

@@ -14,8 +14,14 @@ namespace Floorboard.Host
         public string HaUrl = "http://homeassistant.local:8123", HaTokenFile;
         /// <summary>ha.exclude: entity id globs to leave out (e.g. "climate.home_assistant_*").</summary>
         public System.Collections.Generic.List<string> HaExclude = new System.Collections.Generic.List<string>();
-        /// <summary>security.allowArm / security.allowDisarm: when false the panel cannot arm / disarm the alarm.</summary>
+        /// <summary>ha.actions / ha.confirmActions: opt-in globs for script/button quick actions and actions requiring confirmation (STATE-BUS v1.21).</summary>
+        public System.Collections.Generic.List<string> HaActions = new System.Collections.Generic.List<string>();
+        public System.Collections.Generic.List<string> HaConfirmActions = new System.Collections.Generic.List<string>();
+        /// <summary>security.allowArm / allowDisarm / allowUnlock / allowOpenAccess / allowedOrigins.</summary>
         public bool AllowArm = true, AllowDisarm = true;
+        public bool AllowUnlock = false, AllowOpenAccess = false;
+        public System.Collections.Generic.List<string> AllowedOrigins = new System.Collections.Generic.List<string>();
+        public string ActionPinFile;
         /// <summary>admin.enabled: serve the admin web GUI at /admin (default true). See docs/ADMIN.md.</summary>
         public bool AdminEnabled = true;
         /// <summary>admin.setupCompleted: true once the first-run setup wizard has been completed or dismissed.</summary>
@@ -36,6 +42,7 @@ namespace Floorboard.Host
             {
                 DataDir = dataDir,
                 HaTokenFile = J(dataDir, "secrets/ha-token"), CrestronCredentialsFile = J(dataDir, "secrets/crestron.json"),
+                ActionPinFile = J(dataDir, "secrets/action-pin"),
                 PlayersFile = J(dataDir, "players.json"), FloorplansDir = J(dataDir, "floorplans"), PlexTokenFile = J(dataDir, "secrets/plex-token"),
             };
         }
@@ -52,8 +59,14 @@ namespace Floorboard.Host
             HaUrl = other.HaUrl;
             HaTokenFile = other.HaTokenFile;
             HaExclude = new System.Collections.Generic.List<string>(other.HaExclude ?? new System.Collections.Generic.List<string>());
+            HaActions = new System.Collections.Generic.List<string>(other.HaActions ?? new System.Collections.Generic.List<string>());
+            HaConfirmActions = new System.Collections.Generic.List<string>(other.HaConfirmActions ?? new System.Collections.Generic.List<string>());
             AllowArm = other.AllowArm;
             AllowDisarm = other.AllowDisarm;
+            AllowUnlock = other.AllowUnlock;
+            AllowOpenAccess = other.AllowOpenAccess;
+            AllowedOrigins = new System.Collections.Generic.List<string>(other.AllowedOrigins ?? new System.Collections.Generic.List<string>());
+            ActionPinFile = other.ActionPinFile;
             AdminEnabled = other.AdminEnabled;
             SetupCompleted = other.SetupCompleted;
             PanelStyle = other.PanelStyle;
@@ -73,7 +86,7 @@ namespace Floorboard.Host
             {
                 ["port"] = Port, ["source"] = Source,
                 ["ha"] = new JObject { ["url"] = HaUrl, ["tokenFile"] = HaTokenFile },
-                ["security"] = new JObject { ["allowArm"] = AllowArm, ["allowDisarm"] = AllowDisarm },
+                ["security"] = new JObject { ["allowArm"] = AllowArm, ["allowDisarm"] = AllowDisarm, ["allowUnlock"] = AllowUnlock, ["allowOpenAccess"] = AllowOpenAccess },
                 ["crestron"] = new JObject { ["host"] = CrestronHost, ["credentialsFile"] = CrestronCredentialsFile },
                 ["admin"] = new JObject { ["enabled"] = AdminEnabled, ["setupCompleted"] = SetupCompleted },
                 ["panel"] = new JObject { ["style"] = PanelStyle, ["theme"] = PanelTheme, ["homeMode"] = PanelHomeMode },
@@ -93,8 +106,22 @@ namespace Floorboard.Host
             }
             var j = JObject.Parse(File.ReadAllText(path));
             c.Port = (int?)j["port"] ?? c.Port; c.Source = ((string)j["source"] ?? c.Source).ToLowerInvariant();
-            var ha = j["ha"] as JObject; if (ha != null) { c.HaUrl = (string)ha["url"] ?? c.HaUrl; c.HaTokenFile = (string)ha["tokenFile"] ?? c.HaTokenFile; var ex = ha["exclude"] as JArray; if (ex != null) foreach (var e in ex) c.HaExclude.Add((string)e); }
-            var sec = j["security"] as JObject; if (sec != null) { c.AllowArm = (bool?)sec["allowArm"] ?? c.AllowArm; c.AllowDisarm = (bool?)sec["allowDisarm"] ?? c.AllowDisarm; }
+            var ha = j["ha"] as JObject;
+            if (ha != null)
+            {
+                c.HaUrl = (string)ha["url"] ?? c.HaUrl; c.HaTokenFile = (string)ha["tokenFile"] ?? c.HaTokenFile;
+                var ex = ha["exclude"] as JArray; if (ex != null) foreach (var e in ex) c.HaExclude.Add((string)e);
+                var ac = ha["actions"] as JArray; if (ac != null) foreach (var e in ac) c.HaActions.Add((string)e);
+                var ca = ha["confirmActions"] as JArray; if (ca != null) foreach (var e in ca) c.HaConfirmActions.Add((string)e);
+            }
+            var sec = j["security"] as JObject;
+            if (sec != null)
+            {
+                c.AllowArm = (bool?)sec["allowArm"] ?? c.AllowArm; c.AllowDisarm = (bool?)sec["allowDisarm"] ?? c.AllowDisarm;
+                c.AllowUnlock = (bool?)sec["allowUnlock"] ?? c.AllowUnlock; c.AllowOpenAccess = (bool?)sec["allowOpenAccess"] ?? c.AllowOpenAccess;
+                var ao = sec["allowedOrigins"] as JArray; if (ao != null) foreach (var e in ao) if (e.Type == JTokenType.String) c.AllowedOrigins.Add((string)e);
+                if (!string.IsNullOrWhiteSpace((string)sec["actionPinFile"])) c.ActionPinFile = (string)sec["actionPinFile"];
+            }
             var adm = j["admin"] as JObject;
             if (adm != null)
             {

@@ -23,7 +23,7 @@ namespace Floorboard.Core.Ha
     /// light.* and light-like switch.* -> lights, fan.* -> fans, scene.* (and script.* with IncludeScripts) -> scenes, climate.* -> thermostats, media_player.* -> media rooms.
     /// Ids are deterministic hashes (<see cref="HaIds"/>), so they survive restarts.
     /// </summary>
-    public sealed class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess, IFanControl
+    public sealed partial class HaSource : IHomeControl, IClimateControl, IMediaGroupControl, IMediaVolumeStepControl, ISecurityControl, ICameraAccess, IFanControl
     {
         public const int UnassignedRoomId = 1;
         private const int FeatVolumeSet = 4, FeatVolumeMute = 8, FeatTurnOn = 128, FeatTurnOff = 256, FeatVolumeStep = 1024, FeatSelectSource = 2048, FeatGrouping = 524288;
@@ -44,7 +44,7 @@ namespace Floorboard.Core.Ha
         private Dictionary<string, string> _playerLinks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<JObject> _buffer = new List<JObject>();
         private bool _loaded; private volatile HaConnection _conn; private int _reloadPending;
-        private List<Regex> _inc, _exc;
+        private List<Regex> _inc, _exc, _act, _confirmAct;
         // weather forecasts pushed by weather/subscribe_forecast: entity id -> (daily, hourly); subscriptions are per connection
         private readonly Dictionary<string, JArray> _daily = new Dictionary<string, JArray>(StringComparer.Ordinal), _hourly = new Dictionary<string, JArray>(StringComparer.Ordinal);
         private readonly HashSet<string> _forecastSubs = new HashSet<string>(StringComparer.Ordinal);
@@ -54,6 +54,7 @@ namespace Floorboard.Core.Ha
         {
             _o = o ?? new HaOptions(); _log = _o.Log ?? (s => { });
             _inc = (_o.Include ?? new List<string>()).Select(Glob).ToList(); _exc = (_o.Exclude ?? new List<string>()).Select(Glob).ToList();
+            _act = (_o.Actions ?? new List<string>()).Select(Glob).ToList(); _confirmAct = (_o.ConfirmActions ?? new List<string>()).Select(Glob).ToList();
         }
 
         public HomeModel Model { get { return _model; } }
@@ -346,6 +347,17 @@ namespace Floorboard.Core.Ha
             };
         }
 
+        private bool NeedsActionPin() { return _o.NeedsActionPin != null && _o.NeedsActionPin(); }
+
+        /// <summary>True when the entity registry marks this entity as config or diagnostic (clutter that should not be mapped by default).</summary>
+        private bool IsConfigOrDiagnostic(string eid)
+        {
+            JObject reg;
+            if (!_entReg.TryGetValue(eid, out reg)) return false;
+            string cat = Str(reg["entity_category"]);
+            return string.Equals(cat, "config", StringComparison.OrdinalIgnoreCase) || string.Equals(cat, "diagnostic", StringComparison.OrdinalIgnoreCase);
+        }
+
         private string DeviceOf(string eid) { JObject reg; return _entReg.TryGetValue(eid, out reg) ? Str(reg["device_id"]) : ""; }
 
         /// <summary>Id of the first exposed light.* (by entity id) on the same device, or null.</summary>
@@ -489,20 +501,24 @@ namespace Floorboard.Core.Ha
             }
         }
 
+        private static readonly string[] EntityKinds = { "light", "fan", "lock", "cover", "scene", "thermostat", "media", "camera", "alarm", "sensor", "weather" };
+
         /// <summary>Full rebuild of the model from the caches. Caller holds the lock.</summary>
         private void Rebuild()
         {
             foreach (var k in _states.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("ent:" + k);
             foreach (var a in _areaNames.Keys.OrderBy(x => x, StringComparer.Ordinal)) _ids.Get("area:" + a);
-            var rooms = new Dictionary<int, Room>(); var lights = new List<Entity>(); var scenes = new List<Entity>(); var th = new List<Entity>(); var media = new List<Entity>();
-            var fans = new List<Entity>(); var cams = new List<Entity>(); var alarms = new List<Entity>(); var sensors = new List<Entity>(); var weather = new List<Entity>();
+            var rooms = new Dictionary<int, Room>();
+            var buckets = EntityKinds.ToDictionary(k => k, _ => new List<Entity>(), StringComparer.Ordinal);
             foreach (var kv in _states.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 var e = Build(kv.Key, kv.Value); if (e == null) continue;
-                if (e is Light) lights.Add(e); else if (e is Fan) fans.Add(e); else if (e is Scene) scenes.Add(e); else if (e is MediaRoom) media.Add(e); else if (e is Camera) cams.Add(e); else if (e is AlarmPanel) alarms.Add(e); else if (e is SecuritySensor) sensors.Add(e); else if (e is Weather) weather.Add(e); else th.Add(e);
+                List<Entity> bucket;
+                if (buckets.TryGetValue(e.Kind, out bucket)) bucket.Add(e);
                 if (!(e is Weather)) EnsureRoom(rooms, kv.Key);
             }
-            Sync(rooms.Values.Cast<Entity>().ToList(), "room"); Sync(lights, "light"); Sync(fans, "fan"); Sync(scenes, "scene"); Sync(th, "thermostat"); Sync(media, "media"); Sync(cams, "camera"); Sync(alarms, "alarm"); Sync(sensors, "sensor"); Sync(weather, "weather");
+            Sync(rooms.Values.Cast<Entity>().ToList(), "room");
+            foreach (var kind in EntityKinds) Sync(buckets[kind], kind);
         }
 
         private void EnsureRoom(Dictionary<int, Room> rooms, string eid)
@@ -511,30 +527,68 @@ namespace Floorboard.Core.Ha
             string a = AreaOf(eid); rooms[rid] = new Room { Id = rid, Name = a == "" ? "Unassigned" : _areaNames[a] };
         }
 
+        private IEnumerable<Entity> EntitiesOfKind(string kind)
+        {
+            switch (kind)
+            {
+                case "room": return _model.Rooms;
+                case "light": return _model.Lights;
+                case "fan": return _model.Fans;
+                case "lock": return _model.Locks;
+                case "cover": return _model.Covers;
+                case "scene": return _model.Scenes;
+                case "media": return _model.Media;
+                case "camera": return _model.Cameras;
+                case "alarm": return _model.Alarms;
+                case "sensor": return _model.Sensors;
+                case "weather": return _model.Weather;
+                default: return _model.Thermostats;
+            }
+        }
+
         private void Sync(List<Entity> list, string kind)
         {
             if (list.Count > 0) { _model.Replace(list); return; }
-            IEnumerable<Entity> old = kind == "room" ? _model.Rooms : kind == "light" ? _model.Lights : kind == "fan" ? _model.Fans : kind == "scene" ? _model.Scenes : kind == "media" ? (IEnumerable<Entity>)_model.Media : kind == "camera" ? _model.Cameras : kind == "alarm" ? _model.Alarms : kind == "sensor" ? _model.Sensors : kind == "weather" ? (IEnumerable<Entity>)_model.Weather : (IEnumerable<Entity>)_model.Thermostats;
-            foreach (var e in old.ToList()) _model.Remove(e);
+            foreach (var e in EntitiesOfKind(kind).ToList()) _model.Remove(e);
+        }
+
+        private static Entity StubForDomain(int id, string dom)
+        {
+            switch (dom)
+            {
+                case "light": case "switch": return new Light { Id = id };
+                case "fan": return new Fan { Id = id };
+                case "lock": return new Lock { Id = id };
+                case "cover": return new Cover { Id = id };
+                case "scene": case "script": case "button": case "input_button": return new Scene { Id = id };
+                case "climate": return new Floorboard.Core.Climate.Thermostat { Id = id };
+                case "media_player": return new MediaRoom { Id = id };
+                case "camera": return new Camera { Id = id };
+                case "alarm_control_panel": return new AlarmPanel { Id = id };
+                case "binary_sensor": return new SecuritySensor { Id = id };
+                case "weather": return new Weather { Id = id };
+                default: return null;
+            }
+        }
+
+        private void RemoveByDomain(int id, string dom, string eid)
+        {
+            var stub = StubForDomain(id, dom);
+            if (stub != null) _model.Remove(stub);
+            if (dom == "light") RefreshFansOfDevice(eid);
         }
 
         /// <summary>One entity changed: upsert or remove it. Caller holds the lock.</summary>
         private void Refresh(string eid)
         {
-            JObject st; int id = _ids.Get("ent:" + eid);
-            if (!_states.TryGetValue(eid, out st))
-            {
-                string dom = Domain(eid);
-                Entity stub = dom == "light" || dom == "switch" ? (Entity)new Light { Id = id } : dom == "fan" ? new Fan { Id = id } : dom == "scene" || dom == "script" ? new Scene { Id = id } : dom == "climate" ? new Floorboard.Core.Climate.Thermostat { Id = id } : dom == "media_player" ? new MediaRoom { Id = id } : dom == "camera" ? new Camera { Id = id } : dom == "alarm_control_panel" ? new AlarmPanel { Id = id } : dom == "binary_sensor" ? new SecuritySensor { Id = id } : dom == "weather" ? new Weather { Id = id } : null;
-                if (stub != null) _model.Remove(stub);
-                if (dom == "light") RefreshFansOfDevice(eid);
-                return;
-            }
-            var e = Build(eid, st); if (e == null) return;
+            JObject st; int id = _ids.Get("ent:" + eid); string dom = Domain(eid);
+            if (!_states.TryGetValue(eid, out st)) { RemoveByDomain(id, dom, eid); return; }
+            var e = Build(eid, st);
+            if (e == null) { RemoveByDomain(id, dom, eid); return; }
             if (e is Weather) { _model.Upsert(e); return; }
             int rid = RoomOf(eid);
             if (_model.GetRoom(rid) == null) { var rooms = new Dictionary<int, Room>(); EnsureRoom(rooms, eid); _model.Upsert(rooms[rid]); }
-            bool newLight = Domain(eid) == "light" && _model.GetLight(e.Id) == null;
+            bool newLight = dom == "light" && _model.GetLight(e.Id) == null;
             _model.Upsert(e);
             if (newLight) RefreshFansOfDevice(eid);
         }

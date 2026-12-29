@@ -26,6 +26,7 @@ namespace Floorboard.Host
 
         private PanelBus _bus;
         private readonly Config _cfg;
+        private readonly ActionPin _actionPin;
         private ISourceBundle _src;
         private PlayerHubHook _hook;
         private CameraProxy _cameras;
@@ -36,6 +37,7 @@ namespace Floorboard.Host
         {
             _dataDir = dataDir;
             _cfg = initialCfg;
+            _actionPin = new ActionPin(initialCfg.ActionPinFile);
             _fps = fps;
             _portOverride = portOverride;
             _log = log ?? (s => { });
@@ -48,6 +50,7 @@ namespace Floorboard.Host
         }
 
         public Config Config { get { return _cfg; } }
+        public ActionPin ActionPin { get { return _actionPin; } }
         public ISourceBundle Source { get { return _src; } }
         public PlayerHubHook Players { get { return _hook; } }
         public CameraProxy Cameras { get { return _cameras; } }
@@ -225,7 +228,7 @@ namespace Floorboard.Host
                 return cfg.Source == "crestron"
                     ? CrestronWiring.Create(cfg, _log)
                     : cfg.Source == "ha"
-                        ? HaWiring.CreateHaSource(cfg, _log)
+                        ? HaWiring.CreateHaSource(cfg, _log, () => _actionPin.IsRequired)
                         : new EmptySource(cfg.Source, "unknown source '" + cfg.Source + "' (use ha or crestron)", _log);
             }
             catch (Exception ex)

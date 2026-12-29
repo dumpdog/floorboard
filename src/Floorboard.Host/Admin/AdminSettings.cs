@@ -66,10 +66,10 @@ namespace Floorboard.Host.Admin
     public sealed class ConfigEdit
     {
         public string Source, HaUrl, CrestronHost;
-        public List<string> HaExclude;
-        public bool? AllowArm, AllowDisarm, SetupCompleted;
+        public List<string> HaExclude, HaActions, HaConfirmActions, AllowedOrigins;
+        public bool? AllowArm, AllowDisarm, AllowUnlock, AllowOpenAccess, SetupCompleted;
         public string PanelStyle, PanelTheme, PanelHomeMode;
-        public bool NeedsRestart { get { return Source != null || HaUrl != null || HaExclude != null || AllowArm != null || AllowDisarm != null || CrestronHost != null; } }
+        public bool NeedsRestart { get { return Source != null || HaUrl != null || HaExclude != null || HaActions != null || HaConfirmActions != null || AllowArm != null || AllowDisarm != null || AllowUnlock != null || AllowOpenAccess != null || AllowedOrigins != null || CrestronHost != null; } }
     }
 
     public static class ConfigEditor
@@ -83,8 +83,8 @@ namespace Floorboard.Host.Admin
             return new JObject
             {
                 ["source"] = c.Source,
-                ["ha"] = new JObject { ["url"] = c.HaUrl, ["exclude"] = new JArray(c.HaExclude) },
-                ["security"] = new JObject { ["allowArm"] = c.AllowArm, ["allowDisarm"] = c.AllowDisarm },
+                ["ha"] = new JObject { ["url"] = c.HaUrl, ["exclude"] = new JArray(c.HaExclude), ["actions"] = new JArray(c.HaActions), ["confirmActions"] = new JArray(c.HaConfirmActions) },
+                ["security"] = new JObject { ["allowArm"] = c.AllowArm, ["allowDisarm"] = c.AllowDisarm, ["allowUnlock"] = c.AllowUnlock, ["allowOpenAccess"] = c.AllowOpenAccess, ["allowedOrigins"] = new JArray(c.AllowedOrigins) },
                 ["crestron"] = new JObject { ["host"] = c.CrestronHost },
                 ["port"] = c.Port, ["playersFile"] = c.PlayersFile, ["floorplansDir"] = c.FloorplansDir,
                 ["admin"] = new JObject { ["enabled"] = c.AdminEnabled, ["setupCompleted"] = c.SetupCompleted },
@@ -109,35 +109,41 @@ namespace Floorboard.Host.Admin
                     string u = url.Type == JTokenType.String ? ((string)url).Trim() : "", e = CheckUrl(u);
                     if (e != null) errs.Add("ha.url: " + e); else edit.HaUrl = u.TrimEnd('/');
                 }
-                var ex = ha["exclude"];
-                if (ex != null)
-                {
-                    var arr = ex as JArray;
-                    if (arr == null) errs.Add("ha.exclude must be an array of patterns");
-                    else if (arr.Count > MaxExclude) errs.Add("ha.exclude: too many patterns (limit " + MaxExclude + ")");
-                    else
-                    {
-                        var list = new List<string>();
-                        for (int i = 0; i < arr.Count; i++)
-                        {
-                            string p = arr[i].Type == JTokenType.String ? ((string)arr[i]).Trim() : null;
-                            if (string.IsNullOrEmpty(p)) { errs.Add("ha.exclude[" + i + "] is empty"); continue; }
-                            if (!GlobRules.IsValid(p)) { errs.Add("ha.exclude[" + i + "] '" + Clip(p) + "' is not an entity id pattern (like light.kitchen_* : letters, digits, _ . - and * only)"); continue; }
-                            if (!list.Contains(p, StringComparer.OrdinalIgnoreCase)) list.Add(p);
-                        }
-                        edit.HaExclude = list;
-                    }
-                }
+                ParseGlobs(ha["exclude"], "ha.exclude", errs, out edit.HaExclude);
+                ParseGlobs(ha["actions"], "ha.actions", errs, out edit.HaActions);
+                ParseGlobs(ha["confirmActions"], "ha.confirmActions", errs, out edit.HaConfirmActions);
             }
             var sec = body["security"] as JObject;
             if (body["security"] != null && sec == null) errs.Add("security must be an object");
             if (sec != null)
             {
-                foreach (var k in new[] { "allowArm", "allowDisarm" })
+                foreach (var k in new[] { "allowArm", "allowDisarm", "allowUnlock", "allowOpenAccess" })
                 {
                     var v = sec[k]; if (v == null) continue;
                     if (v.Type != JTokenType.Boolean) { errs.Add("security." + k + " must be true or false"); continue; }
-                    if (k == "allowArm") edit.AllowArm = (bool)v; else edit.AllowDisarm = (bool)v;
+                    if (k == "allowArm") edit.AllowArm = (bool)v;
+                    else if (k == "allowDisarm") edit.AllowDisarm = (bool)v;
+                    else if (k == "allowUnlock") edit.AllowUnlock = (bool)v;
+                    else edit.AllowOpenAccess = (bool)v;
+                }
+                var ao = sec["allowedOrigins"];
+                if (ao != null)
+                {
+                    var arr = ao as JArray;
+                    if (arr == null) errs.Add("security.allowedOrigins must be an array of http(s) origins");
+                    else if (arr.Count > 50) errs.Add("security.allowedOrigins: too many entries (limit 50)");
+                    else
+                    {
+                        var list = new List<string>();
+                        for (int i = 0; i < arr.Count; i++)
+                        {
+                            string raw = arr[i].Type == JTokenType.String ? ((string)arr[i]).Trim() : null;
+                            string norm = Csrf.NormalizeOrigin(raw);
+                            if (norm == null) { errs.Add("security.allowedOrigins[" + i + "] must be an http:// or https:// origin (no path or query)"); continue; }
+                            if (!list.Contains(norm, StringComparer.OrdinalIgnoreCase)) list.Add(norm);
+                        }
+                        edit.AllowedOrigins = list;
+                    }
                 }
             }
             var cr = body["crestron"] as JObject;
@@ -200,6 +206,24 @@ namespace Floorboard.Host.Admin
             return null;
         }
 
+        private static void ParseGlobs(JToken tok, string field, List<string> errs, out List<string> result)
+        {
+            result = null;
+            if (tok == null) return;
+            var arr = tok as JArray;
+            if (arr == null) { errs.Add(field + " must be an array of patterns"); return; }
+            if (arr.Count > MaxExclude) { errs.Add(field + ": too many patterns (limit " + MaxExclude + ")"); return; }
+            var list = new List<string>();
+            for (int i = 0; i < arr.Count; i++)
+            {
+                string p = arr[i].Type == JTokenType.String ? ((string)arr[i]).Trim() : null;
+                if (string.IsNullOrEmpty(p)) { errs.Add(field + "[" + i + "] is empty"); continue; }
+                if (!GlobRules.IsValid(p)) { errs.Add(field + "[" + i + "] '" + Clip(p) + "' is not an entity id pattern (like light.kitchen_* : letters, digits, _ . - and * only)"); continue; }
+                if (!list.Contains(p, StringComparer.OrdinalIgnoreCase)) list.Add(p);
+            }
+            result = list;
+        }
+
         private static string Clip(string s) { return s.Length > 40 ? s.Substring(0, 40) + "..." : s; }
 
         /// <summary>Patch the edit into the config file on disk (everything else in it, such as paths, stays) and write it atomically, keeping config.json.bak. Does not touch the running config.</summary>
@@ -210,16 +234,22 @@ namespace Floorboard.Host.Admin
             try { j = File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : Config.Defaults(dataDir).ToJson(); }
             catch (Exception) { throw new InvalidOperationException("config.json on disk is not valid JSON: fix or delete it first"); }
             if (e.Source != null) j["source"] = e.Source;
-            if (e.HaUrl != null || e.HaExclude != null)
+            if (e.HaUrl != null || e.HaExclude != null || e.HaActions != null || e.HaConfirmActions != null)
             {
                 var ha = j["ha"] as JObject; if (ha == null) j["ha"] = ha = new JObject();
                 if (e.HaUrl != null) ha["url"] = e.HaUrl;
                 if (e.HaExclude != null) ha["exclude"] = new JArray(e.HaExclude);
+                if (e.HaActions != null) ha["actions"] = new JArray(e.HaActions);
+                if (e.HaConfirmActions != null) ha["confirmActions"] = new JArray(e.HaConfirmActions);
             }
-            if (e.AllowArm != null || e.AllowDisarm != null)
+            if (e.AllowArm != null || e.AllowDisarm != null || e.AllowUnlock != null || e.AllowOpenAccess != null || e.AllowedOrigins != null)
             {
                 var sec = j["security"] as JObject; if (sec == null) j["security"] = sec = new JObject();
-                if (e.AllowArm != null) sec["allowArm"] = e.AllowArm; if (e.AllowDisarm != null) sec["allowDisarm"] = e.AllowDisarm;
+                if (e.AllowArm != null) sec["allowArm"] = e.AllowArm;
+                if (e.AllowDisarm != null) sec["allowDisarm"] = e.AllowDisarm;
+                if (e.AllowUnlock != null) sec["allowUnlock"] = e.AllowUnlock;
+                if (e.AllowOpenAccess != null) sec["allowOpenAccess"] = e.AllowOpenAccess;
+                if (e.AllowedOrigins != null) sec["allowedOrigins"] = new JArray(e.AllowedOrigins);
             }
             if (e.CrestronHost != null)
             {

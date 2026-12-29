@@ -49,7 +49,17 @@
     <span>Connection</span><span>{store.transportLabel}</span>
     <span>Sync seq</span><span class="mono">{d.seq}</span>
     <span>Last message</span><span>{ago} ({store.messages} received)</span>
-    <span>Model</span><span>{d.rooms.length} rooms, {d.lights.length} lights, {#if d.fans.length > 0}{d.fans.length} fans, {/if}{d.scenes.length} scenes, {d.media.length} media rooms, {d.thermostats.length} thermostats, {d.players.length} players</span>
+    <span>Model</span><span>{[
+      `${d.rooms.length} ${d.rooms.length === 1 ? 'room' : 'rooms'}`,
+      `${d.lights.length} ${d.lights.length === 1 ? 'light' : 'lights'}`,
+      d.fans.length > 0 ? `${d.fans.length} ${d.fans.length === 1 ? 'fan' : 'fans'}` : '',
+      d.locks.length > 0 ? `${d.locks.length} ${d.locks.length === 1 ? 'lock' : 'locks'}` : '',
+      d.covers.length > 0 ? `${d.covers.length} ${d.covers.length === 1 ? 'shade' : 'shades'}` : '',
+      `${d.scenes.length} ${d.scenes.length === 1 ? 'scene' : 'scenes'}`,
+      `${d.media.length} media ${d.media.length === 1 ? 'room' : 'rooms'}`,
+      `${d.thermostats.length} ${d.thermostats.length === 1 ? 'thermostat' : 'thermostats'}`,
+      `${d.players.length} ${d.players.length === 1 ? 'player' : 'players'}`,
+    ].filter(Boolean).join(', ')}</span>
   </div>
   <div class="seg">
     <button class="btn primary" onclick={() => store.refresh()}><Icon name="refresh" />Refresh from host</button>

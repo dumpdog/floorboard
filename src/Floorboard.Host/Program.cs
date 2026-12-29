@@ -52,7 +52,8 @@ namespace Floorboard.Host
                     var runtime = new HostRuntime(dataDir, cfg, fps, portOverride, Log);
 
                     // 3. bus + server
-                    using (var bus = new PanelBus(runtime.Source.Engine, Log, runtime.Players, fps, runtime.Source.Climate)
+                    using (var bus = new PanelBus(runtime.Source.Engine, Log, runtime.Players, fps, runtime.Source.Climate,
+                        runtime.ActionPin, () => runtime.Config.AllowUnlock, () => runtime.Config.AllowOpenAccess)
                     {
                         FrameDelayMs = 0,
                         PanelDefaults = () => runtime.PanelDefaultsJson(),
@@ -71,7 +72,7 @@ namespace Floorboard.Host
                             admin = new AdminApi(new AdminContext
                             {
                                 Cfg = runtime.Config, Version = Version, Started = Start, Log = Log, Logs = Ring, Floorplans = fps,
-                                Account = account, Sessions = new SessionStore(), Limiter = new RateLimiter(), Secrets = new SecretStore(runtime.Config),
+                                Account = account, Sessions = new SessionStore(), Limiter = new RateLimiter(), Secrets = new SecretStore(runtime.Config), ActionPin = runtime.ActionPin,
                                 Model = () => runtime.Source.Engine.Model, SourceName = () => runtime.Source.Name, SourceHealth = () => runtime.Source.Health(),
                                 StatusText = () => Status(runtime, bus, fps), PlayerCount = () => runtime.Players.Configs.Count,
                                 FloorplanChanged = rev => { bus.Broadcast(CommandDispatcher.FloorplanMsg(rev, null)); runtime.BroadcastHostState(); },
@@ -85,7 +86,7 @@ namespace Floorboard.Host
                         }
                         else Log("INFO admin GUI disabled (admin.enabled is false)");
 
-                        var server = new HostServer(bus, fps, () => runtime.Players, www, cfg.Port, () => Status(runtime, bus, fps), Log, () => runtime.Cameras, admin);
+                        var server = new HostServer(bus, fps, () => runtime.Players, www, cfg.Port, () => Status(runtime, bus, fps), Log, () => runtime.Cameras, admin, () => runtime.Config.AllowedOrigins);
                         try { await server.RunAsync(cts.Token); }
                         catch (Exception ex) { Log("ERR server: " + ex.Message); cts.Cancel(); }
                         cts.Cancel();
@@ -104,7 +105,7 @@ namespace Floorboard.Host
             sb.AppendLine("Floorboard Host " + Version + " (core " + typeof(HomeModel).Assembly.GetName().Version.ToString(3) + ") uptime " + up.ToString(@"d\.hh\:mm\:ss"));
             sb.AppendLine("source: " + src.Name);
             sb.AppendLine("source health: " + src.Health());
-            sb.AppendLine("model: rooms " + m.Rooms.Count + ", lights " + m.Lights.Count + ", fans " + m.Fans.Count + ", scenes " + m.Scenes.Count + ", media rooms " + m.Media.Count + ", thermostats " + m.Thermostats.Count + ", cameras " + m.Cameras.Count + ", alarms " + m.Alarms.Count + ", sensors " + m.Sensors.Count + ", seq " + m.Seq);
+            sb.AppendLine("model: rooms " + m.Rooms.Count + ", lights " + m.Lights.Count + ", fans " + m.Fans.Count + ", locks " + m.Locks.Count + ", covers " + m.Covers.Count + ", scenes " + m.Scenes.Count + ", media rooms " + m.Media.Count + ", thermostats " + m.Thermostats.Count + ", cameras " + m.Cameras.Count + ", alarms " + m.Alarms.Count + ", sensors " + m.Sensors.Count + ", seq " + m.Seq);
             sb.AppendLine("state bus: clients " + bus.ClientCount + ", messages " + bus.MessagesSent + ", frames " + bus.FramesSent + ", commands " + bus.CommandsReceived + " (" + bus.CommandErrors + " rejected)" + (bus.ClientCount > 0 ? ", " + string.Join("; ", bus.ClientSummary()) : ""));
             sb.AppendLine("players: " + hook.Configs.Count + " configured (" + string.Join(", ", hook.Configs.Select(p => p.Id)) + "), art served " + hook.ArtServed);
             sb.AppendLine("floorplans: rev " + fps.Rev + ", files " + string.Join(",", fps.Files()) + ", saves " + fps.Saves + ", rejected " + fps.Rejected);

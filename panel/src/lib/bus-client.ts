@@ -1,6 +1,6 @@
 import { encodeFrames, FrameAssembler } from './frames';
 import { applyDelta, applySnapshot, type ModelData } from './model';
-import type { CommandInput, HostState, Message, PanelDefaults } from './protocol';
+import type { CommandInput, GroupResultMsg, HostState, Message, PanelDefaults } from './protocol';
 import type { Transport } from './transport';
 
 export interface BusEvents {
@@ -17,6 +17,8 @@ export interface BusEvents {
   panelDefaults?(d: PanelDefaults): void;
   /** The host's setup/configuration state (from a snapshot or a `hostState` message, STATE-BUS v1.13). */
   hostState?(h: HostState): void;
+  /** Result of a `group.run` command (STATE-BUS v1.22). */
+  groupResult?(m: GroupResultMsg): void;
 }
 
 /** Commands longer than this go out as HP1 frames (a serial join is not meant for 100 KB strings). */
@@ -108,6 +110,7 @@ export class BusClient {
       }
       case 'error': this.ev.error?.(m.message, m.reqId); break;
       case 'browse': this.ev.browse?.(m); break;
+      case 'groupResult': this.ev.groupResult?.(m); break;
     }
     this.ev.message?.(m);
   }

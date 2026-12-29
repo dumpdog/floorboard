@@ -27,7 +27,7 @@ media.push({ id: 410, roomId: roomId('Bedroom'), name: 'Bedroom TV', power: 'off
   { id: 411, roomId: roomId('Bedroom'), name: 'Bedroom Speaker', power: 'on', sourceId: 0, volume: 0.3, muted: false, volumeControl: 'discrete', canVolume: true, canMute: true, canPower: false, canGroup: true, deviceClass: 'speaker', playerId: 'spk-bed', groupId: '', sources: [] });
 const thermoDefs = [['Living Room', 'Living Room', 21.5, ['off', 'heat', 'cool', 'auto'], 'single'], ['Kitchen / Pantry Hallway Thermostat', 'Kitchen', 20, ['off', 'heat'], 'single'], ['Bedroom Thermostat', 'Bedroom', 19.5, ['off', 'heat', 'cool', 'auto', 'fan'], 'pair'], ['Loft', 'Loft', 22, ['heat'], 'single'], ['Office Heat Pump', '', 23, ['off', 'heat', 'cool', 'auto', 'fan', 'dry'], 'pair']];
 const nThermos = Math.min(thermoDefs.length, Math.max(1, Number(process.env.FB_MOCK_THERMOS || 2)));   // FB_MOCK_THERMOS=1..5: differing mode counts, single and heat/cool setpoints
-const thermostats = thermoDefs.slice(0, nThermos).map(([name, room, t, modes, kind], i) => ({ id: 500 + i, name, roomId: room ? roomId(room) : 0, currentTemp: t, setpoint: kind === 'pair' ? null : 21, setpointHeat: kind === 'pair' ? 20 : null, setpointCool: kind === 'pair' ? 24 : null, mode: modes.includes('heat') ? 'heat' : modes[0], availableModes: modes, units: 'C', step: 0.5, online: true }));
+const thermostats = thermoDefs.slice(0, nThermos).map(([name, room, t, modes, kind], i) => ({ id: 500 + i, name, roomId: room ? roomId(room) : 0, currentTemp: t, setpoint: kind === 'pair' ? null : 21, setpointHeat: kind === 'pair' ? 20 : null, setpointCool: kind === 'pair' ? 24 : null, mode: modes.includes('heat') ? 'heat' : modes[0], availableModes: modes, units: 'C', step: 0.5, online: true, action: i === 0 ? 'heating' : 'idle', humidity: 44 + i * 2, fanMode: i === 0 ? 'auto' : '', fanModes: i === 0 ? ['auto', 'low', 'medium', 'high'] : [], presetMode: i === 0 ? 'home' : '', presetModes: i === 0 ? ['home', 'away', 'eco'] : [], swingMode: '', swingModes: [], minTemp: 10, maxTemp: 30 }));
 const players = [{ id: 'plex-1', name: 'Living Room Plexamp', kind: 'plexamp', online: true, state: 'playing', title: 'Slow Light Over The Water', artist: 'The Paper Lanterns', album: 'Harbour Songs', artUrl: process.env.FB_MOCK_ART === 'none' ? '' : process.env.FB_MOCK_ART === 'tall' ? '/api/art/tall' : '/api/art/plex-1', durationMs: 214000, positionMs: 61000, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: true, canPrev: true, volume: 0.35 },
   // a Sonos speaker; the Turntable (a Sonos Port line-in) is a SOURCE on it (see `sources`), not a player and not a media room
   { id: 'sonos-1', name: 'Kitchen Sonos', kind: 'ha', online: true, state: 'stopped', title: '', artist: '', album: '', artUrl: '', durationMs: 0, positionMs: 0, positionAt: Date.now(), shuffle: false, repeat: 'off', canNext: false, canPrev: false, volume: 0.3, sourceId: '', sourceIcon: '' }];
@@ -44,6 +44,15 @@ lights.push({ id: 180, name: 'Bedroom Fan Light', roomId: roomId('Bedroom'), lev
 const fanBase = { on: true, canSpeed: true, presetMode: '', presetModes: [], oscillating: null, direction: null, online: true };
 const fans = [{ ...fanBase, id: 800, name: 'Ceiling Fan', roomId: roomId('Bedroom'), percentage: 33, percentageStep: 100 / 3, lightId: 180 },
   { ...fanBase, id: 801, name: 'Office Fan', roomId: roomId('Office'), percentage: 60, percentageStep: 1, presetMode: 'auto', presetModes: ['auto', 'sleep', 'breeze'], oscillating: true, direction: 'forward', lightId: lights.find((l) => l.name === 'Office Lamp').id }];
+const locks = [
+  { id: 900, name: 'Front Door', roomId: roomId('Kitchen'), online: true, state: 'locked', canUnlock: true, needsPin: false, codeFormat: '', battery: 92, changedBy: 'Keypad' },
+  { id: 901, name: 'Back Door', roomId: roomId('Living Room'), online: true, state: 'jammed', canUnlock: true, needsPin: false, codeFormat: '', battery: 18, changedBy: 'Manual' },
+];
+const covers = [
+  { id: 950, name: 'Living Room Shade', roomId: roomId('Living Room'), online: true, deviceClass: 'shade', state: 'open', position: 75, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: false, guarded: false, canOpenAccess: false, needsPin: false },
+  { id: 951, name: 'Office Blinds', roomId: roomId('Office'), online: true, deviceClass: 'blind', state: 'open', position: 50, tilt: 45, canOpen: true, canClose: true, canStop: true, canPosition: true, canTilt: true, guarded: false, canOpenAccess: false, needsPin: false },
+  { id: 952, name: 'Garage Door', roomId: roomId('Garden Shed'), online: true, deviceClass: 'garage', state: 'closed', position: 0, tilt: null, canOpen: true, canClose: true, canStop: true, canPosition: false, canTilt: false, guarded: true, canOpenAccess: true, needsPin: false },
+];
 let seq = 1, rev = 1;
 let planJson = fs.readFileSync(path.join(fixture, 'floorplan.json'), 'utf8');
 const clients = new Set();
@@ -59,7 +68,7 @@ function wsSend(sock, text) {
 const mockPanelDefaults = (process.env.FB_MOCK_STYLE || process.env.FB_MOCK_THEME)
   ? { style: process.env.FB_MOCK_STYLE || 'glass', theme: process.env.FB_MOCK_THEME || 'dark' }
   : undefined;
-const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
+const snapshot = () => ({ v: 1, type: 'snapshot', seq, rooms, lights, fans, locks, covers, scenes, media, thermostats, players, sources, cameras: [], alarms, sensors: [], weather, floorplanRev: rev, ...(mockPanelDefaults ? { panelDefaults: mockPanelDefaults } : {}) });
 const broadcast = (o) => { for (const c of clients) wsSend(c, frame(o)); };
 function setLight(id, on, level) {
   const l = lights.find((x) => x.id === id); if (!l) return;

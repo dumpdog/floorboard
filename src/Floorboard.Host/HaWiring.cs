@@ -10,7 +10,7 @@ namespace Floorboard.Host
     /// <summary>The Home Assistant source: HA websocket API (url = config ha.url, long-lived token from ha.tokenFile, never logged).</summary>
     public sealed class HaWiring : ISourceBundle
     {
-        public static ISourceBundle CreateHaSource(Config c, Action<string> log)
+        public static ISourceBundle CreateHaSource(Config c, Action<string> log, Func<bool> needsActionPin = null)
         {
             string token = Config.ReadSecret(c.HaTokenFile);
             if (string.IsNullOrEmpty(token))
@@ -18,14 +18,23 @@ namespace Floorboard.Host
                 log("ERR HA token missing (" + c.HaTokenFile + "): running with an empty model");
                 return new EmptySource("ha", "no token in " + c.HaTokenFile, log);
             }
-            return new HaWiring(c, token, log);
+            return new HaWiring(c, token, log, needsActionPin);
         }
 
         private readonly HaSource _ha; private readonly string _url;
-        private HaWiring(Config c, string token, Action<string> log)
+        private HaWiring(Config c, string token, Action<string> log, Func<bool> needsActionPin)
         {
             _url = c.HaUrl;
-            _ha = HaSource.Create(new HaOptions { Url = c.HaUrl, Token = token, Log = log, Exclude = new System.Collections.Generic.List<string>(c.HaExclude), AllowArm = c.AllowArm, AllowDisarm = c.AllowDisarm });
+            _ha = HaSource.Create(new HaOptions
+            {
+                Url = c.HaUrl, Token = token, Log = log,
+                Exclude = new System.Collections.Generic.List<string>(c.HaExclude),
+                Actions = new System.Collections.Generic.List<string>(c.HaActions),
+                ConfirmActions = new System.Collections.Generic.List<string>(c.HaConfirmActions),
+                AllowArm = c.AllowArm, AllowDisarm = c.AllowDisarm,
+                AllowUnlock = c.AllowUnlock, AllowOpenAccess = c.AllowOpenAccess,
+                NeedsActionPin = needsActionPin,
+            });
         }
 
         public HaSource Source { get { return _ha; } }

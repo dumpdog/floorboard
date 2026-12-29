@@ -46,7 +46,7 @@ export async function overview(root: HTMLElement, shell: Shell): Promise<void> {
     clear(detail);
     try {
     const e = await api('GET', 'entities');
-    const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['fans', 'Fans'], ['scenes', 'Scenes'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
+    const kinds: [string, string][] = [['rooms', 'Rooms'], ['lights', 'Lights'], ['fans', 'Fans'], ['locks', 'Locks'], ['covers', 'Shades & covers'], ['scenes', 'Scenes & actions'], ['thermostats', 'Thermostats'], ['media', 'Media rooms'], ['cameras', 'Cameras'], ['alarms', 'Alarm panels'], ['sensors', 'Security sensors']];
     const filter = h('input', { type: 'search', placeholder: 'Filter by name, room or entity id', class: 'grow', 'aria-label': 'Filter by name, room or entity id' });
     const sections: { d: HTMLDetailsElement; rows: { tr: HTMLElement; text: string }[]; count: HTMLElement; title: string }[] = [];
     detail.append(h('div', { class: 'row' }, filter));
@@ -571,25 +571,62 @@ export async function floorplan(root: HTMLElement, shell: Shell): Promise<void> 
 
 // ------------------------------------------------------------------------------------------ Security
 export async function security(root: HTMLElement, shell: Shell): Promise<void> {
-  const cfg = (await api('GET', 'config')).config;
-  let arm = !!cfg.security.allowArm, disarm = !!cfg.security.allowDisarm; const st = statusLine();
-  let base = `${arm}${disarm}`;
-  shell.trackDirty(() => `${arm}${disarm}` !== base);
+  const [cfgRes, secRes] = await Promise.all([api('GET', 'config'), api('GET', 'secrets')]);
+  const cfg = cfgRes.config;
+  let arm = !!cfg.security.allowArm, disarm = !!cfg.security.allowDisarm;
+  let unlock = !!cfg.security.allowUnlock, openAccess = !!cfg.security.allowOpenAccess;
+  const origins = h('textarea', { rows: 3, placeholder: 'http://localhost:5173', class: 'mono', 'aria-label': 'Allowed WebSocket origins' }, (cfg.security.allowedOrigins || []).join('\n')) as HTMLTextAreaElement;
+  const st = statusLine();
+  const snap = () => `${arm}|${disarm}|${unlock}|${openAccess}|${origins.value.trim()}`;
+  let base = snap();
+  shell.trackDirty(() => snap() !== base);
   const row = (title: string, text: string, on: boolean, set: (v: boolean) => void) =>
     h('div', { class: 'player' }, h('div', { class: 'grow' }, h('div', {}, title), h('div', { class: 'small muted' }, text)), toggle(on, set, title));
   const save = btn('Save', async () => {
     try {
-      const r = await api('PUT', 'config', { security: { allowArm: arm, allowDisarm: disarm } });
-      base = `${arm}${disarm}`;
+      const allowedOrigins = origins.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const r = await api('PUT', 'config', { security: { allowArm: arm, allowDisarm: disarm, allowUnlock: unlock, allowOpenAccess: openAccess, allowedOrigins } });
+      base = snap();
       if (r?.reloaded && !r?.restartNeeded) st.set('Saved and applied live.', 'ok');
       else { st.set('Saved. Restart to apply.', 'ok'); shell.restartNeeded(); }
     } catch (e) { st.set(err(e), 'bad'); }
   }, 'primary', { type: 'submit' });
-  root.append(card('Alarm control from the panel', form(
-    h('p', { class: 'hint small' }, 'When a switch is off the host refuses that command, whatever the panel sends. Cameras and sensors are not affected.'),
-    row('Allow arming', 'The panel may arm the alarm.', arm, v => { arm = v; }),
-    row('Allow disarming', 'The panel may disarm the alarm. Turn off on a wall panel that anyone can reach.', disarm, v => { disarm = v; }),
-    h('div', { class: 'row wrap' }, save, st.el))));
+
+  const pinInfo = ((secRes.secrets || []) as { name: string; present: boolean }[]).find(s => s.name === 'action-pin');
+  const pinBadge = h('span', { class: 'pill ' + (pinInfo?.present ? 'ok' : '') }, pinInfo?.present ? 'PIN set' : 'No PIN set');
+  const pinInput = h('input', { type: 'password', autocomplete: 'new-password', placeholder: '4 to 32 digits or characters', 'aria-label': 'New action PIN' }) as HTMLInputElement;
+  const pinSt = statusLine();
+  const setPin = btn('Save PIN', async () => {
+    try {
+      await api('PUT', 'secret/action-pin', { value: pinInput.value });
+      pinInput.value = '';
+      pinBadge.textContent = 'PIN set'; pinBadge.className = 'pill ok';
+      pinSt.set('Action PIN saved and active.', 'ok');
+    } catch (e) { pinSt.set(err(e), 'bad'); }
+  }, 'primary', { type: 'submit' });
+  const clearPin = btn('Remove PIN', async () => {
+    try {
+      await api('DELETE', 'secret/action-pin');
+      pinInput.value = '';
+      pinBadge.textContent = 'No PIN set'; pinBadge.className = 'pill';
+      pinSt.set('Action PIN removed.', 'ok');
+    } catch (e) { pinSt.set(err(e), 'bad'); }
+  });
+
+  root.append(
+    card('Panel security & access control', form(
+      h('p', { class: 'hint small' }, 'When a switch is off the host refuses that command, whatever the panel sends. Unlock and garage/gate open are off by default.'),
+      row('Allow arming', 'The panel may arm the alarm.', arm, v => { arm = v; }),
+      row('Allow disarming', 'The panel may disarm the alarm. Turn off on a wall panel that anyone can reach.', disarm, v => { disarm = v; }),
+      row('Allow unlocking doors', 'The panel may unlock doors (with hold-to-unlock confirmation, plus the Action PIN if set).', unlock, v => { unlock = v; }),
+      row('Allow opening garage doors & gates', 'The panel may open guarded covers such as garage doors and gates.', openAccess, v => { openAccess = v; }),
+      field('Allowed WebSocket origins', origins, 'Extra http:// or https:// origins allowed to connect to the state bus (e.g. a reverse proxy or dev server), one per line. Same-host origins are always allowed.'),
+      h('div', { class: 'row wrap' }, save, st.el))),
+    card('Action PIN', form(
+      h('p', { class: 'hint small' }, 'Optional host-verified PIN required before unlocking a door or opening a garage door/gate. Stored hashed (never shown). Note: over plain HTTP, traffic on the local network is not encrypted.'),
+      h('div', { class: 'row wrap' }, pinBadge),
+      field('New action PIN', pinInput),
+      h('div', { class: 'row wrap' }, setPin, clearPin, pinSt.el))));
 }
 
 // ------------------------------------------------------------------------------------------ Logs

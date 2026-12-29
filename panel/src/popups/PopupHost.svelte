@@ -22,6 +22,8 @@
     !p ? '' : p.t === 'room' ? (d.rooms.find((r) => r.id === p.roomId)?.name ?? 'Room')
     : p.t === 'light' ? (d.lights.find((l) => l.id === p.id)?.name ?? 'Light')
     : p.t === 'fan' ? (d.fans.find((f) => f.id === p.id)?.name ?? 'Fan')
+    : p.t === 'lock' ? (d.locks.find((l) => l.id === p.id)?.name ?? 'Lock')
+    : p.t === 'cover' ? (d.covers.find((c) => c.id === p.id)?.name ?? 'Shade')
     : p.t === 'thermostat' ? (d.thermostats.find((t) => t.id === p.id)?.name ?? 'Climate')
     : p.t === 'media' ? (d.media.find((m) => m.id === p.id)?.name ?? 'Media')
     : p.t === 'keypad' ? (d.alarms.find((a) => a.id === p.alarmId)?.name ?? 'Alarm')

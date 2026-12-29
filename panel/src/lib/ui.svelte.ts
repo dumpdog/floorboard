@@ -15,6 +15,8 @@ export type Popup =
   | { t: 'light'; id: number }
   | { t: 'thermostat'; id: number }
   | { t: 'fan'; id: number; lightId?: number | null }
+  | { t: 'lock'; id: number }
+  | { t: 'cover'; id: number }
   | { t: 'media'; id: number }
   | { t: 'scenes' }
   | { t: 'albums'; player: string }
