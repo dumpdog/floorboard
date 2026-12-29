@@ -7,6 +7,7 @@ import { RateLimited } from './ratelimit';
 import { WsTransport } from './ws-transport';
 import type { Transport } from './transport';
 
+import { lockCommand, LockRequests, unlockCommand, type LockAction, type LockOp } from './locks';
 import { armCommand, disarmCommand, SecurityRequests } from './security';
 import { parseHash, type Route } from './route';
 import { SaveTracker } from './floorplan/remote';
@@ -82,12 +83,27 @@ class Store {
     return done;
   }
 
+  // ---- locks (v1.18): no optimistic change, the lock's own state is the only truth ----
+  /** The last request per lock id: pending, or failed with a message; absent when there is nothing to say. */
+  lockOps: Record<number, LockOp> = $state({});
+  readonly lockReq = new LockRequests((id, op) => { if (op) this.lockOps[id] = op; else delete this.lockOps[id]; });
+  /** Both return the request id; the outcome shows up in `lockOps`. Code and PIN are sent once and not kept. */
+  lockDoor(id: number, code?: string): string { return this.lockRequest(id, 'lock', (reqId) => lockCommand(id, code, reqId)); }
+  unlockDoor(id: number, code?: string, pin?: string): string { return this.lockRequest(id, 'unlock', (reqId) => unlockCommand(id, code, pin, reqId)); }
+  clearLockError(id: number): void { if (this.lockOps[id]?.phase === 'failed') delete this.lockOps[id]; }
+  private lockRequest(id: number, action: LockAction, make: (reqId: string) => CommandInput): string {
+    const reqId = 'lock' + Date.now().toString(36) + (++this.reqSeq);
+    this.lockReq.begin(reqId, id, action, this.data.locks.find((l) => l.id === id)?.state ?? '');
+    if (this.online) this.send(make(reqId)); else this.lockReq.onError('Not connected to the host', reqId);
+    return reqId;
+  }
+
   start(transport: Transport = new WsTransport()): void {
     this.transport = transport;
     this.transportLabel = transport.label;
     this.bus = new BusClient(transport, this.data, {
       online: (o) => { this.online = o; },
-      message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
+      message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); for (const id of this.lockReq.ids()) { const l = this.data.locks.find((x) => x.id === id); if (l) this.lockReq.onState(id, l.state); } this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
       floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
       panelDefaults: (d) => {
         if (d.style !== undefined) ui.setServerStyle(d.style);
@@ -97,6 +113,7 @@ class Store {
       hostState: (h) => { this.hostState = h; },
       error: (m, reqId) => {
         if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
+        if (this.lockReq.onError(m, reqId)) return;   // lock/unlock failure: the lock popup shows it
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
         this.errors = [new Date().toLocaleTimeString() + ' ' + m, ...this.errors].slice(0, 8);
         if (!this.browser.onError(m, reqId) && !this.recent.onError(m, reqId)) this.bus?.hello(true);   // browse/play errors are shown on the Media page, they say nothing about the model

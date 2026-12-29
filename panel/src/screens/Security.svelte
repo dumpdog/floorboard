@@ -2,6 +2,7 @@
   // Security page: alarm panels, camera grid with refreshing snapshots, zone sensors. Cameras and the alarm come from the host (docs/SECURITY-CONTRACT.md).
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import LockTile from '../components/LockTile.svelte';
   import FloorPlanView from '../lib/floorplan/FloorPlanView.svelte';
   import FloorIndicator from '../lib/floorplan/FloorIndicator.svelte';
   import { floorplan } from '../lib/floorplan/floorplan.svelte';
@@ -65,7 +66,7 @@
   function goFloor(id: string) { if (floorplan.setFloor(id)) pop = null; }
   function step(dir: Dir) { const n = floorplan.neighbour(dir); if (n) goFloor(n.id); }
   const canGo = $derived({ up: !!floorplan.neighbour('up'), down: !!floorplan.neighbour('down') });
-  const nothing = $derived(d.alarms.length === 0 && d.cameras.length === 0 && d.sensors.length === 0);
+  const nothing = $derived(d.alarms.length === 0 && d.locks.length === 0 && d.cameras.length === 0 && d.sensors.length === 0);
 
   // Snapshot refresh: only while this screen is mounted and the page is visible; slower in low-power mode.
   let pageVisible = $state(typeof document === 'undefined' || document.visibilityState !== 'hidden');
@@ -112,10 +113,11 @@
 {:else if nothing}
   <div class="card help" data-testid="security-empty">
     <div class="card-title"><Icon name="shield" /> Nothing to show yet</div>
-    <p>The Security page lists the alarm panel, cameras and door, window, motion and smoke sensors that Home Assistant knows about.</p>
+    <p>The Security page lists the alarm panel, door locks, cameras and door, window, motion and smoke sensors that Home Assistant knows about.</p>
     <ul>
       <li><b>Cameras</b>: add a camera integration such as UniFi Protect.</li>
       <li><b>Alarm</b>: add an alarm panel integration such as Elk (M1). It appears as an alarm control panel.</li>
+      <li><b>Locks</b>: add a door lock integration. Unlocking from the panel is off until you allow it in Admin.</li>
       <li><b>Sensors</b>: door, window, motion and smoke sensors from the same integrations.</li>
       <li>Give each device an <b>area</b> in Home Assistant so it shows under the right room. Then press Refresh on the Status page, or reload.</li>
     </ul>
@@ -143,6 +145,13 @@
           <div class="err" role="alert">{alarmErr[a.id] ?? ''}</div>
         </div>
       {/each}
+    </section>
+  {/if}
+
+  {#if d.locks.length > 0}
+    <section aria-label="Locks" data-testid="security-locks">
+      <h2 class="sh">Locks</h2>
+      <div class="sens">{#each d.locks as l (l.id)}<LockTile lock={l} sub={roomName(l.roomId)} />{/each}</div>
     </section>
   {/if}
 

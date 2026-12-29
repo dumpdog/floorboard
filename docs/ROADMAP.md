@@ -16,6 +16,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Phone, tablet, foldable layouts, favourites | Built and verified (`duo-check` layout/bridge/touch, mobile vertical-only scroll, modal focus trapping, browser Back closes popups, per-device iOS nav mode on Status) |
 | Several floors | Built and verified end-to-end against a 2-floor Home Assistant test server (HA floor registry discovery + multi-floor starter SVG generator) |
 | Security tab: alarm, cameras, sensors | Shows live data, distinct non-colour-only alarm shapes & VoiceOver/screen-reader state names. Arming and disarming not yet tested on a real alarm |
+| Door locks (`lock.*`, STATE-BUS 1.18) | Built and tested on the mock host: Security, room, Devices and phone Home; hold or two-step unlock, off by default. Not yet tested on a real lock |
 | Doors and windows on the plan | Built with interior/exterior/bifold/garage/window types, keyboard placement (**Add at center** + X/Y fields), and live sensor states; tested on mock and real servers |
 | Admin page & 6-step Setup Wizard | Working (`/admin/#/setup/1..6`, live theme sync, overwrite/revert confirmations, honest error + Retry states, dirty-state warnings, 401 edit preservation, `<form>` submit) |
 | Home-screen install (web app) | Built (`user-scalable=no` removed for browser zoom), not checked on a real iPhone or iPad |

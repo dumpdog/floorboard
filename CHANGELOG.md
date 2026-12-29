@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Door locks** (STATE-BUS 1.18)
+- Home Assistant `lock.*` entities show on the Security tab, in room controls, on Devices, and as one line on the phone Home screen (for example "All locked" or "Front Door unlocked").
+- The lock popup locks with one tap. Unlocking is off by default (`security.allowUnlock`), needs a one second hold or a two-step confirmation, and the action PIN when one is set. The panel waits for the lock to report its new state and says so when it does not.
+
 **Floor plan polish, horizontal light cards, strip lighting, and media-off cleanup** (no bus change)
 - **Horizontal light cards:** room and light popups now stack full-width horizontal cards (name, state, amber toggle switch, and a thick horizontal pill brightness slider for dimmable lights) instead of narrow vertical columns.
 - **Borderless floor-plan icons & strip lights:** device markers on the floor plan drop their circular border to show clean bare icons; lights can now be switched in edit mode to a draggable **Strip line** (`icon: "strip"` with `x2`/`y2` or multi-corner `points` in `floorplan.json`).

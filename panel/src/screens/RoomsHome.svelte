@@ -11,8 +11,9 @@
   import { matchAll } from '../lib/floorplan/match';
   import { groupRoomsByFloor } from '../lib/floorplan/floors';
   import { ui } from '../lib/ui.svelte';
-  import { activePlayers, fanStateText, focusRoom, fmtTemp, lightsOn, roomFans, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
+  import { activePlayers, fanStateText, focusRoom, fmtTemp, lightsOn, roomFans, roomLocks, roomMedia, roomNowPlaying, roomScenes, roomThermostats } from '../lib/model';
 
+  import { lockIcon, lockSummary, locksTone, lockTone } from '../lib/locks';
   import { weatherOptions } from '../lib/weatherprefs.svelte';
   import { conditionLabel, fmtDeg, fmtWeatherTemp, iconAt, pickWeather } from '../lib/weather';
 
@@ -21,7 +22,7 @@
     const l = lightsOn(d, r.id), t = roomThermostats(d, r.id).filter((x) => x.currentTemp !== null);
     const fans = roomFans(d, r.id), fansOn = fans.filter((x) => x.online && x.on);
     const fanSummary = fansOn.length === 0 ? '' : fansOn.length === 1 ? fanStateText(fansOn[0]) : fansOn.length + ' fans on';
-    return { r, ...l, fanSummary, thermo: t[0], np: roomNowPlaying(d, r.id), media: roomMedia(d, r.id).length, n: l.total + fans.length + roomThermostats(d, r.id).length + roomMedia(d, r.id).length + roomScenes(d, r.id).length };
+    return { r, ...l, fanSummary, thermo: t[0], np: roomNowPlaying(d, r.id), media: roomMedia(d, r.id).length, n: l.total + fans.length + roomLocks(d, r.id).length + roomThermostats(d, r.id).length + roomMedia(d, r.id).length + roomScenes(d, r.id).length };
   }).filter((x) => x.n > 0));
   // with more than one floor the cards sit under floor headings (highest level first, rooms that are not on the plan under Other)
   const groups = $derived(groupRoomsByFloor(rooms, floorplan.doc, floorplan.doc ? matchAll(floorplan.doc, d).rooms : []));
@@ -29,12 +30,19 @@
   let focus = $state<number | null>(null);
   $effect(() => { if (d.loaded && ui.popup === null) focus = untrack(() => focusRoom(store.data, store.lastRoom)); });
   const w = $derived(pickWeather(d.weather, weatherOptions.prefs));
+  const locksWorst = $derived(locksTone(d.locks));
+  const worstLock = $derived(d.locks.find((l) => lockTone(l) === locksWorst));   // its icon stands for the line
   onMount(() => { void floorplan.load(); });
 </script>
 
 <div class="rh">
   {#each activePlayers(d.players) as p (p.id)}<NowPlayingCard player={p} compact />{/each}
   {#if focus !== null}{@const id = focus}<RoomFocus roomId={id} last={id === store.lastRoom} onopen={() => ui.open({ t: 'room', roomId: id })} />{/if}
+  {#if worstLock}
+    <button class="wl lks {locksWorst}" data-testid="lock-line" onclick={() => store.go({ page: 'security' })}>
+      <Icon name={lockIcon(worstLock)} size="sm" /><span class="sr-only">Locks: </span><span class="lt">{lockSummary(d.locks)}</span><Icon name="chevron" size="sm" />
+    </button>
+  {/if}
   <FavouritesRow wrap />
   {#if !d.loaded}
     <div class="card empty">Loading the house from the host...</div>
@@ -76,6 +84,8 @@
 <style>
   .wl { flex: none; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; border-radius: 24px; background: var(--glass-1); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
   .wl b { font-weight: 500; } .wl span { color: var(--muted); } .wl .hl { margin-left: auto; }
+  .wl.lks { color: var(--muted); text-align: left; } .wl .lt { color: var(--ink); min-width: 0; margin-right: auto; }
+  .wl.lks.ok { color: var(--ok); } .wl.lks.warn { color: var(--warn); } .wl.lks.bad { color: var(--danger); background: var(--danger-soft); }
   .rh { display: flex; flex-direction: column; gap: var(--s4); }
   .fh { margin: var(--s2) 4px calc(var(--s3) * -1 + 4px); font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
   .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--s3); }

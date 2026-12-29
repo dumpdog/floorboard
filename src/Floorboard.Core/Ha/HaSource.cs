@@ -257,6 +257,7 @@ namespace Floorboard.Core.Ha
                 case "light": kind = "light"; break;
                 case "switch": if (!IsLightSwitch(eid, st)) return null; kind = "light"; break;
                 case "fan": kind = "fan"; break;
+                case "lock": kind = "lock"; break;
                 case "scene": kind = "scene"; break;
                 case "script": if (!_o.IncludeScripts) return null; kind = "scene"; break;
                 case "climate": kind = "thermostat"; break;
@@ -309,6 +310,7 @@ namespace Floorboard.Core.Ha
                         return new Light { Id = id, Name = name, RoomId = RoomOf(eid), On = on, Level = lvl, Online = !unavailable, Dimmable = Domain(eid) == "light" && IsDimmable(st) };
                     }
                 case "fan": return BuildFan(id, eid, st, name, state);
+                case "lock": return BuildLock(id, eid, st, name, state);
                 case "scene": return new Scene { Id = id, Name = name, Type = "", RoomId = RoomOf(eid), Active = false };
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);
@@ -582,6 +584,7 @@ namespace Floorboard.Core.Ha
         private void Refresh(string eid)
         {
             JObject st; int id = _ids.Get("ent:" + eid); string dom = Domain(eid);
+            if (dom == "sensor") { RefreshLocksOfDevice(eid); return; }   // not in the model itself, but a lock shows its battery
             if (!_states.TryGetValue(eid, out st)) { RemoveByDomain(id, dom, eid); return; }
             var e = Build(eid, st);
             if (e == null) { RemoveByDomain(id, dom, eid); return; }
