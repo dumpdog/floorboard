@@ -14,6 +14,11 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 - Fan, preset and swing modes can be changed from the Climate page (slider button on the card) and the thermostat popup, for thermostats that have them.
 - **Fix:** a setpoint outside the thermostat's own limits is now refused by the host.
 
+**Shades, blinds, garage doors and gates** (STATE-BUS 1.19)
+- Home Assistant `cover.*` entities appear in Room controls, on Devices and on the floor plan, with a popup for position, Open / Stop / Close and tilt. A room with two or more shades gets an "All shades" row.
+- Garage doors, gates and doors are guarded: opening needs `security.allowOpenAccess`, a confirmation and the action PIN when one is set; closing needs a confirmation; Stop is always one tap.
+- Floor plan: `shade` and `lock` devices are matched and drawn with their state, and an opening can name a `cover` / `coverEntity`.
+
 **Door locks** (STATE-BUS 1.18)
 - Home Assistant `lock.*` entities show on the Security tab, in room controls, on Devices, and as one line on the phone Home screen (for example "All locked" or "Front Door unlocked").
 - The lock popup locks with one tap. Unlocking is off by default (`security.allowUnlock`), needs a one second hold or a two-step confirmation, and the action PIN when one is set. The panel waits for the lock to report its new state and says so when it does not.

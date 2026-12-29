@@ -1,6 +1,6 @@
 // Doors and windows on the floor plan (floorplan.json openings[], docs/FLOORPLAN.md): geometry, drawing primitives, sensor state, matching and
 // the room an opening sits in. Pure functions, no DOM (except roomPolygons, which parses the SVG text), shared by the panel and the admin editor.
-import type { Alarm, SecuritySensor } from '../protocol';
+import type { Alarm, Cover, SecuritySensor } from '../protocol';
 import { alarmLook } from '../security';
 import { norm } from './match';
 import type { ShapeGeom } from './style';
@@ -206,6 +206,16 @@ export function openingState(o: Pick<Opening, 'sensor' | 'sensorEntity'>, sensor
   if (!isLinked(o)) return 'unlinked';
   if (!sensor || !sensor.online) return 'offline';
   return sensor.on ? (armed ? 'armed-open' : 'open') : 'closed';
+}
+
+/** Is the cover the door itself (a garage door or gate), not a shade hanging in front of a window? */
+export const isDoorCover = (o: Pick<Opening, 'type'>, c: Pick<Cover, 'guarded'>): boolean => c.guarded || o.type === 'door-garage';
+
+/** The state with the linked cover taken in: a garage door or gate that is not closed is open, whatever the sensor says (and the other way round).
+ *  A shade says nothing about its window, so it leaves the state alone. */
+export function openingStateWithCover(o: Pick<Opening, 'type'>, base: OpeningState, c: Pick<Cover, 'guarded' | 'online' | 'state'> | undefined, armed: boolean): OpeningState {
+  if (!c || !isDoorCover(o, c) || !c.online || c.state === 'unknown') return base;
+  return c.state !== 'closed' || base === 'open' || base === 'armed-open' ? (armed ? 'armed-open' : 'open') : 'closed';
 }
 
 export type OpeningMode = 'security' | 'home';

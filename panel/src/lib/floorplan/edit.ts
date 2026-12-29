@@ -54,6 +54,8 @@ export function parseDoc(raw: unknown): FloorPlanDoc {
     const out: Opening = { id: str(x.id), type: x.type as OpeningType, floorId: str(x.floorId) || floors[0].id, x: num(x.x), y: num(x.y), angle: num(x.angle), length: len };
     if (str(x.sensor)) out.sensor = str(x.sensor);
     if (str(x.sensorEntity)) out.sensorEntity = str(x.sensorEntity);
+    if (str(x.cover)) out.cover = str(x.cover);
+    if (str(x.coverEntity)) out.coverEntity = str(x.coverEntity);
     if (str(x.label)) out.label = str(x.label);
     if (x.flip === true) out.flip = true;
     return out;

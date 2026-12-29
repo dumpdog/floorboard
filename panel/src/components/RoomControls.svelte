@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import Dial from './Dial.svelte';
+  import CoverTile from './CoverTile.svelte';
   import FanControl from './FanControl.svelte';
   import LockTile from './LockTile.svelte';
   import GroupNote from './GroupNote.svelte';
@@ -8,8 +9,9 @@
   import MediaRoomCard from './MediaRoomCard.svelte';
   import LightPill from '../popups/LightPill.svelte';
   import { store } from '../lib/store.svelte';
+  import { isGuardedCover } from '../lib/covers';
   import { untrack } from 'svelte';
-  import { avChoices, isAvRoom, preferredMedia, roomFans, roomInUse, roomLights, roomLocks, roomMedia, roomScenes, roomThermostats, showAvChooser } from '../lib/model';
+  import { avChoices, isAvRoom, preferredMedia, roomCovers, roomFans, roomInUse, roomLights, roomLocks, roomMedia, roomScenes, roomThermostats, showAvChooser } from '../lib/model';
   // The controls of one room: media first, then light sliders and scenes, then the thermostat. Wide popups put media in a left column; the tablet side panels show one or both parts.
   let { roomId, part = 'all', stacked = false }: { roomId: number; part?: 'all' | 'left' | 'right'; stacked?: boolean } = $props();
   const d = $derived(store.data);
@@ -19,6 +21,9 @@
   const all = (action: 'lightsOn' | 'lightsOff') => store.runGroup(action, { roomIds: [roomId] });
   const fans = $derived(roomFans(d, roomId));
   const locks = $derived(roomLocks(d, roomId));
+  const covers = $derived(roomCovers(d, roomId));
+  const shades = $derived(covers.filter((c) => !isGuardedCover(c)));   // "All shades" never moves a garage door or gate
+  const allShades = (open: boolean) => { for (const c of shades) if (c.online && (open ? c.canOpen : c.canClose)) void (open ? store.openCover(c.id) : store.closeCover(c.id)); };
   const scenes = $derived(roomScenes(d, roomId));
   const media = $derived(roomMedia(d, roomId));
   const thermos = $derived(roomThermostats(d, roomId));
@@ -55,7 +60,7 @@
   let tsel = $state(0);
   const thermo = $derived(thermos[Math.min(tsel, thermos.length - 1)]);
   // Order of priority: media, then lights and scenes, then climate. In the split tablet layout climate sits under media on the left panel.
-  const hasRight = $derived(lights.length > 0 || fans.length > 0 || locks.length > 0 || scenes.length > 0);
+  const hasRight = $derived(lights.length > 0 || fans.length > 0 || locks.length > 0 || covers.length > 0 || scenes.length > 0);
   const showLeft = $derived(part !== 'right' && (media.length > 0 || (part === 'left' && thermos.length > 0)));
   const showRight = $derived(part !== 'left' && (hasRight || (part === 'all' && thermos.length > 0)));
   const empty = $derived(!hasRight && media.length === 0 && thermos.length === 0);
@@ -98,6 +103,16 @@
       {#if lights.length > 0}<div class="lights">{#each lights as l (l.id)}<LightPill {l} />{/each}</div>{/if}
       {#if fans.length > 0}<div class="fans">{#each fans as f (f.id)}<FanControl fan={f} />{/each}</div>{/if}
       {#if locks.length > 0}<div class="locks">{#each locks as l (l.id)}<LockTile lock={l} />{/each}</div>{/if}
+      {#if covers.length > 0}
+        <div class="covers">
+          {#if shades.length >= 2}
+            <div class="allsh" role="group" aria-label="All shades" data-testid="all-shades"><span>All shades</span>
+              <button class="chip" disabled={!store.online} onclick={() => allShades(true)}>Open</button>
+              <button class="chip" disabled={!store.online} onclick={() => allShades(false)}>Close</button></div>
+          {/if}
+          <div class="ctiles">{#each covers as c (c.id)}<CoverTile cover={c} />{/each}</div>
+        </div>
+      {/if}
       {#if scenes.length > 0}
         <div class="seg scenes">{#each scenes as s (s.id)}<SceneChip {s} />{/each}</div>
       {/if}
@@ -127,6 +142,10 @@
   .alln { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; }
   .fans { display: flex; flex-direction: column; gap: var(--s3); min-width: min(300px, 100%); }
   .locks { display: flex; flex-direction: column; gap: var(--s2); width: 100%; }
+  .covers { display: flex; flex-direction: column; gap: var(--s2); }
+  .allsh { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }
+  .allsh span { flex: 1; min-width: 0; font-size: 15px; }
+  .ctiles { display: flex; flex-wrap: wrap; gap: 8px; }
   .scenes { justify-content: center; }
   /* narrow screens: the columns go under each other and never wider than the screen */
   @media (max-width: 680px) {

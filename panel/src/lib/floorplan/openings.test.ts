@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDoc, serializeDoc } from './edit';
 import {
   agoText, angleFromHandle, anyArmed, clampLength, defaultLength, endpoints, hitRect, matchSensor, motionRoomIds, moveTo, newOpening, normAngle, openingBounds,
-  openingClasses, openingShapes, openingState, openingTransform, parsePoints, placedRooms, pointInPolygon, resizeFromEnd, roomAtPoint, rotateHandle, rotated,
+  openingClasses, openingShapes, openingState, openingStateWithCover, openingTransform, parsePoints, placedRooms, pointInPolygon, resizeFromEnd, roomAtPoint, rotateHandle, rotated,
   shapePolygon, snapAngle, snapAngleSoft, snapToWall, stateWord, unitOf, unplacedSensors, wallAngle, roomPolygons, type RoomPoly,
 } from './openings';
 import type { MatchedRoom, Opening } from './types';
@@ -216,5 +216,24 @@ describe('floorplan.json round trip', () => {
     expect(() => parseDoc({ ...base, openings: [{ id: 'a', type: 'gate', x: 1, y: 2, length: 5 }] })).toThrow(/type/);
     expect(() => parseDoc({ ...base, openings: [{ id: 'a', type: 'window', x: 1, y: 2, length: 0 }] })).toThrow(/length/);
     expect(() => parseDoc({ ...base, openings: [{ type: 'window', x: 1, y: 2, length: 4 }] })).toThrow(/id/);
+  });
+});
+
+describe('openings with a cover', () => {
+  it('cover and coverEntity survive save and load, and older plans stay unchanged', () => {
+    const raw = { version: 1, floors: [{ id: 'g', name: 'G', svg: 'floorplans/g.svg', viewBox: '0 0 10 10' }], rooms: [], devices: [],
+      openings: [op({ type: 'door-garage', cover: 'Test Garage', coverEntity: 'cover.test_garage', sensor: 'Test Contact' }), op({ id: 'o2' })] };
+    const back = parseDoc(JSON.parse(serializeDoc(parseDoc(raw)))); expect(back.openings).toEqual(raw.openings);
+    expect('cover' in back.openings![1]).toBe(false); expect('coverEntity' in back.openings![1]).toBe(false);
+  });
+  it('a garage door is open when the cover or the sensor says so', () => {
+    const g = (state: string, online = true) => ({ guarded: true, online, state }), o = op({ type: 'door-garage' });
+    expect(openingStateWithCover(o, 'unlinked', g('closed'), false)).toBe('closed'); expect(openingStateWithCover(o, 'unlinked', g('opening'), false)).toBe('open');
+    expect(openingStateWithCover(o, 'open', g('closed'), false)).toBe('open'); expect(openingStateWithCover(o, 'closed', g('open'), true)).toBe('armed-open');
+    expect(openingStateWithCover(o, 'closed', g('open', false), false)).toBe('closed'); expect(openingStateWithCover(o, 'unlinked', g('unknown'), false)).toBe('unlinked');
+    expect(openingStateWithCover(o, 'closed', undefined, false)).toBe('closed');
+  });
+  it('an open shade does not make its window look open', () => {
+    expect(openingStateWithCover(op(), 'closed', { guarded: false, online: true, state: 'open' }, true)).toBe('closed');
   });
 });

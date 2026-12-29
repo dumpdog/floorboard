@@ -8,6 +8,7 @@
   import ThermoPopup from './ThermoPopup.svelte';
   import FanPopup from './FanPopup.svelte';
   import LockPopup from './LockPopup.svelte';
+  import CoverPopup from './CoverPopup.svelte';
   import MediaPopup from './MediaPopup.svelte';
   import ScenesPopup from './ScenesPopup.svelte';
   import AlbumsPopup from './AlbumsPopup.svelte';
@@ -77,6 +78,7 @@
           {:else if p.t === 'light'}<LightPopup id={p.id} />
           {:else if p.t === 'fan'}<FanPopup id={p.id} lightId={p.lightId} />
           {:else if p.t === 'lock'}<LockPopup id={p.id} />
+          {:else if p.t === 'cover'}<CoverPopup id={p.id} />
           {:else if p.t === 'thermostat'}<ThermoPopup id={p.id} />
           {:else if p.t === 'media'}<MediaPopup id={p.id} />
           {:else if p.t === 'keypad'}<KeypadPopup alarmId={p.alarmId} action={p.action} mode={p.mode} />

@@ -30,7 +30,7 @@ and a copy in `panel/public/floorplans/` is the panel's fallback when the host i
 | `rooms[].polygon` | alternative to `svgId`: `"x,y x,y ..."` in SVG units (needs `floorId`), drawn by the panel |
 | `rooms[].roomName` | room name in the source; `roomId` is an optional override (wins when that id exists). Optional when `label` is given |
 | `rooms[].label` | display name. A room with a `label` and no `roomName` is a plain labelled room (no source room): no match, no warning, no popover |
-| `devices[].kind` | `light`, `fan`, `media`, `thermostat`, `scene` are matched to the source and work: a light toggles (long-press for its level), a fan opens its popup (together with its light, see `devices[].light`), a media room or thermostat opens its popup, a scene is recalled. `shade` and `lock` are accepted and drawn dim, but nothing is matched to them yet |
+| `devices[].kind` | `light`, `fan`, `shade`, `media`, `thermostat`, `lock`, `scene` are matched to the source and work: a light toggles (long-press for its level), a fan opens its popup (together with its light, see `devices[].light`), a media room or thermostat opens its popup, a scene is recalled. A `shade` (any Home Assistant cover: shade, blind, garage door, gate) shows how far it is closed and opens its popup; a `lock` shows a closed padlock, an open padlock or a warning triangle (jammed) and opens its popup, it never locks or unlocks from the plan |
 | `devices[].name` | name of the light, fan, media room or scene in the source |
 | `devices[].light` | optional, for `kind` `fan`: name of the light shown with the fan in its popup, when that is not the light on the same device (the fan's `lightId`, STATE-BUS v1.17). At most 120 characters |
 | `devices[].room` | optional room name, to tell same-named items apart (scenes such as "All On" exist in several rooms) |
@@ -57,7 +57,7 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | `floors[]` | needs `id` (unique) and `svg` (`floorplans/<name>.svg` or just `<name>.svg`; the name is letters, digits, `_` and `-`, at most 48 characters). `viewBox`, when given, is four numbers. `level` is a whole number from -9 to 99. `short` is 1 to 3 characters |
 | `rooms[]` | needs `roomName` or `label`, and `svgId` or `polygon`. `floorId`, when given, must be a floor |
 | `devices[]` | `kind` is one of `light`, `fan`, `shade`, `media`, `thermostat`, `lock`, `scene`; needs `name` and numeric `x` and `y`; `icon`, when given, matches `^[a-z0-9_-]{1,32}$`; `x2` and `y2` are both numbers or both absent; `points`, when given, is 2 to 32 `[x, y]` pairs of numbers; `light`, when given, is a string of at most 120 characters. `floorId`, when given, must be a floor |
-| `openings[]` | `id` unique and at most 64 characters; `length` greater than 0 and at most 10000; `sensor` and `label` at most 120 characters; `sensorEntity` at most 255 characters and shaped like an entity id (`binary_sensor.front_door`) |
+| `openings[]` | `id` unique and at most 64 characters; `length` greater than 0 and at most 10000; `sensor`, `cover` and `label` at most 120 characters; `sensorEntity` and `coverEntity` at most 255 characters and shaped like an entity id (`binary_sensor.front_door`, `cover.garage_door`) |
 
 ## Doors and windows (openings)
 
@@ -73,6 +73,8 @@ The host validates `floorplan.json` on every save (admin page, panel edit mode, 
 | `length` | width of the opening along the wall, in SVG units, greater than 0. The sample plan (viewBox 1000 wide) uses 60 for an exterior or bifold door (56 for an interior door), 150 for a garage door (2.5 doors), 80 for a window. Editor limits scale with the viewBox width: exterior/interior doors 36 to 120, bifold doors 30 to 160, garage 100 to 320, windows 24 to 400 (per 1000 units) |
 | `sensor` | optional name of the security sensor (door, window, garage_door or opening class), matched case-insensitively like devices |
 | `sensorEntity` | optional entity id (`binary_sensor.front_door`); wins over `sensor` when the host reports entity ids (STATE-BUS v1.10), else the name is used. The admin editor writes both |
+| `cover` | optional name of the cover in this opening (garage door, gate, or the shade of a window), matched case-insensitively. A tap opens its controls. A garage door or gate that is not closed draws the opening as open; a shade is drawn as a bar over its window and does not change the window's state |
+| `coverEntity` | optional entity id (`cover.garage_door`); wins over `cover` when the host reports entity ids (STATE-BUS v1.19) |
 | `label` | optional display name (popover and lists) |
 | `flip` | optional, doors: swing to the other side of the wall |
 

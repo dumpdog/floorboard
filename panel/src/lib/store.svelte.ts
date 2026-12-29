@@ -104,7 +104,7 @@ class Store {
     this.transportLabel = transport.label;
     this.bus = new BusClient(transport, this.data, {
       online: (o) => { this.online = o; if (!o) this.groupLost(); },
-      message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); for (const id of this.lockReq.ids()) { const l = this.data.locks.find((x) => x.id === id); if (l) this.lockReq.onState(id, l.state); } this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
+      message: (msg) => { if (msg.type === 'delta') for (const c of msg.changes) if (c.k === 'alarm' && typeof c.id === 'number') this.secReq.onAlarmChange(c.id); else if (c.k === 'cover' && c.prop === 'state' && typeof c.id === 'number') this.coverReq.onAlarmChange(c.id); for (const id of this.lockReq.ids()) { const l = this.data.locks.find((x) => x.id === id); if (l) this.lockReq.onState(id, l.state); } this.lastMessageAt = Date.now(); this.messages = this.bus?.messages ?? 0; },
       floorplan: (rev) => { this.floorplanRev = rev; this.saves.onRev(rev); this.floorplanListener?.(rev); },
       panelDefaults: (d) => {
         if (d.style !== undefined) ui.setServerStyle(d.style);
@@ -116,6 +116,7 @@ class Store {
       error: (m, reqId) => {
         if (this.secReq.onError(m, reqId)) return;   // arm/disarm failure: the keypad shows it inline
         if (this.lockReq.onError(m, reqId)) return;   // lock/unlock failure: the lock popup shows it
+        if (this.coverReq.onError(m, reqId)) return;   // a refused garage door or gate: the popup shows it inline
         if (this.saves.onError(m, reqId)) return;   // a rejected floor plan save: the editor shows it, the model is fine
         this.logError(m);
         if (this.onGroupError(m, reqId)) return;   // a refused group action: nothing was sent to a device
@@ -205,6 +206,24 @@ class Store {
   setFanPreset(id: number, presetMode: string): void { const f = this.fan(id); if (!f) return; f.presetMode = presetMode; this.send({ cmd: 'fan.preset', id, presetMode }); }
   setFanOscillate(id: number, oscillating: boolean): void { const f = this.fan(id); if (!f) return; f.oscillating = oscillating; this.send({ cmd: 'fan.oscillate', id, oscillating }); }
   setFanDirection(id: number, direction: 'forward' | 'reverse'): void { const f = this.fan(id); if (!f) return; f.direction = direction; this.send({ cmd: 'fan.direction', id, direction }); }
+  // ---- covers (v1.19): nothing is optimistic, the state and position shown are what the cover reports ----
+  private readonly coverReq = new SecurityRequests();
+  /** A guarded cover's command (it carries `confirm`) rejects with the host's message (wrong PIN, opening disabled); a plain one resolves at once. The PIN is sent once and not kept. */
+  private coverSend(id: number, cmd: CommandInput, auth?: { confirm?: boolean; pin?: string }): Promise<void> {
+    this.used(this.data.covers.find((x) => x.id === id));
+    if (!auth?.confirm) { this.send(cmd); return Promise.resolve(); }
+    if (!this.online) return Promise.reject(new Error('Not connected to the host'));
+    const reqId = 'cov' + Date.now().toString(36) + (++this.reqSeq);
+    const done = this.coverReq.begin(reqId, id);
+    this.send({ ...cmd, ...auth, reqId } as CommandInput);
+    return done;
+  }
+  openCover(id: number, auth?: { confirm?: boolean; pin?: string }): Promise<void> { return this.coverSend(id, { cmd: 'cover.open', id }, auth); }
+  closeCover(id: number, auth?: { confirm?: boolean }): Promise<void> { return this.coverSend(id, { cmd: 'cover.close', id }, auth); }
+  stopCover(id: number): void { void this.coverSend(id, { cmd: 'cover.stop', id }); }
+  /** 0 (closed) to 100 (open). Call it on release, not during a drag: every call moves a motor. */
+  setCoverPosition(id: number, position: number, auth?: { confirm?: boolean; pin?: string }): Promise<void> { return this.coverSend(id, { cmd: 'cover.position', id, position }, auth); }
+  setCoverTilt(id: number, tilt: number): void { void this.coverSend(id, { cmd: 'cover.tilt', id, tilt }); }
   /** Setpoint press: optimistic local value, rate limited, final value always sent. The driver may clamp or move the other setpoint (deadband): the next delta shows the truth. */
   setThermostatSetpoint(id: number, which: 'single' | 'heat' | 'cool', value: number, final = true): void {
     const t = this.data.thermostats.find((x) => x.id === id); if (!t) return;

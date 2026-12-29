@@ -91,6 +91,8 @@ namespace Floorboard.Core.Bus
                             await g.FanDirectionAsync(f.Id, dir, ct).ConfigureAwait(false); break;
                         }
                     case "lock.lock": case "lock.unlock": await DispatchLockAsync(r.Cmd, o, clientKey, ct).ConfigureAwait(false); break;
+                    case "cover.open": case "cover.close": case "cover.stop": case "cover.position": case "cover.tilt":
+                        await DispatchCoverAsync(r.Cmd, o, clientKey, ct).ConfigureAwait(false); break;
                     case "scene.recall":
                         {
                             int id = Id(o); var sc = _engine.Model.Scenes.FirstOrDefault(s => s.Id == id);

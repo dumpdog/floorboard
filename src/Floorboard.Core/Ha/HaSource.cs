@@ -258,6 +258,7 @@ namespace Floorboard.Core.Ha
                 case "switch": if (!IsLightSwitch(eid, st)) return null; kind = "light"; break;
                 case "fan": kind = "fan"; break;
                 case "lock": kind = "lock"; break;
+                case "cover": kind = "cover"; break;
                 case "scene": kind = "scene"; break;
                 case "script": case "button": case "input_button": if (!IsActionExposed(eid)) return null; kind = "scene"; break;
                 case "climate": kind = "thermostat"; break;
@@ -311,6 +312,7 @@ namespace Floorboard.Core.Ha
                     }
                 case "fan": return BuildFan(id, eid, st, name, state);
                 case "lock": return BuildLock(id, eid, st, name, state);
+                case "cover": return BuildCover(id, eid, st, name, state);
                 case "scene": return BuildAction(id, eid, st, name, state);
                 case "thermostat": return BuildThermostat(id, eid, st, name, state);
                 case "media": return BuildMedia(id, eid, st, name, state);

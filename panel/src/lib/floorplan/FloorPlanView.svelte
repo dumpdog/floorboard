@@ -4,7 +4,9 @@
   import { fanLight, roomLights, roomMedia, roomThermostats, type ModelData } from '../model';
   import { isStripDevice, stripPoints } from './edit';
   import type { FloorplanTempMode } from '../ui.svelte';
-  import { chipWidth, lightGlow, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
+  import { coverClosedness, coverIcon, isCoverOpen } from '../covers';
+  import { matchCover } from './match';
+  import { chipWidth, lightGlow, lockLook, mediaIndicator, roomLevel, shapeGeom, type ShapeGeom } from './style';
   import { fmtTemp } from '../model';
   import { clampView, contentToSvg, dist, HOME, mid, panBy, pinch, toContent, zoomAt, parseViewBox, type Pt, type View } from './panzoom';
   import { classifySwipe, swipeCandidate, swipeFollow, SWIPE, type Dir } from './floors';
@@ -37,13 +39,15 @@
     openingMode?: OpeningMode;
     /** a tap on a door or window (Security view only): the index in openings[] and the screen position of the tap */
     onopening?: (index: number, at: { x: number; y: number }) => void;
+    /** a tap on an opening that has a live cover (garage door, gate, shade): the cover's id. Other openings stay inert unless `onopening` is set */
+    oncover?: (id: number) => void;
     /** rooms (ids) where a motion sensor is detecting something: tinted */
     motionRooms?: ReadonlySet<number>;
     /** the room whose controls a side panel shows: outlined in the accent colour */
     highlightRoom?: number | null;
   }
   let { floor, svgText, data, rooms, devices, interactive = true, editing = false, selectedShape = null, selectedDevice = null,
-    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, motionRooms, highlightRoom = null, onmovepoint, tempMode = 'icons' }: Props = $props();
+    onroom, ondevice, onlong, onmove, onempty, onswipe, canGo = { up: false, down: false }, openings = [], openingMode = 'home', onopening, oncover, motionRooms, highlightRoom = null, onmovepoint, tempMode = 'icons' }: Props = $props();
 
   let vp: HTMLDivElement;
   let planEl: HTMLDivElement;
@@ -210,6 +214,8 @@
     if (hold) return;
     const oi = openOf(t);
     if (oi !== null) {
+      const cid = coverAt(oi);
+      if (cid !== null) { e.preventDefault(); oncover?.(cid); return; }
       if (!onopening) return;
       e.preventDefault();
       const b = t.getBoundingClientRect();
@@ -239,6 +245,8 @@
     const el = (t as Element | null)?.closest?.('[data-opening]');
     return el ? Number(el.getAttribute('data-opening')) : null;
   };
+  /** The cover an opening opens on a tap, or null. */
+  const coverAt = (index: number): number | null => (oncover && !editing && openings[index] ? matchCover(openings[index], data.covers)?.id ?? null : null);
   function clearLong() { if (longTimer) { clearTimeout(longTimer); longTimer = null; } }
 
   function down(e: PointerEvent) {
@@ -330,8 +338,9 @@
     if (now - lastTap.t < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { lastTap.t = 0; reset(); onempty?.(); return; }
     lastTap = { x: t.x, y: t.y, t: now };
     if (t.dev !== null) { ondevice?.(t.dev); return; }
-    const oi = onopening ? openOf(t.target) : null;
-    if (oi !== null) { onopening?.(oi, { x: e.clientX, y: e.clientY }); return; }
+    const oi = openOf(t.target), cid = oi === null ? null : coverAt(oi);
+    if (cid !== null) { oncover?.(cid); return; }
+    if (oi !== null && onopening) { onopening(oi, { x: e.clientX, y: e.clientY }); return; }
     // room: nearest element with an id inside the plan
     let el: Element | null = t.target;
     while (el && el !== planEl && el !== vp) {
@@ -398,7 +407,7 @@
       {#each motionGlows as g (g.key)}
         <svelte:element this={g.geom.tag} class="glow-motion" {...g.geom.attrs} />
       {/each}
-      <OpeningsLayer items={floorOpenings} {data} mode={openingMode} interactive={!!onopening} {unit} />
+      <OpeningsLayer items={floorOpenings} {data} mode={openingMode} interactive={!!onopening} coverTap={interactive && !editing && !!oncover} {unit} />
       {#each badges as b (b.key)}
         <g class="badge" transform="translate({b.x} {b.y}) scale({counter})">
           <circle r="14" class="badge-bg" />
@@ -443,6 +452,8 @@
         {@const med = k === 'media' && d.id !== null ? data.media.find((m) => m.id === d.id) : undefined}
         {@const mi = mediaIndicator(med, data.players)}
         {@const th = k === 'thermostat' && d.id !== null ? data.thermostats.find((t) => t.id === d.id) : undefined}
+        {@const cover = k === 'shade' && d.id !== null ? data.covers.find((c) => c.id === d.id) : undefined}
+        {@const lock = k === 'lock' && d.id !== null ? data.locks.find((l) => l.id === d.id) : undefined}
         {@const scene = k === 'scene' && d.id !== null ? data.scenes.find((s) => s.id === d.id) : undefined}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (role="button" whenever it has a tabindex) -->
         <g class="dev" class:missing={d.id === null} class:picked={editing && selectedDevice === d.index} data-dev={d.index}
@@ -471,7 +482,16 @@
               <g class="ic" class:on={mi !== 'off'} transform="scale({icScale}) translate(-12 -12)"><path d="M4 9v6h4l5 4V5L8 9H4zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11" /></g>
               {#if mi === 'playing'}<circle class="playing" cx="15" cy="-15" r="6" />{/if}
             {:else if k === 'lock'}
-              <g class="ic" transform="scale({icScale}) translate(-12 -12)"><path d="M6 11h12v9H6zM8 11V8a4 4 0 018 0v3" /></g>
+              <!-- the shape tells the state, not only the colour: closed shackle, shackle swung open, warning triangle, question mark -->
+              {@const look = lockLook(lock)}
+              <g class="ic lock-{look}" data-lock={look} transform="scale({icScale}) translate(-12 -12)">
+                {#if look === 'jammed'}<path d="M12 3l10 18H2L12 3zM12 10v5M12 18h.01" />
+                {:else}
+                  <path d="M6 11h12v9H6z" />
+                  <path d={look === 'unlocked' ? 'M15 11V7a4 4 0 018 0v2' : 'M8 11V8a4 4 0 018 0v3'} />
+                  {#if look === 'locked'}<path d="M12 14.5v2.5" />{:else if look === 'unknown'}<path d="M10.8 14.2a1.3 1.3 0 112 1.1c-.5.3-.8.6-.8 1M12 18.2h.01" />{/if}
+                {/if}
+              </g>
             {:else if k === 'thermostat'}
               <g class="ic" transform="scale({icScale}) translate(-12 -12)"><path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z" /></g>
               {#if th}
@@ -480,7 +500,22 @@
                 <text class="tbadge-t" y={12 * icScale + 21} text-anchor="middle">{fmtTemp(th.currentTemp, th.units)}</text>
               {/if}
             {:else}
-              <g class="ic" transform="scale({icScale}) translate(-12 -12)"><path d="M4 4h16M6 4v10h12V4M12 14v6M10 20h4" /></g>
+              <!-- shade, garage door or gate: the filled part is what it covers now -->
+              {@const garage = !!cover && coverIcon(cover) !== 'shade'}
+              {@const closed = cover ? coverClosedness(cover) : null}
+              <g class="ic" class:on={!!cover && isCoverOpen(cover)} data-cover-icon={garage ? 'garage' : 'shade'} data-closed={closed} transform="scale({icScale}) translate(-12 -12)">
+                {#if garage}
+                  <path d="M3 21V10l9-6 9 6v11M6 21v-9h12v9" />
+                  {#if closed}<rect class="cov" x="6" y="12" width="12" height={9 * closed} /><path d="M6 {12 + 9 * closed}h12" />{/if}
+                {:else}
+                  <path d="M3 4h18M5 4v16h14V4" />
+                  {#if closed}<rect class="cov" x="5" y="4" width="14" height={16 * closed} /><path d="M5 {4 + 16 * closed}h14" />{/if}
+                {/if}
+              </g>
+              {#if cover?.online && cover.position !== null}
+                <rect class="lvl" x="-16" y={12 * icScale + 4} width="32" height="5" rx="2.5" />
+                <rect class="lvl-on" x="-16" y={12 * icScale + 4} width={32 * cover.position / 100} height="5" rx="2.5" />
+              {/if}
             {/if}
           {/if}
         </g>
@@ -558,6 +593,12 @@
   .ic { fill: none; stroke: var(--fp-ic); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .ic.lit { stroke: var(--fp-glow); }
   .ic.on { stroke: var(--glow); }
+  .ic.lock-jammed { stroke: var(--danger); }
+  .ic.lock-unlocked { stroke: var(--warn); }
+  .ic .cov { fill: var(--fp-ic); fill-opacity: .55; stroke: none; }
+  .ic.on .cov { fill: var(--glow); }
+  .lvl { fill: var(--fp-off-line); pointer-events: none; }
+  .lvl-on { fill: var(--glow); pointer-events: none; }
   .fan-ic .pivot { stroke: none; }
   .blades.spin { transform-box: fill-box; transform-origin: center; animation: fan-spin 2.4s linear infinite; }
   @keyframes fan-spin { to { transform: rotate(360deg); } }
