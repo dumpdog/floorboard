@@ -315,6 +315,19 @@ html[data-fold="vertical"] .stage-row.folded > .sp { grid-column: 3; grid-row: 1
 html[data-fold="horizontal"] .stage-row.folded { display: grid; grid-template-rows: var(--f1) var(--fg) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 html[data-fold="horizontal"] .stage-row.folded > .content { grid-row: 1; grid-column: 1; }
 html[data-fold="horizontal"] .stage-row.folded > .sp { grid-row: 3; grid-column: 1; }
+/* Pages without the plan put their parts in .fold2 > .fpane (use:foldBox on .fold2). Flat, the wrappers are not there for the layout; with a fold each pane fills one
+   page and scrolls on its own, so nothing crosses the fold. The panes take over the top and bottom padding of the page: content scrolls to its edges. */
+.fold2, .fpane { display: contents; }
+html[data-fold] .content:has(> .fold2) { overflow: hidden; }
+html[data-fold] .fold2 { --pt: calc(var(--ct) + var(--bt)); --pb: calc(var(--cb) + var(--bb)); display: grid; flex: 1; min-height: 0; margin: calc(-1 * var(--pt)) 0 calc(-1 * var(--pb)); }
+html[data-fold="vertical"] .fold2 { grid-template-columns: var(--f1) var(--fg) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+html[data-fold="horizontal"] .fold2 { grid-template-rows: var(--f1) var(--fg) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+/* the 4 px at the sides are room for focus rings */
+html[data-fold] .fpane { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; min-height: 0; margin: 0 -4px; padding: var(--pt) 4px var(--pb); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+html[data-fold] .fpane > * { flex: none; }
+html[data-fold="vertical"] .fpane + .fpane { grid-column: 3; }
+html[data-fold="horizontal"] .fpane:first-child { padding-bottom: 4px; }
+html[data-fold="horizontal"] .fpane + .fpane { grid-row: 3; padding-top: 4px; }
 
 /* ---------- tablet, "Top bar" and "Bottom bar" layouts (lib/layout.ts): no sidebar; the navigation is a bar, the plan sits between two side panels ---------- */
 .app.bars { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); --panel-w: 330px; --edge-w: 20px; }

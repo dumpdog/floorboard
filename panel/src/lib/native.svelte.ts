@@ -92,7 +92,7 @@ export const native = new Native();
 
 function scrollToTop(): void {
   if (typeof document === 'undefined') return;
-  for (const el of document.querySelectorAll<HTMLElement>('.content, .blist, .mp.stack')) el.scrollTo({ top: 0, behavior: ui.lowPower ? 'auto' : 'smooth' });
+  for (const el of document.querySelectorAll<HTMLElement>('.content, .fpane, .blist, .mp.stack')) el.scrollTo({ top: 0, behavior: ui.lowPower ? 'auto' : 'smooth' });
 }
 
 /** Sends tabs, toolbar, modal and theme to the app on start and whenever they change (deduplicated). Call once, after the stores are started. */

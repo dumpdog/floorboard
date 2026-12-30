@@ -5,12 +5,13 @@
   import Tile from '../components/Tile.svelte';
   import SwitchTile from '../components/SwitchTile.svelte';
   import LockTile from '../components/LockTile.svelte';
+  import { native, foldBox } from '../lib/native.svelte';
   import { store } from '../lib/store.svelte';
   import { actionState } from '../lib/actions';
   import { ui } from '../lib/ui.svelte';
   import { favourites } from '../lib/favourites.svelte';
   import { fanStateText, fmtTemp, modeLabel, sourceName } from '../lib/model';
-  import { DEVICES_FILTER_KEY, availableFilters, deviceSections, resolveDeviceFilter, type DeviceFilter } from '../lib/devices-filter';
+  import { DEVICES_FILTER_KEY, availableFilters, deviceSections, resolveDeviceFilter, type DeviceFilter, type DeviceSection } from '../lib/devices-filter';
 
   const d = $derived(store.data);
   const filters = $derived(availableFilters(d));
@@ -18,6 +19,15 @@
   try { stored = localStorage.getItem(DEVICES_FILTER_KEY); } catch { /* storage may be blocked */ }
   const filter = $derived(resolveDeviceFilter(store.route.type, stored, filters));
   const sections = $derived(deviceSections(d, filter));
+  /** With a fold the rooms are split over its two pages, in order and about equally long; without one they are one list. */
+  const pages = $derived(native.axis ? halves(sections) : [sections]);
+  function halves(all: DeviceSection[]): DeviceSection[][] {
+    const size = all.map((s) => 1 + Math.ceil((s.count - s.switches.length) / 3) * 2 + s.switches.length);   // in half tiles: the room name, rows of three tiles, switch rows
+    const total = size.reduce((a, b) => a + b, 0);
+    let cut = 0, sum = 0;
+    while (cut < all.length && (cut === 0 || sum + size[cut] / 2 <= total / 2)) sum += size[cut++];
+    return [all.slice(0, cut), all.slice(cut)];
+  }
   /** Remembers the choice and puts it in the address (without a history entry per tap), where it would otherwise lose to an older `?type=`. */
   function pick(f: DeviceFilter) {
     stored = f;
@@ -40,7 +50,10 @@
 {:else if sections.length === 0}
   <div class="card empty">Nothing in the home system yet.</div>
 {:else}
-  {#if filters.length > 1}
+  <div class="fold2" use:foldBox={{ fold: native.fold }}>
+  {#each pages as list, i (i)}
+  <div class="fpane">
+  {#if i === 0 && filters.length > 1}
     <div class="filters" role="group" aria-label="Show devices" data-testid="devices-filter">
       {#each filters as f (f.id)}
         <button class="chip" class:active={filter === f.id} aria-pressed={filter === f.id} aria-label="{f.label}, {f.count}" data-filter={f.id} use:reveal={filter === f.id} onclick={() => pick(f.id)}>
@@ -50,7 +63,7 @@
     </div>
   {/if}
   <div class="secs">
-    {#each sections as s (s.room.id)}
+    {#each list as s (s.room.id)}
       <section class="sec" aria-label={s.room.name}>
         <button class="sh" onclick={() => ui.open({ t: 'room', roomId: s.room.id })} aria-label="{s.room.name} room">{s.room.name}<Icon name="chevron" size="sm" /></button>
         {#if s.count > s.switches.length}<div class="grid" style="--n: {Math.min(s.count - s.switches.length, 5)}">
@@ -76,15 +89,18 @@
       </section>
     {/each}
   </div>
+  </div>
+  {/each}
+  </div>
 {/if}
 
 <style>
-  /* chips wrap where there is room; on phones they are one row that scrolls sideways */
+  /* chips wrap where there is room; on phones and on one page of a fold they are one row that scrolls sideways */
   .filters { flex: none; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
   .filters .chip { flex: none; padding: 0 14px; }
   .ct { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  :global(html[data-form^="phone"]) .filters { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 2px; scroll-padding: 2px; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
-  :global(html[data-form^="phone"]) .filters::-webkit-scrollbar { display: none; }
+  :global(:is(html[data-form^="phone"], html[data-fold])) .filters { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 2px; scroll-padding: 2px; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  :global(:is(html[data-form^="phone"], html[data-fold])) .filters::-webkit-scrollbar { display: none; }
   .filters .chip { scroll-snap-align: start; }
   /* flex: none: in the column flex of .content the sections must not be shrunk to the viewport (Safari then lets rows overlap) */
   .secs { flex: none; display: flex; flex-wrap: wrap; gap: 28px 44px; align-items: flex-start; }
@@ -92,7 +108,10 @@
   .sh { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px 0 0; border: 0; background: none; color: var(--ink); font-size: 17px; font-weight: 500; cursor: pointer; }
   .sh :global(.icon) { opacity: .5; }
   .sec { min-width: 0; }
+  :global(html[data-fold]) .secs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 20px; }
   .grid { display: grid; gap: 8px; grid-template-columns: repeat(var(--n), 104px); }
+  :global(html[data-fold]) .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  :global(html[data-fold]) .grid > :global(.tile) { width: 100%; }
   /* switches are rows two tiles wide */
   .sws { display: flex; flex-wrap: wrap; gap: 8px; max-width: min(552px, 100%); }
   .sws > :global(.sw) { flex: 1 1 216px; max-width: 328px; }

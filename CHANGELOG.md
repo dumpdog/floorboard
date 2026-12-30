@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Fold: every page keeps clear of it** (panel only)
+- With an iPhone Duo bent like a book or a laptop, Devices, Security, Status and Climate are split over the two pages, and each page scrolls on its own: no button sits on the fold or scrolls across it. Flat displays, phones and tablets look the same as before.
+
 **Active scenes** (STATE-BUS 1.27)
 - A scene is highlighted while its lights and devices are as the scene sets them, and the highlight follows live. This works for scenes made in Home Assistant's scene editor and needs the token of an administrator; there is nothing to set up.
 - Other scenes in the Scenes popup and the room controls show when they last ran, such as `2h ago`.
