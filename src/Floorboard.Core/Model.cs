@@ -104,10 +104,12 @@ namespace Floorboard.Core
         public string Name = ""; public string Type = ""; public int RoomId; public bool Active;
         /// <summary>STATE-BUS v1.21: true when recalling requires explicit confirmation; Running is true while a script is executing.</summary>
         public bool Confirm; public bool Running;
+        /// <summary>STATE-BUS v1.27: epoch ms when the scene was last activated, 0 when unknown.</summary>
+        public long LastTriggered;
         public override string Kind { get { return "scene"; } }
         public override IDictionary<string, object> Props()
         {
-            return new Dictionary<string, object> { { "name", Name }, { "type", Type }, { "roomId", RoomId }, { "active", Active }, { "confirm", Confirm }, { "running", Running } };
+            return new Dictionary<string, object> { { "name", Name }, { "type", Type }, { "roomId", RoomId }, { "active", Active }, { "confirm", Confirm }, { "running", Running }, { "lastTriggered", LastTriggered } };
         }
     }
 

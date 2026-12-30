@@ -27,7 +27,8 @@ const colorOf = new Map();   // what a light goes back to when it is switched on
 for (const [name, c] of [['Under Cabinet', { kelvin: 2700, hs: [28.4, 65.2] }], ['Bedside Left', { hs: [255, 85] }]]) {
   const l = lights.find((x) => x.name === name); Object.assign(l, colorProps, l.on ? c : {}); colorOf.set(l.id, { kelvin: null, hs: null, effect: '', ...c });
 }
-const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0 }));
+const scenes = [['Movie Night', 'Living Room'], ['Bright', 'Living Room'], ['Cooking', 'Kitchen'], ['Focus', 'Office'], ['Goodnight', 'Bedroom']].map(([name, room], i) => ({ id: 300 + i, name, roomId: roomId(room), type: 'scene', active: i === 0, lastTriggered: Date.now() - [25 * 60000, 0, 3 * 3600000, 0, 0][i] }));
+for (const s of scenes) if (!['Movie Night', 'Cooking'].includes(s.name)) s.lastTriggered = 0;   // v1.27: never used
 // quick actions (v1.21): a script that asks for confirmation and runs for 4 s, and a button; both without a room
 scenes.push({ id: 320, name: 'Close Up The House', roomId: 0, type: 'script', active: false, confirm: true, running: false }, { id: 321, name: 'Doorbell Chime', roomId: 0, type: 'button', active: false, confirm: false, running: false });
 const srcs = [{ id: 1, name: 'Living Room Plexamp', playerId: 'plex-1' }, { id: 2, name: 'Radio' }];
@@ -115,6 +116,13 @@ function setLight(id, on, level) {
   const color = !colorOf.has(id) ? {} : on ? colorOf.get(id) : { kelvin: null, hs: null, effect: '' };
   Object.assign(l, color);
   broadcast({ v: 1, type: 'delta', seq: ++seq, changes: Object.entries({ on: l.on, level: l.level, ...color }).map(([prop, value]) => ({ k: 'light', id, prop, value })) });
+  syncMovieNight();
+}
+// v1.27: "Movie Night" is Living Room Lights at 80 %, so it is active while they are (5 % tolerance, like the host)
+const movieNight = scenes.find((s) => s.name === 'Movie Night'), movieLight = lights.find((l) => l.name === 'Living Room Lights');
+function syncMovieNight() {
+  const active = movieLight.on && Math.abs(movieLight.level - 0.8) <= 0.05; if (active === movieNight.active) return;
+  movieNight.active = active; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [{ k: 'scene', id: movieNight.id, prop: 'active', value: active }] });
 }
 // light.color (v1.23): exactly one of kelvin, hs, effect; switches the light on, like Home Assistant
 function setLightColor(sock, c) {
@@ -150,6 +158,7 @@ function groupRun(sock, c) {
   const [k, targets, props] = plan, failed = targets.filter((x) => x.name === process.env.FB_MOCK_FAIL).map((x) => ({ k, id: x.id, name: x.name }));
   const changes = targets.filter((x) => !failed.some((f) => f.id === x.id)).flatMap((x) => set(k, x, props(x)));
   if (changes.length > 0) broadcast({ v: 1, type: 'delta', seq: ++seq, changes });
+  syncMovieNight();
   wsSend(sock, frame({ v: 1, type: 'groupResult', reqId: c.reqId, total: targets.length, ok: targets.length - failed.length, failed }));
 }
 const TV_KEYS = ('DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT DPAD_CENTER BACK HOME MEDIA_PLAY_PAUSE VOLUME_UP VOLUME_DOWN MUTE POWER MENU INFO CHANNEL_UP CHANNEL_DOWN '
@@ -198,7 +207,12 @@ function onText(sock, text) {
     to('arming'); setTimeout(() => { if (al.state === 'arming') to('armed_' + c.mode); }, 5000); return;
   }
   if (c.cmd === 'group.run') return groupRun(sock, c);
-  if (c.cmd === 'scene.recall') { scenes.forEach((s) => { s.active = s.id === c.id; broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', s.id, 'active', s.active)] }); }); return; }
+  if (c.cmd === 'scene.recall') {
+    if (c.id === movieNight.id) setLight(movieLight.id, true, 0.8);
+    const used = scenes.find((x) => x.id === c.id); used.lastTriggered = Date.now();
+    scenes.forEach((x) => { x.active = x === used; });
+    return broadcast({ v: 1, type: 'delta', seq: ++seq, changes: [ch('scene', used.id, 'lastTriggered', used.lastTriggered), ...scenes.map((x) => ch('scene', x.id, 'active', x.active))] });
+  }
   if (c.cmd === 'player.transport') { const p = players.find((x) => x.id === c.player) ?? players[0]; p.state = c.action === 'pause' ? 'paused' : c.action === 'playPause' ? (p.state === 'playing' ? 'paused' : 'playing') : c.action === 'stop' ? 'stopped' : 'playing'; broadcast({ v: 1, type: 'delta', changes: [ch('player', p.id, 'state', p.state)] }); return; }
   if (c.cmd === 'player.audio') {   // the checks of the host's HaSpeakerAudio.cs
     const p = players.find((x) => x.id === c.player), s = p?.audio?.find((x) => x.key === c.key);

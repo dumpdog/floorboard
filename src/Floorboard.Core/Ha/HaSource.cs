@@ -94,7 +94,7 @@ namespace Floorboard.Core.Ha
                         var reader = conn.ReadLoopAsync(ct);
                         foreach (var et in new[] { "state_changed", "entity_registry_updated", "device_registry_updated", "area_registry_updated" })
                             await conn.CallAsync(new JObject { ["type"] = "subscribe_events", ["event_type"] = et }, ct).ConfigureAwait(false);
-                        lock (_gate) { _forecastSubs.Clear(); _daily.Clear(); _hourly.Clear(); }
+                        lock (_gate) { _forecastSubs.Clear(); _daily.Clear(); _hourly.Clear(); _sceneConfigForbidden = false; }
                         await LoadAsync(conn, ct).ConfigureAwait(false);
                         reached = true; IsUp = true; LastError = "";
                         _log("INFO ha connected: " + _model.Rooms.Count + " rooms, " + _model.Lights.Count + " lights, " + _model.Fans.Count + " fans, " + _model.Switches.Count + " switches, " + _model.Scenes.Count + " scenes, " + _model.Thermostats.Count + " thermostats, " + _model.Media.Count + " media rooms, " + _model.Cameras.Count + " cameras, " + _model.Alarms.Count + " alarms, " + _model.Sensors.Count + " sensors");
@@ -121,6 +121,7 @@ namespace Floorboard.Core.Ha
             JToken cfg = null; try { cfg = await c.CallAsync(new JObject { ["type"] = "get_config" }, ct).ConfigureAwait(false); } catch (FloorboardException) { }
             Apply(states as JArray, areas as JArray, devs as JArray, ents as JArray, cfg as JObject);
             await SubscribeForecastsAsync(c, ct).ConfigureAwait(false);
+            var _ = Task.Run(() => FetchSceneConfigsAsync(ct));   // not awaited: Home Assistant can take long over many scenes, and the home works without it
         }
 
         /// <summary>Subscribes (once per connection) to the daily and hourly forecast of every exposed weather entity that supports them. A failure only means no forecast for that entity.</summary>
@@ -581,6 +582,7 @@ namespace Floorboard.Core.Ha
         /// <summary>One entity changed: upsert or remove it. Caller holds the lock.</summary>
         private void Refresh(string eid)
         {
+            RefreshDependentScenes(eid);
             JObject st; int id = _ids.Get("ent:" + eid); string dom = Domain(eid);
             if (dom == "sensor") { RefreshLocksOfDevice(eid); return; }   // not in the model itself, but a lock shows its battery
             if (dom == "binary_sensor") RefreshCamerasOfDevice(eid);        // detections of a camera, also from sensors that are not in the model

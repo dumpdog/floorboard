@@ -21,6 +21,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Security tab: alarm, cameras, sensors | Shows live data, distinct non-colour-only alarm shapes & VoiceOver/screen-reader state names. Arming and disarming not yet tested on a real alarm |
 | Door locks (`lock.*`, STATE-BUS 1.18) | Built and tested on the mock host: Security, room, Devices and phone Home; hold or two-step unlock, off by default. Not yet tested on a real lock |
 | Camera detections, zoom and full screen; door locks on the plan (STATE-BUS 1.26) | Built and tested on the mock host and scripted Home Assistant sessions. Not yet tried on a real camera or lock |
+| Active scenes and when a scene last ran (STATE-BUS 1.27) | Built and tested on the mock host and scripted Home Assistant sessions. Not yet tried on a real home |
 | Doors and windows on the plan | Built with interior/exterior/bifold/garage/window types, keyboard placement (**Add at center** + X/Y fields), and live sensor states; tested on mock and real servers |
 | Admin page & 6-step Setup Wizard | Working (`/admin/#/setup/1..6`, live theme sync, overwrite/revert confirmations, honest error + Retry states, dirty-state warnings, 401 edit preservation, `<form>` submit). Restoring `.bak` backups, the Switches card and links into Home Assistant are built and tested, not yet tried on a real home |
 | Home-screen install (web app) | Built (`user-scalable=no` removed for browser zoom), not checked on a real iPhone or iPad |
@@ -46,13 +47,13 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 15. Light colour (STATE-BUS 1.23) on real lights: white temperature, colour and an effect on one light, and the tint on the plan. Only seen on the mock host so far.
 16. TV remote, volume routing and speaker sound settings (STATE-BUS 1.24) on a real Shield and Sonos: the new keys (mute, captions, channel), one small bass change and back, and that Sonos app changes show up in the Sound popup. Tested on the mock host and scripted Home Assistant sessions only.
 17. Camera detections (STATE-BUS 1.26) on real UniFi Protect cameras: the types found, the names of several streams of one camera, and full screen inside the iPhone and Android apps.
-18. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
+18. Active scenes (STATE-BUS 1.27) on a real home: with an administrator token, that a scene made in the scene editor lights up after it ran and goes out when one of its lights changes, and that real lights land within the tolerances.
+19. Real-device performance profiling (wall tablets, iPhone Duo, Android WebView) — never profiled on hardware yet; watch Glass backdrop-filter stack and floor-plan SVG glow filters.
 
 ## Next: to build
 
-1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
-2. **Fold, remaining pages.** Bent like a book, some buttons on Devices, Security and Status sit on the fold (Home, Media, Climate and popups avoid it). Bent like a laptop, Climate, Devices, Security and Status scroll across it. Listed as `KNOWN` in `panel/tools/duo-check/layout.mjs`.
-3. **New Android APK release (`floorboard-alpha-0.1.1+`)**, shipping the Android 17 `ACCESS_LOCAL_NETWORK` permission flow, 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `allowNavigation` tightening.
+1. **Fold, remaining pages.** Bent like a book, some buttons on Devices, Security and Status sit on the fold (Home, Media, Climate and popups avoid it). Bent like a laptop, Climate, Devices, Security and Status scroll across it. Listed as `KNOWN` in `panel/tools/duo-check/layout.mjs`.
+2. **New Android APK release (`floorboard-alpha-0.1.1+`)**, shipping the Android 17 `ACCESS_LOCAL_NETWORK` permission flow, 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `allowNavigation` tightening.
 
 ## Ideas, not decided
 

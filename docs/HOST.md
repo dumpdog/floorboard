@@ -140,7 +140,7 @@ The host reads states and the area, device and entity registries over the WebSoc
 | `fan.*` | fan | power, speed (`percentage` / `percentage_step`), optional preset modes, oscillation and direction; auto-links `lightId` to a mapped `light.*` on the same Home Assistant device |
 | `lock.*` | lock | state, lock and (only with `security.allowUnlock`) unlock, code format, who changed it, battery from `battery_level` or a battery sensor on the same device |
 | `cover.*` | cover | open, close, stop, position and tilt as the entity supports them. Garage doors, gates and doors (device class) ask for confirmation, and open only when `security.allowOpenAccess` is on |
-| `scene.*` | scene | recalled with `scene.turn_on`. Scenes are never shown as active |
+| `scene.*` | scene | recalled with `scene.turn_on`. Shown as active while its devices are as the scene sets them, for scenes made in the scene editor: see below |
 | `script.*`, `button.*`, `input_button.*` | scene | only those matched by `ha.actions`; started with `script.turn_on`, pressed with `button.press` / `input_button.press`. A running script shows a spinner |
 | `switch.*`, `input_boolean.*` | switch | only those matched by `ha.switches`; a light-like `switch.*` is a light instead |
 | `climate.*` | thermostat | a heat/cool pair when `target_temp_low` and `target_temp_high` exist, else one setpoint. Units come from the Home Assistant unit system; step from `target_temp_step`, else 1 (F) or 0.5 (C). Also `hvac_action`, `current_humidity` (0 % counts as unknown), fan / preset / swing modes (names without a letter or digit are dropped) and `min_temp` / `max_temp` |
@@ -154,6 +154,7 @@ The host reads states and the area, device and entity registries over the WebSoc
 - Entities that are disabled or hidden in the entity registry, or that match `ha.exclude`, are skipped.
 - **Names**: the entity registry name if one is set, else the friendly name, else the entity id. Floor plan rooms and devices link to these names ([FLOORPLAN.md](FLOORPLAN.md)).
 - **Rooms**: the area of the entity, else the area of its device. Only areas that hold at least one mapped entity become rooms. Lights, scenes, thermostats, cameras, alarms and sensors without an area are put in a room called **Unassigned**.
+- **Active scenes**: Home Assistant does not say whether a scene is active, so the host reads what each scene sets (`GET /api/config/scene/config/<id>`) and compares it with the current states ([tolerances](STATE-BUS.md)). This needs a token of an **administrator**; without one the log says so once and no scene shows as active. Scenes written in YAML without an `id` or made by an integration are never active; they still show when they last ran. The contents are read on connect and after a registry change, so after editing an existing scene it can take a reconnect (or a host restart) until the new contents count.
 - Ids are hashes of the entity or area id, so they survive restarts.
 
 ## Docker

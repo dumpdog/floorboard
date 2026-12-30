@@ -22,7 +22,7 @@ namespace Floorboard.Core.Ha
             string dom = Domain(eid);
             return new Scene
             {
-                Id = id, Name = name, Type = dom == "scene" ? "scene" : dom == "script" ? "script" : "button", RoomId = RoomOf(eid), Active = false,
+                Id = id, Name = name, Type = dom == "scene" ? "scene" : dom == "script" ? "script" : "button", RoomId = RoomOf(eid), Active = IsSceneActive(eid), LastTriggered = SceneLastTriggeredMs(eid, st),
                 Confirm = _confirmAct.Any(r => r.IsMatch(eid)), Running = dom == "script" && state == "on",
             };
         }

@@ -69,7 +69,7 @@ They show as chips in the top or bottom bar, in the Scenes popup (the round star
 
 Other addresses: `#/room/<id>` opens that room's popup over Home (closing it returns to `#/home`); `#/home?floor=<id>` opens the plan on that floor; the old `#/floorplan` still works and means Home.
 
-The top right corner has two round buttons: **Scenes** (whole-house buttons, your favourites, then every scene, script and button: the ones without a room under **House**, the others by room; tap one to run it, twice if it asks to confirm) and **Status**. A red badge on Status means the host is not reachable; a banner then says that controls are paused until it is back.
+The top right corner has two round buttons: **Scenes** (whole-house buttons, your favourites, then every scene, script and button: the ones without a room under **House**, the others by room; tap one to run it, twice if it asks to confirm; a scene is highlighted while its lights and devices are as it sets them, and otherwise shows when it last ran, such as `2h ago`, for up to 30 days) and **Status**. A red badge on Status means the host is not reachable; a banner then says that controls are paused until it is back.
 
 The sidebar (tablet) also shows the time and date, a Now playing button when something is playing or paused, the weather chip and the current temperature of up to four thermostats. The Security item marks armed, arming and triggered states with distinct shapes as well as colour and announces the state to screen readers. Modal popups move and trap keyboard focus, restore it on close, and close on Escape or browser Back.
 

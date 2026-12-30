@@ -32,6 +32,15 @@ export function actionState(s: Scene): string {
   return s.type === 'script' ? 'Script' : s.type === 'button' ? 'Button' : 'Scene';
 }
 
+/** When a scene last ran ("5m ago"); "" when unknown, over 30 days ago, or in the future by more than a small clock difference. */
+export function sceneLastRun(lastTriggered?: number, now = Date.now()): string {
+  if (!lastTriggered || lastTriggered <= 0) return '';
+  const s = (now - lastTriggered) / 1000;
+  if (s < -60 || s > 30 * 86400) return '';
+  if (s < 60) return 'just now';
+  return s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+}
+
 export interface HouseStats { lightsOnCount: number; totalLights: number; mediaOnCount: number; unlockedCount: number; totalLocks: number; unguardedCoversCount: number; canLockAll: boolean }
 
 const lockable = (l: Lock): boolean => l.online && l.state !== 'locked' && l.state !== 'locking';

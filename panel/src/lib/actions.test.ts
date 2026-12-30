@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionState, groupActions, groupResultText, houseActionable, houseStats, needsConfirm, scopeKey } from './actions';
+import { actionState, groupActions, groupResultText, houseActionable, houseStats, needsConfirm, sceneLastRun, scopeKey } from './actions';
 import { emptyModel, type ModelData } from './model';
 import type { Cover, Light, Lock, MediaRoom, Player, Scene } from './protocol';
 
@@ -57,6 +57,19 @@ describe('houseStats', () => {
     expect(s.canLockAll).toBe(false);
     expect(houseActionable(s)).toBe(false);
     expect(houseActionable(houseStats(house({ covers: [cover(1)] })))).toBe(true);
+  });
+});
+
+describe('sceneLastRun', () => {
+  const now = 1_800_000_000_000, ago = (s: number) => sceneLastRun(now - s * 1000, now);
+  it('is short and relative', () => {
+    expect([0, 59, 60, 3599, 3600, 86399, 86400, 30 * 86400].map(ago)).toEqual(['just now', 'just now', '1m ago', '59m ago', '1h ago', '23h ago', '1d ago', '30d ago']);
+  });
+  it('is empty when unknown or too old, and allows for a small clock difference', () => {
+    expect([undefined, 0, -5].map((t) => sceneLastRun(t, now))).toEqual(['', '', '']);
+    expect(ago(30 * 86400 + 1)).toBe('');
+    expect(ago(-60)).toBe('just now');
+    expect(ago(-61)).toBe('');
   });
 });
 

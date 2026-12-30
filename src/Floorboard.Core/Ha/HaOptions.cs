@@ -38,6 +38,8 @@ namespace Floorboard.Core.Ha
         public List<string> Switches = new List<string>();
         /// <summary>Test seam for camera fetches (path relative to HA, stream or snapshot). Default: HttpWebRequest with the bearer token.</summary>
         public Func<string, bool, System.Threading.CancellationToken, System.Threading.Tasks.Task<CameraResponse>> CameraOpen;
+        /// <summary>Test seam for reading HA scene editor config (/api/config/scene/config/&lt;id&gt;). Returns (httpStatus, body); default uses HttpWebRequest with the bearer token.</summary>
+        public Func<string, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Tuple<int, string>>> SceneConfigFetch;
         public TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
     }
 }

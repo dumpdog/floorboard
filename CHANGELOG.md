@@ -4,6 +4,10 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Active scenes** (STATE-BUS 1.27)
+- A scene is highlighted while its lights and devices are as the scene sets them, and the highlight follows live. This works for scenes made in Home Assistant's scene editor and needs the token of an administrator; there is nothing to set up.
+- Other scenes in the Scenes popup and the room controls show when they last ran, such as `2h ago`.
+
 **Admin: restore backups, choose switches, links into Home Assistant**
 - **Backups** (Admin and Floor plan tabs): restore the previous `config.json`, `players.json`, `floorplan.json` or plan SVG with one click. The two versions swap, so restoring again undoes it, and a damaged backup is refused before anything changes.
 - **Switches** (Home Assistant tab): choose the switches and on/off helpers to show (`ha.switches`), with a warning on ones that look like they power network gear, cameras or a fridge, and choose which switches count as lights (`ha.lightSwitches`).

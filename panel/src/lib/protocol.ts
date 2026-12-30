@@ -32,6 +32,8 @@ export interface Fan {
 export interface Scene { id: number; name: string; roomId: number; type: string; active: boolean;
   /** STATE-BUS v1.21: true when recalling needs explicit confirmation; running is true while a script runs. */
   confirm?: boolean; running?: boolean;
+  /** STATE-BUS v1.27: when the scene was last activated, epoch ms; 0 when unknown, absent on older hosts. */
+  lastTriggered?: number;
 }
 /** STATE-BUS v1.18: Home Assistant lock.*. */
 export type LockState = 'locked' | 'unlocked' | 'locking' | 'unlocking' | 'open' | 'opening' | 'jammed' | 'unknown';
