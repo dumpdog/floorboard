@@ -4,6 +4,9 @@ What changed in Floorboard, by area, for people who run or build on it. The stat
 
 ## Unreleased
 
+**Fold: every page keeps clear of it** (panel only)
+- With an iPhone Duo bent like a book or a laptop, Devices, Security, Status and Climate are split over the two pages, and each page scrolls on its own: no button sits on the fold or scrolls across it. Flat displays, phones and tablets look the same as before.
+
 **Admin: restore backups, choose switches, links into Home Assistant**
 - **Backups** (Admin and Floor plan tabs): restore the previous `config.json`, `players.json`, `floorplan.json` or plan SVG with one click. The two versions swap, so restoring again undoes it, and a damaged backup is refused before anything changes.
 - **Switches** (Home Assistant tab): choose the switches and on/off helpers to show (`ha.switches`), with a warning on ones that look like they power network gear, cameras or a fridge, and choose which switches count as lights (`ha.lightSwitches`).

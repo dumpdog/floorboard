@@ -9,6 +9,7 @@
   import { indicatorItems, type Dir } from '../lib/floorplan/floors';
   import { matchAll, openingTarget } from '../lib/floorplan/match';
   import { agoText, anyArmed, matchSensor, motionRoomIds, openingState, placedRooms, roomPolygons, stateWord, TYPE_LABEL, type RoomPoly } from '../lib/floorplan/openings';
+  import { native, foldBox } from '../lib/native.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { alarmLook, detectionText, detectionViews, modeLabel, needsCode, orderedModes, RECENT_DETECTION_MS, sensorIcon, sensorLoud, sensorState, snapshotInterval, snapshotSrc, sortSensors } from '../lib/security';
@@ -68,6 +69,7 @@
   function goFloor(id: string) { if (floorplan.setFloor(id)) pop = null; }
   function step(dir: Dir) { const n = floorplan.neighbour(dir); if (n) goFloor(n.id); }
   const canGo = $derived({ up: !!floorplan.neighbour('up'), down: !!floorplan.neighbour('down') });
+  const lead = $derived(d.alarms.length > 0 || d.locks.length > 0);
   const nothing = $derived(d.alarms.length === 0 && d.locks.length === 0 && d.cameras.length === 0 && d.sensors.length === 0);
 
   // Snapshot refresh: only while this screen is mounted and the page is visible; slower in low-power mode.
@@ -108,6 +110,34 @@
 
 <svelte:window onkeydown={onkey} />
 
+{#snippet cameras()}
+  <section aria-label="Cameras">
+    <h2 class="sh">Cameras</h2>
+    {#if d.cameras.length === 0}
+      <div class="hint small pad">No cameras yet. Add a camera integration such as UniFi Protect in Home Assistant.</div>
+    {:else}
+      <div class="cams">
+        {#each d.cameras as c (c.id)}
+          {@const seen = c.online ? detectionViews(c.detections, stamp, RECENT_DETECTION_MS) : []}
+          <button class="cam" data-testid="camera-tile" aria-label="{c.name} live view{seen.length > 0 ? ', ' + detectionText(seen) : ''}" disabled={!c.online} onclick={() => ui.open({ t: 'camera', id: c.id })}>
+            <div class="pic">
+              {#if c.online && !broken[c.id]}
+                <img src={snapshotSrc(c.snapshotUrl, stamp)} alt="" onload={() => { broken[c.id] = false; }} onerror={() => { broken[c.id] = true; }} />
+              {:else}
+                <div class="ph"><Icon name="camera" size="lg" /><span class="small">{c.online ? 'No picture' : 'Offline'}</span></div>
+              {/if}
+              {#if seen.length > 0}
+                <div class="dets" data-testid="camera-detections">{#each seen as v (v.type)}<span class="det" class:on={v.on}><Icon name={v.icon} size="sm" />{v.label}<span class="dw">{v.when}</span></span>{/each}</div>
+              {/if}
+            </div>
+            <div class="cap"><b>{c.name}</b><span class="hint small">{roomName(c.roomId)}</span></div>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </section>
+{/snippet}
+
 <div class="page-head"><h1>Security</h1></div>
 
 {#if !d.loaded}
@@ -125,6 +155,9 @@
     </ul>
   </div>
 {:else}
+  <!-- with a fold: alarm and locks on the first page (the cameras in a home without them), the rest on the second -->
+  <div class="fold2" use:foldBox={{ fold: native.fold }}>
+  <div class="fpane">
   {#if d.alarms.length > 0}
     <section class="alarms" aria-label="Alarm">
       {#each d.alarms as a (a.id)}
@@ -157,31 +190,10 @@
     </section>
   {/if}
 
-  <section aria-label="Cameras">
-    <h2 class="sh">Cameras</h2>
-    {#if d.cameras.length === 0}
-      <div class="hint small pad">No cameras yet. Add a camera integration such as UniFi Protect in Home Assistant.</div>
-    {:else}
-      <div class="cams">
-        {#each d.cameras as c (c.id)}
-          {@const seen = c.online ? detectionViews(c.detections, stamp, RECENT_DETECTION_MS) : []}
-          <button class="cam" data-testid="camera-tile" aria-label="{c.name} live view{seen.length > 0 ? ', ' + detectionText(seen) : ''}" disabled={!c.online} onclick={() => ui.open({ t: 'camera', id: c.id })}>
-            <div class="pic">
-              {#if c.online && !broken[c.id]}
-                <img src={snapshotSrc(c.snapshotUrl, stamp)} alt="" onload={() => { broken[c.id] = false; }} onerror={() => { broken[c.id] = true; }} />
-              {:else}
-                <div class="ph"><Icon name="camera" size="lg" /><span class="small">{c.online ? 'No picture' : 'Offline'}</span></div>
-              {/if}
-              {#if seen.length > 0}
-                <div class="dets" data-testid="camera-detections">{#each seen as v (v.type)}<span class="det" class:on={v.on}><Icon name={v.icon} size="sm" />{v.label}<span class="dw">{v.when}</span></span>{/each}</div>
-              {/if}
-            </div>
-            <div class="cap"><b>{c.name}</b><span class="hint small">{roomName(c.roomId)}</span></div>
-          </button>
-        {/each}
-      </div>
-    {/if}
-  </section>
+  {#if !lead}{@render cameras()}{/if}
+  </div>
+  <div class="fpane">
+  {#if lead}{@render cameras()}{/if}
 
   {#if showPlan && doc && floor}
     <section aria-label="Floor plan" data-testid="security-plan">
@@ -227,6 +239,8 @@
       </div>
     {/if}
   </section>
+  </div>
+  </div>
 {/if}
 
 <style>
@@ -275,6 +289,9 @@
   .lg { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.5); display: inline-block; }
   .lg.closed { background: var(--ok); } .lg.open { background: var(--warn); } .lg.armed { background: var(--danger); } .lg.off { background: rgba(255,255,255,.3); }
   .fpbox { position: relative; display: flex; flex-direction: column; height: clamp(340px, 54vh, 700px); border-radius: 20px; overflow: hidden; background: var(--glass-1); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+  /* on one page of a fold the plan leaves room to scroll past it */
+  :global(html[data-fold]) .fpane { container-type: size; }
+  :global(html[data-fold]) .fpbox { height: 80cqh; min-height: 0; }
   .ph2 { margin: auto; }
   .indwrap { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 2; }
   .pop { position: absolute; z-index: 3; width: 240px; transform: translate(-50%, 12px); display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--popup, #2f3438); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 10px 30px rgba(0,0,0,.4); }

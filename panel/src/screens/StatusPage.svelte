@@ -2,7 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { native } from '../lib/native.svelte';
+  import { native, foldBox } from '../lib/native.svelte';
   import SettingsPinGate from '../components/SettingsPinGate.svelte';
   import Switch from '../components/Switch.svelte';
   import Slider from '../components/Slider.svelte';
@@ -53,9 +53,13 @@
 </script>
 
 <div class="page-head"><h1>Status</h1></div>
+<!-- with a fold: connection, look and layout on the first page, the rest on the second; the PIN pad sits on the second page, like popups -->
+<div class="fold2" use:foldBox={{ fold: native.fold }}>
 {#if wall.locked}
-<SettingsPinGate />
+<div class="fpane"></div>
+<div class="fpane"><SettingsPinGate /></div>
 {:else}
+<div class="fpane">
 {#if wall.prefs.lockSettings && hasPin}
 <div class="seg"><button class="btn" data-testid="lock-settings-now" onclick={() => (store.settingsUnlocked = false)}><Icon name="lock" />Lock settings now</button></div>
 {/if}
@@ -144,10 +148,12 @@
   </div>
   <div class="seg"><button class="btn" data-testid="status-edit-floorplan" onclick={editPlan}><Icon name="edit" />Edit floor plan</button></div>
 </section>
+</div>
 
 {#snippet toggle(label: string, checked: boolean, onchange: () => void, disabled = false)}
   <div class="wrow"><span class="grow">{label}</span><Switch {label} {checked} {onchange} {disabled} /></div>
 {/snippet}
+<div class="fpane">
 <section class="card" data-testid="wall-card">
   <div class="card-title">Wall display</div>
   <div class="hint small">For a panel that is always on. Kept on this device. The first touch only wakes the screen, and the clock never covers an alarm that needs attention or an open keypad, lock or garage door.</div>
@@ -196,7 +202,9 @@
   <div class="card-title">Recent errors and notes</div>
   <div class="log">{#if store.errors.length === 0 && store.notes.length === 0}Nothing to report.{:else}{[...store.errors, ...store.notes].join('\n')}{/if}</div>
 </section>
+</div>
 {/if}
+</div>
 
 <style>
   .wrow { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }

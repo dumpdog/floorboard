@@ -14,7 +14,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 | Floor plan, rooms, lights, fans, climate, weather | Working on a real home; Glass and Studio themes (Light and Dark), borderless floor-plan icons, draggable strip lighting (`icon: "strip"`), configurable floor-plan temperatures (`Off` / `In room name` / `Icons`), thermostat action, humidity and fan/preset/swing modes (STATE-BUS 1.20, not yet checked on a real thermostat), horizontal light cards, keyboard-focusable rooms/devices/openings, edit mode in Settings, fans (`fan.*`, STATE-BUS 1.17) with combo fan+light floor-plan markers |
 | Media: Home Assistant speakers, TV rooms, Plexamp | Working: media-first room layout, TV/speaker tabs, Watch/Listen chooser, Shield remote, Sonos peer grouping, Sonos Port line-in (`sonosLineIn`), Home now-playing power-off button |
 | Wall display: clock screensaver, night dim, settings lock | Built and tested in Chromium on the mock host (`duo-check/wall.mjs`). Not yet tried on a real wall tablet |
-| Phone, tablet, foldable layouts, favourites | Built and verified (`duo-check` layout/bridge/touch, mobile vertical-only scroll, modal focus trapping, browser Back closes popups, per-device iOS nav mode on Status) |
+| Phone, tablet, foldable layouts, favourites | Built and verified (`duo-check` layout/bridge/touch, every page clear of the fold in book and laptop pose, mobile vertical-only scroll, modal focus trapping, browser Back closes popups, per-device iOS nav mode on Status) |
 | Devices filters, favourites for every device kind and whole-house actions | Built and tested on the mock host |
 | Switches and outlets (`ha.switches`, STATE-BUS 1.25) | Built and tested on the mock host and scripted Home Assistant sessions. Not yet tried on a real home |
 | Several floors | Built and verified end-to-end against a 2-floor Home Assistant test server (HA floor registry discovery + multi-floor starter SVG generator) |
@@ -51,8 +51,7 @@ Alpha, in daily development. The server is published continuously as `ghcr.io/du
 ## Next: to build
 
 1. **Active scenes.** Home Assistant does not report whether a scene is active. Read the contents of scenes made in its scene editor, compare them with the current lights (with a small brightness tolerance) and mark matching scenes. Scenes whose contents are not readable can only show when they were last used.
-2. **Fold, remaining pages.** Bent like a book, some buttons on Devices, Security and Status sit on the fold (Home, Media, Climate and popups avoid it). Bent like a laptop, Climate, Devices, Security and Status scroll across it. Listed as `KNOWN` in `panel/tools/duo-check/layout.mjs`.
-3. **New Android APK release (`floorboard-alpha-0.1.1+`)**, shipping the Android 17 `ACCESS_LOCAL_NETWORK` permission flow, 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `allowNavigation` tightening.
+2. **New Android APK release (`floorboard-alpha-0.1.1+`)**, shipping the Android 17 `ACCESS_LOCAL_NETWORK` permission flow, 2x font-scale reflow, DayNight light/dark theme, status-bar theme sync, WebView error recovery, and `allowNavigation` tightening.
 
 ## Ideas, not decided
 
