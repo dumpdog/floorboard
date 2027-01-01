@@ -1,0 +1,29 @@
+name: Floorboard
+options:
+  bundleIdPrefix: io.github.dumpdog
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  Core:
+    path: Core
+targets:
+  Floorboard:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/Floorboard
+      - path: Resources/Assets.xcassets
+    scheme: {}
+    dependencies:
+      - package: Core
+        product: FloorboardCore
+    settings:
+      base:
+        INFOPLIST_FILE: Xcode-Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dumpdog.floorboard
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
